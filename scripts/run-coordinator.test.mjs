@@ -2095,6 +2095,102 @@ test('a whole-pipeline field update preserves old graph fields and accepts decla
   });
 });
 
+test('saved FLUX edit restores the real editors when its connected model introduces secondary guidance', async (t) => {
+  const saved = JSON.parse(
+    readFileSync(path.join(ROOT, '../MoDiff/data/graphs/studio/flux-dev-pipeline/edit-image.json'), 'utf8'),
+  );
+  const node = saved.nodes.find((n) => n.data.action === 'Edit');
+  const identity = node.data.module + '.' + node.data.action;
+  const toggle = 'use_guidance_scale_2';
+  const amount = 'guidance_scale_2';
+  assert.equal(Object.hasOwn(node.data.params, toggle), false);
+  assert.equal(Object.hasOwn(node.data.params, amount), false);
+  const catalog = nodesStoreModule.useNodesStore;
+  const previous = catalog.getState().nodesRegistry;
+  t.after(() => catalog.setState({ nodesRegistry: previous }));
+  const registered = {
+    [toggle]: { type: 'bool', default: false, hidden: true },
+    [amount]: { type: 'float', display: 'slider', min: 0, max: 20, step: 0.1, default: 3.5, hidden: true },
+    unrelated: { type: 'int', hidden: true },
+  };
+  catalog.setState({ nodesRegistry: { ...previous, [identity]: { params: registered } } });
+  const store = flowStoreModule.useFlowStore;
+  store.getState().replaceGraph(saved);
+  const fields = () => store.getState().nodes.find((n) => n.id === node.id).data.params;
+  const edges = structuredClone(store.getState().edges);
+  const context = { sid: 'session-1', ws: {}, getSid: () => 'session-1', setSid() {}, setLoopTimer() {} };
+  const update = (field, params) =>
+    websocketModule.handleWebsocketMessage(
+      { type: 'set_field_params', sid: 'session-1', node: node.id, field, params },
+      context,
+    );
+  update(toggle, { hidden: false, label: 'Override Distilled Guidance', default: false });
+  update(amount, { hidden: false, label: 'Distilled Guidance', default: 3.5 });
+  update('unrelated', { hidden: true });
+  await Promise.resolve();
+
+  assert.equal(fields()[toggle].type, 'bool');
+  assert.equal(fields()[toggle].label, 'Override Distilled Guidance');
+  assert.deepEqual(
+    [
+      fields()[amount].type,
+      fields()[amount].display,
+      fields()[amount].min,
+      fields()[amount].max,
+      fields()[amount].step,
+    ],
+    ['float', 'slider', 0, 20, 0.1],
+  );
+  assert.equal(Object.hasOwn(fields(), 'unrelated'), false);
+  const { nodeControlSwitches, visibleGatedNodeControls } = await server.ssrLoadModule(
+    '/src/workflow/gatedNodeControls.ts',
+  );
+  const visible = (wired = '') =>
+    visibleGatedNodeControls(nodeControlSwitches(identity), fields(), fields(), (key) => key === wired);
+  assert.equal(Object.hasOwn(visible(), amount), false);
+  assert.equal(Object.hasOwn(visible(amount), amount), true);
+  assert.equal(Object.hasOwn(visible(toggle), amount), true);
+  store.getState().setParam(node.id, toggle, true);
+  store.getState().setParam(node.id, amount, 7.5);
+  assert.equal(visible()[amount].value, 7.5);
+  store.getState().setParam(node.id, toggle, false);
+  update(amount, { hidden: false, default: 3.5 });
+  await Promise.resolve();
+  assert.equal(fields()[amount].value, 7.5);
+  assert.deepEqual(store.getState().edges, edges);
+
+  // An explicit field type from an adapter or an authored schema wins.
+  update('unrelated', { type: 'string', label: 'Adapter input', hidden: false });
+  assert.equal(fields().unrelated.type, 'string');
+  update('unrelated', { hidden: false, label: 'Renamed adapter input' });
+  assert.equal(fields().unrelated.type, 'string');
+  store.getState().replaceGraph(JSON.parse(JSON.stringify(store.getState().toObject())));
+  assert.equal(fields()[amount].value, 7.5);
+  assert.equal(fields()[toggle].value, false);
+  assert.equal(fields().unrelated.type, 'string');
+
+  // A previous client could save just the callback's partial metadata.
+  const broken = JSON.parse(JSON.stringify(store.getState().toObject()));
+  const brokenFields = broken.nodes.find((n) => n.id === node.id).data.params;
+  brokenFields[toggle] = { label: 'Override Distilled Guidance', hidden: false, default: false, value: false };
+  brokenFields[amount] = { label: 'Distilled Guidance', hidden: false, default: 3.5, value: 8, max: 12 };
+  store.getState().replaceGraph(structuredClone(broken));
+  assert.equal(fields()[toggle].type, 'bool');
+  assert.equal(fields()[amount].display, 'slider');
+  assert.equal(fields()[amount].max, 12);
+  assert.equal(fields()[amount].value, 8);
+
+  // A tab opened before its registry arrived repairs on the next active patch.
+  store.setState({ nodes: broken.nodes, edges: broken.edges });
+  update(amount, { hidden: false });
+  assert.equal(fields()[amount].type, undefined);
+  update(amount, { hidden: false, label: 'Distilled Guidance' });
+  assert.equal(fields()[amount].type, 'float');
+  assert.equal(fields()[amount].display, 'slider');
+  assert.equal(fields()[amount].max, 12);
+  assert.equal(fields()[amount].value, 8);
+});
+
 test('owned set_field_params messages reconcile opaque signals across connected generic fields', async () => {
   const context = {
     sid: 'session-1',

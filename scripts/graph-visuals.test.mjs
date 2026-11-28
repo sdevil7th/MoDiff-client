@@ -1058,6 +1058,78 @@ test('new fields added on import preserve the declared order of saved Video Trim
     useFlowStore.setState(graphState);
   }
 });
+test('restored FLUX edit keeps the prompt first after model switches, file export, Undo and cloning', async () => {
+  const { savedStockControlOrder } = await server.ssrLoadModule('/src/workflow/gatedNodeControls.ts');
+  const { workflowSnapshotFromGraph } = await server.ssrLoadModule('/src/studio/workflowInference.ts');
+  const { useFlowStore } = flowStoreModule;
+  const { useNodesStore } = nodesStoreModule;
+  const previousRegistry = useNodesStore.getState().nodesRegistry;
+  const previousFlow = useFlowStore.getState();
+  const saved = JSON.parse(
+    fs.readFileSync(path.resolve(ROOT, '../MoDiff/data/graphs/studio/flux-dev-pipeline/edit-image.json'), 'utf8'),
+  );
+  const old = saved.nodes.find((n) => n.data.action === 'Edit');
+  const id = old.id;
+  const parent = 'use_guidance_scale_2',
+    child = 'guidance_scale_2';
+  const controls = ['prompt', 'negative_prompt', 'guidance_scale', parent, child];
+  const params = old.data.params;
+  const registry = Object.fromEntries([
+    ...controls.slice(0, 3).map((k) => [k, params[k]]),
+    [parent, { type: 'bool', default: false, hidden: true }],
+    [child, { type: 'float', default: 3.5, display: 'slider', hidden: true }],
+    ...Object.entries(params).filter(([key]) => !controls.includes(key)),
+  ]);
+  const state = () => useFlowStore.getState();
+  function check(data) {
+    const snapshot = JSON.stringify(data.params);
+    const projected = savedStockControlOrder(data, data.params, registry);
+    assert.deepEqual(
+      Object.keys(projected).filter((k) => controls.includes(k)),
+      controls,
+    );
+    for (const key of controls) assert.equal(projected[key], data.params[key]);
+    assert.equal(JSON.stringify(data.params), snapshot);
+  }
+  const data = () => state().nodes.find((n) => n.id === id).data;
+  try {
+    useNodesStore.setState({
+      nodesRegistry: { ...previousRegistry, 'modules.DiffusersImage.Edit': { ...old.data, params: registry } },
+    });
+    state().replaceGraph(saved);
+    assert.equal(data().params[parent], undefined);
+    for (const key of [parent, child]) {
+      state().setParam(id, key, false, 'hidden');
+      state().setParam(id, key, registry[key].default, 'default');
+    }
+    check(data());
+    check(structuredClone(data()));
+    state().withHistory('Change secondary guidance', () => state().setParam(id, child, 5, 'value'));
+    assert.equal(data().params[child].value, 5);
+    state().undo();
+    assert.equal(data().params[child].value ?? data().params[child].default, 3.5);
+    check(data());
+    const portable = workflowSnapshotFromGraph(state().toObject(), 'default');
+    state().replaceGraph(JSON.parse(JSON.stringify(portable)));
+    check(data());
+    for (const authored of [
+      [
+        ['prompt', params.prompt],
+        ['guidance_scale', params.guidance_scale],
+        ['negative_prompt', params.negative_prompt],
+      ],
+      [...Object.entries(params), [child, data().params[child]], [parent, data().params[parent]]],
+      [...Object.entries(params), ['my_custom_dial', { type: 'float' }], [parent, data().params[parent]]],
+    ]) {
+      const ordered = Object.fromEntries(authored);
+      assert.equal(savedStockControlOrder({ ...data(), params: ordered }, ordered, registry), ordered);
+    }
+  } finally {
+    useNodesStore.setState({ nodesRegistry: previousRegistry });
+    useFlowStore.setState(previousFlow);
+  }
+});
+
 test('saved image-only wires hide only unused Preview decoding controls on ordinary and grouped stages', async () => {
   const { imagePreviewDecoderVisibility } = await server.ssrLoadModule('/src/workflow/imagePreviewControls.ts');
   const { groupNewOperationGraph, visualOperationGroup } = await server.ssrLoadModule(

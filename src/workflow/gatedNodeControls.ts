@@ -6,6 +6,12 @@ export const recipeSwitches = {
   layerwise_casting: ['layerwise_casting_components', 'layerwise_storage_dtype', 'layerwise_compute_dtype'],
   channels_last: ['channels_last_components'],
 };
+const secondaryGuidanceSwitches = { use_guidance_scale_2: ['guidance_scale_2'] };
+const imageGenerators = new Set(
+  ['Generate', 'Edit', 'Inpaint', 'ControlGenerate', 'ControlEdit', 'ControlInpaint'].map(
+    (name) => `modules.DiffusersImage.${name}`,
+  ),
+);
 const samplingSwitches = { do_sample: ['temperature', 'top_p', 'top_k'] };
 const textGenerators = new Set(
   ['GenerateText', 'GenerateImageVideoText', 'GenerateAnyToAny'].map(
@@ -16,6 +22,7 @@ const textGenerators = new Set(
 export function nodeControlSwitches(identity: string) {
   if (identity === EXECUTION_RECIPE_NODE) return recipeSwitches;
   if (textGenerators.has(identity)) return samplingSwitches;
+  if (imageGenerators.has(identity)) return secondaryGuidanceSwitches;
 }
 
 /** Project the built-in action's literal switches. Control keys can be raw fields or bound stage control IDs. */
@@ -116,18 +123,33 @@ export function savedStockControlOrder(
     node.blockProjectionOwnerId
   )
     return params;
-  // Import can append new sockets and inactive model-family controls. Their
-  // positions do not describe the author's order for the visible controls.
-  const keys = Object.entries(node.params)
-    .filter(
-      ([key, field]) =>
-        Object.prototype.hasOwnProperty.call(registered, key) &&
-        !field.hidden &&
-        field.display !== 'input' &&
-        field.display !== 'output',
+  const keys = Object.keys(node.params);
+  const firstAppended = keys.findIndex((key, index) => index > 0 && key < keys[index - 1]!);
+  if (firstAppended >= 0) {
+    // Hydration and connected-model callbacks can append optional registry fields
+    // to an older alphabetized document. Preserve a handwritten control order.
+    const appended = keys.slice(firstAppended);
+    if (
+      !appended.every((key) => {
+        const field = registered[key];
+        return field && (field.hidden || field.fieldOptions?.omitInactiveDefault || field.display?.startsWith('ui_'));
+      })
     )
-    .map(([key]) => key);
-  if (keys.some((key, index) => index > 0 && key < keys[index - 1]!)) return params;
+      return params;
+    const exposed = appended.filter((key) => {
+      const field = node.params[key]!;
+      return (
+        !field.hidden &&
+        !field.isInput &&
+        !(field.display === 'input' || field.display === 'output' || field.display?.startsWith('ui_'))
+      );
+    });
+    const registryOrder = Object.keys(registered);
+    if (
+      exposed.some((key, index) => index > 0 && registryOrder.indexOf(key) < registryOrder.indexOf(exposed[index - 1]!))
+    )
+      return params;
+  }
   const declared = Object.keys(registered).filter((key) => Object.prototype.hasOwnProperty.call(params, key));
   const extras = Object.keys(params).filter((key) => !Object.prototype.hasOwnProperty.call(registered, key));
   return Object.fromEntries([...declared, ...extras].map((key) => [key, params[key]!]));

@@ -497,6 +497,8 @@ const SOURCE_LICENSES = new URL('../public/THIRD_PARTY_LICENSES.txt', import.met
 // Four entry chunks and the existing 64 KiB limit on each deferred chunk are preserved.
 // Content-sized stages, role-aware wiring and editing add the measured largest-chunk delta. 578843 to 582429 gzip bytes.
 const MAX_STARTUP_CHUNK_GZIP_BYTES =
+  // Restore registered editors for old model callbacks. Measured 585645 to 585928.
+  283 +
   // Saved stock field order and action-specific control visibility, measured 585421 to 585645.
   224 +
   // Preview resolves pixel and latent wires through the saved interface. Measured 584233 to 585421 with the original registered schema.
@@ -833,6 +835,8 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
+  // The same four startup chunks measure 767680 to 767960.
+  280 +
   // Same four startup chunks, measured 767455 to 767680.
   225 +
   // Same four startup chunks, measured 766265 to 767455 gzip bytes.

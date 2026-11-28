@@ -501,9 +501,24 @@ function scheduleStudioDefinitionSync() {
   }, 80);
 }
 
-function isOmittedWholePipelineField(nodeId: string, field: string) {
+function wholePipelineNode(nodeId: string) {
   const node = useFlowStore.getState().nodes.find((entry) => entry.id === nodeId);
-  return node && isWholePipelineStage(node.data) && !hasOwn(node.data.params, field);
+  return node && isWholePipelineStage(node.data) ? node : undefined;
+}
+
+/** A model callback patches an existing field contract. An older saved stage
+ * may predate that field. Recover only its editor, never unrelated fields,
+ * runtime values, connections or actions from another mode. */
+function restoredEditorPatch(node: CustomNodeType | undefined, field: string, patch: Record<string, unknown>) {
+  if (!node || node.data.params[field]?.type !== undefined) return patch;
+  const current = node.data.params[field] ?? {};
+  const registered = useNodesStore.getState().nodesRegistry[`${node.data.module}.${node.data.action}`]?.params[field];
+  if (!registered?.type || (hasOwn(patch, 'type') && !deepEqual(patch.type, registered.type))) return patch;
+  const editor: Record<string, unknown> = {};
+  for (const key of ['type', 'display', 'label', 'description', 'default', 'options', 'min', 'max', 'step'] as const) {
+    if (!hasOwn(current, key) && registered[key] !== undefined) editor[key] = registered[key];
+  }
+  return { ...editor, ...patch };
 }
 
 export function handleWebsocketMessage(message: WebsocketMessage, context: WebsocketMessageHandlerContext) {
@@ -1224,8 +1239,9 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
       const nodeId = message.node;
       const visibility = message.fields as Record<string, boolean>;
       const schemaPending = markStudioGraphDefinitionPending(nodeId, ['hidden']);
+      const owner = wholePipelineNode(nodeId);
       Object.keys(visibility).forEach((key) => {
-        if (!isOmittedWholePipelineField(nodeId, key)) {
+        if (!owner || hasOwn(owner.data.params, key)) {
           useFlowStore.getState().setParam(nodeId, key, !visibility[key], 'hidden');
         }
       });
@@ -1253,19 +1269,15 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
       if (!shouldApplyWorkflowCanvasMutation(message, context)) return;
       const nodeId = message.node;
       const field = message.field;
-      const params = message.params;
-      const visibilityOnly = Object.keys(params).every((key) => key === 'hidden' || key === 'disabled');
+      const patch = message.params;
+      const owner = wholePipelineNode(nodeId);
+      const visibilityOnly = Object.keys(patch).every((key) => key === 'hidden' || key === 'disabled');
+      const passive = (patch.hidden === true || visibilityOnly) && !hasOwn(patch, 'value') && !hasOwn(patch, 'signal');
       // Passive presentation updates cannot create a field absent from a saved stage.
-      if (
-        (params.hidden === true || visibilityOnly) &&
-        !hasOwn(params, 'value') &&
-        !hasOwn(params, 'signal') &&
-        isOmittedWholePipelineField(nodeId, field)
-      ) {
-        break;
-      }
+      if (passive && owner && !hasOwn(owner.data.params, field)) break;
+      const params = passive ? patch : restoredEditorPatch(owner, field, patch);
       const workflowContext = captureWorkflowOperationContext();
-      const schemaPending = markStudioGraphDefinitionPending(nodeId, Object.keys(params) as Array<keyof NodeParams>);
+      const schemaPending = markStudioGraphDefinitionPending(nodeId, Object.keys(patch) as Array<keyof NodeParams>);
       const previousSignal = useFlowStore.getState().getParam(nodeId, field, 'signal');
       const changedSignal =
         isPlainRecord(params.signal) &&
