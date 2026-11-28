@@ -163,7 +163,7 @@ export default function SelectField(props: FieldProps) {
             options={selectOptions}
             disabled={props.disabled}
             placeholder={placeholder || 'Select…'}
-            size="compact"
+            size="dense"
             className="min-w-0 flex-1"
             buttonClassName="border-transparent bg-transparent px-1 font-normal hover:border-modiff-border"
             optionsClassName="z-[110]"
@@ -184,6 +184,7 @@ export default function SelectField(props: FieldProps) {
           <span
             id={props.inputId ?? props.nodeId + '-' + props.fieldKey}
             className="min-w-0 flex-1 truncate px-1 py-1 text-sm text-modiff-text"
+            title={optionEntries[0]?.label}
           >
             {optionEntries[0]?.label}
           </span>
@@ -195,8 +196,9 @@ export default function SelectField(props: FieldProps) {
             onValueChange={handleOnChange}
             options={selectOptions}
             placeholder={placeholder || 'Select…'}
-            size="compact"
+            size="dense"
             className="min-w-0 flex-1"
+            title={optionEntries.find((entry) => entry.value === String(fieldValue))?.label}
             buttonClassName="border-transparent bg-transparent px-1 hover:border-modiff-border"
           />
         )}

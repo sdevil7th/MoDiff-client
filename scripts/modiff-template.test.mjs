@@ -4663,6 +4663,35 @@ test('category features and model choices come from the visible recipes and thei
   const minimax = templateModelOptions(all).filter(({ label }) => /minimax/i.test(label));
   assert.equal(minimax.length, 2);
   const lookup = (id) => all.find((item) => item.id === id);
+  const starters = filterStudioTemplates(all, form, { ...options, category: 'getting-started' });
+  assert.deepEqual(
+    starters,
+    all.filter((item) => item.difficulty === 'starter'),
+  );
+  assert.ok(starters.some((item) => item.mode === 'speech_to_text'));
+  const lowMemory = filterStudioTemplates(all, form, { ...options, category: 'performance' });
+  assert.deepEqual(lowMemory.map((item) => item.id).sort(), [
+    'low_vram',
+    'qwen_low_vram_poster_layout',
+    'qwen_low_vram_product_concept',
+    'qwen_low_vram_text_rendering',
+  ]);
+  assert.ok(lowMemory.every((item) => templateCategoryIds(item).includes('image')));
+  const recommended = browserModule.recommendedBrowserTemplates(all);
+  assert.equal(recommended[0].id, 'lumina2_larch_on_glacial_pond');
+  assert.equal(new Set(recommended.map((item) => item.id)).size, recommended.length);
+  for (const id of [
+    'shap_e_traffic_cone_turntable',
+    'minimax_h3_image_old_town_cat',
+    'flux3_klein_fp8r512_text_to_image',
+    'janus_reykjavik_travel_note',
+    'minimax_music3_chamber_pop',
+  ]) {
+    assert.ok(
+      recommended.some((item) => item.id === id),
+      id,
+    );
+  }
   assert.deepEqual(templateCategoryIds(lookup('shap_e_traffic_cone_turntable')), ['3d']);
   assert.ok(templateCategoryIds(lookup('qwen_text_rendering')).includes('image'));
   assert.ok(templateCategoryIds(lookup('whisper_tiny_blue_cup_transcription')).includes('text'));
@@ -4683,7 +4712,7 @@ test('category features and model choices come from the visible recipes and thei
     const rows = filterStudioTemplates(all, form, { ...options, category });
     const featured = featuredCategoryTemplate(rows, category);
     assert.ok(rows.includes(featured), category);
-    if (['all', 'image'].includes(category)) assert.equal(featured.id, 'minimax_h3_image_old_town_cat');
+    if (['all', 'recommended', 'image'].includes(category)) assert.equal(featured.id, 'lumina2_larch_on_glacial_pond');
     if (category === 'audio') assert.equal(featured.id, 'minimax_music3_chamber_pop');
     if (rows.length > 1) {
       const other = rows.find((item) => item !== featured);

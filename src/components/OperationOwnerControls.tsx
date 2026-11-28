@@ -82,6 +82,7 @@ export function BlockOwnerChoices({
         <BlockModelTaskControls node={node} />
       </Suspense>
     ) : null;
+  const pickerNode = { ...loader, data: { ...loader.data, blockProjectionOwnerId: ownerBlockId } };
   const usePickerForTask = !inline && isFocusedStageNode(node.data.blockInstanceV2);
   const ownerChoices = (
     <OwnerChoices
@@ -94,7 +95,7 @@ export function BlockOwnerChoices({
     />
   );
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 grid-cols-1 gap-2">
       {loaders.length > 1 ? (
         <ModiffFieldShell label="Loader to change">
           <ModiffSelect
@@ -117,7 +118,8 @@ export function BlockOwnerChoices({
       >
         <OperationModelPicker
           taskControls={usePickerForTask ? ownerChoices : undefined}
-          node={{ ...loader, data: { ...loader.data, blockProjectionOwnerId: ownerBlockId } }}
+          node={pickerNode}
+          actions={<VisualStageControls node={pickerNode} iconOnly />}
           value={(() => {
             const value = loader.data.params.repo_id?.value ?? loader.data.params.model_id?.value;
             return typeof value === 'string'
@@ -129,9 +131,6 @@ export function BlockOwnerChoices({
         />
       </Suspense>
       {usePickerForTask ? null : ownerChoices}
-      <Suspense fallback={null}>
-        <VisualStageControls node={{ ...loader, data: { ...loader.data, blockProjectionOwnerId: ownerBlockId } }} />
-      </Suspense>
     </div>
   );
 }

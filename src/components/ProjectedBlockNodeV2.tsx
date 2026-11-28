@@ -260,6 +260,7 @@ const ProjectedBlockNodeV2 = memo((node: NodeProps<CustomNodeType>) => {
           surface={{
             testId: stageKind === 'decode' ? `decode-stage-${node.id}` : `shot-stage-${stageKind}-${node.id}`,
             actions,
+            help: { kind: stageKind, params },
             controls,
             connectors,
             setSize: (width, height) => setNodeSize(node.id, width, height, { sizeMode: 'compact' }),

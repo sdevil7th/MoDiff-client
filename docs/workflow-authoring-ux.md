@@ -50,10 +50,12 @@ the bottom of the chooser and through Nodes → Custom nodes.
 
 The backend resolves a task against published execution profiles. It prefers the
 last explicitly selected compatible model when its exact artifacts and runtime
-are available, otherwise an installed composable route, preferring the lower
-estimated memory requirement among suitable routes. Automatic memory also
-checks the existing read-only resource planner; Custom memory leaves that choice
-to the operator. No selection loads weights or changes creative defaults. If no
+are available. For new image tasks, eligible FLUX 3, MiniMax H3 Image, FLUX.2
+and FLUX.1 models have priority in that order. Within each group and for other
+tasks, Studio prefers a composable route, then the lower estimated memory
+requirement. Templates and saved graphs open with their authored models.
+Automatic memory checks the existing read-only resource planner. Custom memory
+leaves that choice to the operator. No selection loads weights or changes creative defaults. If no
 route qualifies, the connected draft has an empty required model field. Select a
 model there before running. Run independently rechecks inputs and resources.
 Remembered selections are bounded local authoring preferences, not execution approval.
@@ -334,7 +336,15 @@ are not guessed to be deliberate removals, and opening a workflow does not rewri
 
 ### Model selection
 
-The model field of a canonical loader opens **Choose model for Load Models**.
+The **Model** row shows the current checkpoint. Open it to choose a different
+one. The reset icon restores the model's defaults for unconnected prompts
+and generation controls. The cable icon opens the available connection and grouping
+actions. Hover or focus either icon to see its label. **Runtime settings**
+contains the built-in loader controls for device placement and memory use.
+A narrowed node shortens the displayed model name. Hover the selector or open
+it to read the complete name.
+
+The model field of a canonical loader opens **Choose model**.
 Search by model or repository and optionally filter to Downloaded. Names precede
 repository IDs; download status is a trailing badge. Selecting a row resolves the
 backend starter and updates the owned operation graph through the normal graph
@@ -520,5 +530,7 @@ Fresh tasks, templates and examples wait for each stage’s controls to load, th
 New task starters fit the visible graph after its stages are measured. Use **Fit workflow in view** to see the whole graph, or select stages and use **Focus selected stages**. These actions move the canvas view and preserve your stage positions.
 
 An ordinary stage displays its working ports and wired outputs. **Show implementation ports** reveals available diagnostics, route state and guidance-layer settings. Connecting one keeps its socket visible when the other implementation ports are hidden. **Choose model** on Model Setup opens supported models for the current task. **Change model / task** in the same dialog previews compatible substitutions and the affected wires. Device selectors use the reported accelerator name alongside the exact runtime device ID when available.
+
+**Node help** describes the current stage and its exposed inputs and outputs. For a saved stage, port descriptions follow its bound operations and current wiring. For custom nodes, add a description to the node and each declared port. Model component sockets and wires share a role color. Read their labels or hover over a socket to see its role when two components use the same underlying wire type.
 
 When creating a reusable Block, review the suggested inputs, outputs and editable settings under **Customize Block interface**. Existing external wires keep their ports. Other available ports or settings can be enabled before saving. In **Add custom node**, **Choose Python file** selects a file on your browser computer. **Add node** sends the selected file to the backend and enables it. Local paths entered under **Advanced options** refer to the backend machine.

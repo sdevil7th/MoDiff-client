@@ -6,6 +6,7 @@ import { captureWorkflowOperationContext, useStudioStore } from '../stores/useSt
 import {
   ModiffDialog,
   ModiffButton,
+  ModiffIconButton,
   ModiffMenuAction,
   ModiffMenuRoot,
   ModiffMenuSurface,
@@ -32,7 +33,7 @@ import {
 import { executableMediaOperations, mediaAttachmentChoices } from '../workflow/mediaAttachment';
 
 /** Workflow-local presentation actions; saving a reusable definition is separate. */
-export default function VisualStageControls({ node }: { node: CustomNodeType }) {
+export default function VisualStageControls({ node, iconOnly = false }: { node: CustomNodeType; iconOnly?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [attachOpen, setAttachOpen] = useState(false);
   const graph = useFlowStore(useShallow((state) => ({ nodes: state.nodes, edges: state.edges })));
@@ -94,12 +95,18 @@ export default function VisualStageControls({ node }: { node: CustomNodeType }) 
   }
   if (!available.length && !bundleActions.length && !kind && !canAttach && !error) return null;
   return (
-    <div className="nodrag nowheel grid gap-2 py-1">
+    <div className={iconOnly ? 'contents' : 'nodrag nowheel grid gap-2 py-1'}>
       <ModiffMenuRoot>
         <ModiffMenuTrigger>
-          <ModiffButton size="compact" tone="ghost" icon={<Cable size={15} />}>
-            Connections and grouping <ChevronDown size={13} aria-hidden="true" />
-          </ModiffButton>
+          {iconOnly ? (
+            <ModiffIconButton label="Connections and grouping">
+              <Cable size={16} aria-hidden="true" />
+            </ModiffIconButton>
+          ) : (
+            <ModiffButton size="compact" tone="ghost" icon={<Cable size={15} />}>
+              Connections and grouping <ChevronDown size={13} aria-hidden="true" />
+            </ModiffButton>
+          )}
         </ModiffMenuTrigger>
         <ModiffMenuSurface layer="graph">
           {available.map((group) => (
@@ -154,7 +161,7 @@ export default function VisualStageControls({ node }: { node: CustomNodeType }) 
         </ModiffDialog>
       ) : null}
       {error ? (
-        <p role="alert" className="text-xs text-modiff-red">
+        <p role="alert" className="basis-full break-words text-xs text-modiff-red">
           {error}
         </p>
       ) : null}

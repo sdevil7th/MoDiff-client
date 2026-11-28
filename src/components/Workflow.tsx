@@ -60,7 +60,7 @@ import {
 } from '../studio/userBlocks';
 import { useGraphFixModule } from '../studio/useGraphFixModule';
 import { rejectedBlockDragPresentationPatchV2 } from '../studio/blockRuntimeV2';
-import { connectionColor, decorateConnectionEdges } from '../theme/connectionTypes';
+import { decorateConnectionEdges } from '../theme/connectionTypes';
 import { setStageEditorOpen } from '../workflow/stageEditing';
 import { ModiffButton, ModiffDialog, ModiffIconButton, ModiffPopover, ModiffSelect } from '../ui';
 import { GraphConnectionSurface } from '../ui/GraphConnectionSurface';
@@ -509,7 +509,7 @@ function Workflow() {
   const {
     anchorPosition,
     closeNodeSearchDialog,
-    connectionDataType,
+    connectionLineColor,
     handleConnect,
     handleConnectEnd,
     handleConnectStart,
@@ -534,7 +534,6 @@ function Workflow() {
     onEncodingConnect,
     onConnectionError,
   });
-  const connectionLineColor = connectionColor(connectionDataType);
 
   useEffect(() => {
     if (!workflowFocusRequest || workflowFocusRequest.workflowTabId !== activeWorkflowTabId) return;

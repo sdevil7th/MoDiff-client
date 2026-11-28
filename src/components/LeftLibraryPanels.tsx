@@ -40,7 +40,7 @@ import {
   isHfDownloadComplete,
 } from '../studio/modelInstall';
 import { getCatalogModelProfiles, getFormDefaultsForModel, STUDIO_MODEL_PROFILES } from '../studio/modelProfiles';
-import { TEMPLATE_BROWSER_CATEGORIES, templateCategoryId } from '../studio/templateBrowser';
+import { TEMPLATE_BROWSER_CATEGORIES, templateCategoryIds } from '../studio/templateBrowser';
 import { STUDIO_TEMPLATES } from '../studio/templates';
 import type { StudioImportedAsset, StudioModelProfile } from '../studio/types';
 import { ModiffButton, ModiffFileInput, StatusActionChip, type StatusActionChipTone } from '../ui';
@@ -437,7 +437,7 @@ export function TemplateLibraryPanel() {
         ? readyCount
         : STUDIO_TEMPLATES.filter(
             (template) =>
-              templateCategoryId(template) === category.id &&
+              templateCategoryIds(template).includes(category.id) &&
               template.difficulty !== 'blocked' &&
               template.example?.status !== 'blocked',
           ).length,

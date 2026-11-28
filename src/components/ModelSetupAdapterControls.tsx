@@ -22,14 +22,17 @@ import {
   showModelSetupAdapterControls,
 } from '../workflow/modelSetupAdapters';
 import NodeContent from './NodeContent';
+import type { StageInspectorControls } from './StageNodeControls';
 
 /** Populated rows are real graph nodes. The Add dialog is only a local draft
  * until the complete immutable adapter selection is explicitly applied. */
 export default function ModelSetupAdapterControls({
   node,
   updateStore,
+  inspector,
 }: {
   node: CustomNodeType;
+  inspector?: StageInspectorControls;
   updateStore: (param: string, value: unknown, key?: keyof NodeParams) => void;
 }) {
   const graph = useFlowStore(useShallow((state) => ({ nodes: state.nodes, edges: state.edges })));
@@ -199,14 +202,18 @@ export default function ModelSetupAdapterControls({
               </div>
               <NodeContent
                 nodeId={node.id}
+                controlIdPrefix={inspector?.controlIdPrefix}
+                updateFieldActionStore={inspector?.updateFieldActionStore}
                 params={Object.fromEntries(
-                  controls.map((control) => [
-                    control.controlId,
-                    {
-                      ...view.controlParams[control.controlId]!,
-                      disabled: view.controlParams[control.controlId]!.disabled || Boolean(editUnavailable),
-                    },
-                  ]),
+                  controls
+                    .filter((control) => !inspector || inspector.params[control.controlId])
+                    .map((control) => [
+                      control.controlId,
+                      {
+                        ...(inspector?.params[control.controlId] ?? view.controlParams[control.controlId]!),
+                        disabled: view.controlParams[control.controlId]!.disabled || Boolean(editUnavailable),
+                      },
+                    ]),
                 )}
                 updateStore={(param, value, key) => {
                   if (key === 'disabled') {
@@ -293,6 +300,7 @@ export default function ModelSetupAdapterControls({
           </p>
           <NodeContent
             nodeId={`adapter-draft-${node.id}`}
+            controlIdPrefix={inspector?.controlIdPrefix}
             params={modelSetupAdapterFields(draft)}
             module={draft.data.module}
             action={draft.data.action}

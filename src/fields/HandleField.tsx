@@ -9,7 +9,14 @@ import { dataTypeClass, normalizeDataType } from '../utils/dataTypeCategory';
 import { FieldFrame } from '../ui';
 import { useGraphFixStore } from '../stores/useGraphFixStore';
 import { cx } from '../utils/classNames';
-import { connectionColor, connectionTypeGradient, connectionTypes, edgeConnectionType } from '../theme/connectionTypes';
+import {
+  portColor,
+  connectionTypeGradient,
+  connectionTypes,
+  edgeAppearance,
+  handleComponentRole,
+} from '../theme/connectionTypes';
+import { componentStyles } from '../theme/componentPortRole';
 import { useFlowStore } from '../stores/useFlowStore';
 import { GraphTypedHandle } from '../ui/GraphTypedHandle';
 
@@ -27,20 +34,33 @@ export default function HandleField(props: FieldProps) {
   const { fieldKey, isConnected, nodeId, onChange, onSignal, signal } = props;
   const suppressInitialFieldAction = props.fieldOptions?.suppressInitialFieldAction === true;
   const suppressAutomaticSignalAction = props.fieldOptions?.suppressAutomaticSignalAction === true;
-  const connectedTargetType = useFlowStore(
+  const { node, incoming, source } = useFlowStore(
     useShallow((state) => {
-      if (type !== 'target') return null;
-      const edge = state.edges.find((item) => item.target === nodeId && item.targetHandle === fieldKey);
-      return edge ? edgeConnectionType(edge, state.nodes) : null;
+      const node = state.nodes.find((item) => item.id === nodeId);
+      const incoming =
+        type === 'target'
+          ? state.edges.find((edge) => edge.target === nodeId && edge.targetHandle === fieldKey)
+          : undefined;
+      const source = incoming ? state.nodes.find((item) => item.id === incoming.source) : undefined;
+      return { node, incoming, source };
     }),
   );
-  const visualType = connectedTargetType ?? props.connectionType ?? props.dataType;
-  const handleColor = connectionColor(visualType);
+  const connected = incoming ? edgeAppearance(incoming, source, node) : undefined;
+  const visualType = connected?.type ?? props.connectionType ?? props.dataType;
+  const componentRole = connected?.role ?? handleComponentRole(node, fieldKey);
+  const handleColor = portColor(visualType, componentRole);
+  const roleLabel = componentRole && componentStyles[componentRole].label;
   const handleGradient = connectionTypeGradient(visualType);
   const typeLabel = connectionTypes(visualType).join(' or ') || 'untyped';
   const directionLabel = type === 'source' ? 'Output' : 'Input';
   const endpointDescription = props.fieldOptions?.connectionDescription;
-  const labelTitle = typeof endpointDescription === 'string' ? `${props.label} · ${endpointDescription}` : props.label;
+  const labelTitle = [
+    props.label,
+    props.description,
+    typeof endpointDescription === 'string' ? endpointDescription : undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const graphFixHighlighted = useGraphFixStore((state) =>
     Boolean(
       (state.dialogOpen &&
@@ -99,8 +119,9 @@ export default function HandleField(props: FieldProps) {
         id={props.fieldKey}
         type={type}
         position={position}
-        aria-label={`${directionLabel} ${props.label}, ${typeLabel}`}
-        title={`${labelTitle} · ${typeLabel}`}
+        aria-label={`${directionLabel} ${props.label}, ${roleLabel ?? typeLabel}`}
+        data-component-role={componentRole}
+        title={`${labelTitle} · ${roleLabel ?? typeLabel}`}
         data-connection-type={typeLabel}
         data-testid={`node-handle-${nodeId}-${props.fieldKey}`}
         connectionColor={handleColor}

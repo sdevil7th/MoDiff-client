@@ -877,6 +877,94 @@ test('union connections resolve their exact payload and decorate stroke plus arr
   assert.match(normalizedGradient, new RegExp(connectionTypes.connectionColor('video'), 'i'));
 });
 
+test('custom node help uses authored purpose and port descriptions, and describes older bare interfaces', async () => {
+  const { default: Help } = await server.ssrLoadModule('/src/components/NodeHelpContent.tsx');
+  const authorNode = node('Mix', 0, 0, {
+    params: {
+      before: {
+        type: 'image',
+        display: 'input',
+        label: 'Foreground',
+        required: true,
+        description: 'The image to place over the background.',
+      },
+      result: { type: 'image', display: 'output', label: 'Composite' },
+      inactive: { type: 'image', display: 'input', label: 'Unused mask', hidden: true },
+    },
+  });
+  authorNode.data.module = 'custom.Example';
+  authorNode.data.description = 'Combine two <layers> with transparency.';
+  const render = () => renderToStaticMarkup(createElement(Help, { node: authorNode }));
+  const authored = render();
+  assert.match(authored, /Combine two &lt;layers&gt; with transparency/);
+  assert.match(authored, /Foreground · Required/);
+  assert.match(authored, /The image to place over the background/);
+  assert.match(authored, /Provides image/);
+  assert.doesNotMatch(authored, /Unused mask/);
+  delete authorNode.data.description;
+  assert.match(render(), /Takes Foreground and produces Composite/);
+});
+
+test('stock port help uses exact media and quantity meanings while custom roles remain author-defined', async () => {
+  const { builtinPortPurpose: purpose } = await server.ssrLoadModule('/src/workflow/nodePortHelp.ts');
+  const id = 'modules.VideoConditioning.Normalize';
+  assert.match(purpose(id, 'mask', 'image', 'input'), /regions/);
+  assert.match(purpose(id, 'control_video', ['video', 'str'], 'input'), /motion/);
+  assert.match(purpose(id, 'height_out', 'int', 'output'), /height in pixels/);
+  assert.match(purpose(id, 'sample_rate', 'int', 'output'), /hertz/);
+  assert.match(purpose(id, 'state_out', 'modular_workflow_state', 'output'), /next operation/);
+  assert.match(purpose(id, 'prompt_embeds', 'tensor', 'input'), /Encoded text/);
+  assert.equal(purpose(id, 'width', 'object', 'input'), undefined);
+  assert.equal(purpose('custom.Draw', 'mask', 'image', 'input'), undefined);
+});
+
+test('model component roles color wires without changing payload identity', () => {
+  const model = 'diffusers_auto_model';
+  const params = {
+    unet_out: { type: model },
+    vae_out: { type: model },
+    scheduler: { type: model },
+    text_encoders: { type: 'diffusers_auto_models', connectionRole: 'text_encoders' },
+    renamed: { type: model, fieldOptions: { blockBindingV2: { fieldOrPortId: 'vae_out' } } },
+    component: {
+      type: model,
+      connectionRoleSelector: { field: 'kind', values: { encode: 'image_encoder', denoise: 'denoiser' } },
+    },
+    kind: { value: 'encode' },
+    vae: { type: 'audio' },
+    anyRole: { type: model, signalCompatibility: { role: ['vae', 'denoiser'] } },
+  };
+  const source = node('source', 0, 0, { params });
+  const target = node('target', 0, 0, { params: { input: { type: 'any' } } });
+  const roles = ['unet_out', 'vae_out', 'scheduler', 'text_encoders'].map((id) =>
+    connectionTypes.handleComponentRole(source, id),
+  );
+  assert.deepEqual(roles, ['denoiser', 'vae', 'scheduler', 'text_encoders']);
+  assert.equal(new Set(roles.map((r) => connectionTypes.portColor(model, r))).size, 4);
+  assert.equal(connectionTypes.handleComponentRole(source, 'renamed'), 'vae');
+  assert.equal(connectionTypes.handleComponentRole(source, 'component'), 'image_encoder');
+  assert.equal(connectionTypes.handleComponentRole(source, 'vae'), undefined);
+  assert.equal(connectionTypes.handleComponentRole(source, 'anyRole'), undefined);
+  const link = edge('model-link', 'source', 'target', 'component', 'input');
+  const first = connectionTypes.decorateConnectionEdge(link, [source, target]);
+  assert.equal(first.data.connectionType, model);
+  assert.equal(first.style.stroke, connectionTypes.portColor(model, 'image_encoder'));
+  assert.equal(first.markerEnd.color, first.style.stroke);
+  assert.equal(connectionTypes.decorateConnectionEdge(first, [source, target]), first);
+  const changed = node('source', 0, 0, { params: { ...params, kind: { value: 'denoise' } } });
+  const next = connectionTypes.decorateConnectionEdge(first, [changed, target]);
+  assert.equal(next.id, first.id);
+  assert.equal(next.data.connectionType, model);
+  assert.equal(next.style.stroke, connectionTypes.portColor(model, 'denoiser'));
+  assert.equal(
+    connectionTypes.handleComponentRole(
+      node('unknown', 0, 0, { params: { ...params, kind: { isConnected: true } } }),
+      'component',
+    ),
+    undefined,
+  );
+});
+
 test('the resolved payload color reaches the rendered target socket, drag surface, edge, and arrow', () => {
   const nodes = [
     node('source', 0, 0, {
@@ -1067,7 +1155,7 @@ test('graph fields and overlays use graph-safe controls without losing specializ
   const nodeContent = fs.readFileSync(path.join(ROOT, 'src', 'components', 'NodeContent.tsx'), 'utf8');
   assert.match(nodeContent, /runtimeOptionValues\(options, \{ includeDisabled: true \}\)\.length > 0/);
   const workflow = fs.readFileSync(path.join(ROOT, 'src', 'components', 'Workflow.tsx'), 'utf8');
-  assert.match(workflow, /connectionColor\(connectionDataType\)/);
+  assert.match(workflow, /connectionColor=\{connectionLineColor\}/);
 });
 
 test('workflow dirty state uses an overlaid marker that never changes tab title width', () => {

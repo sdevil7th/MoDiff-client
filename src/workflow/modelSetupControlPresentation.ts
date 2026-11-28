@@ -12,7 +12,7 @@ import {
   nodeControlGate,
   visibleExecutionRecipeControls,
 } from './gatedNodeControls';
-import { nodeDisplayLabel } from './nodePresentation';
+import { nodeDisplayLabel, nodeSearchAliases } from './nodePresentation';
 import { effectiveRecipeTiling, stageRecipeTilingPolicy } from './recipeTilingPresentation';
 
 const IMAGE_LOADER = 'modules.DiffusersImage.LoadPipeline';
@@ -42,7 +42,14 @@ export function modelSetupControlGroupLabel(
   const memberId = controls[0]?.binding.nodeId;
   if (!memberId || !controls.every((control) => control.binding.nodeId === memberId)) return group;
   const member = graph.nodes.find((node) => node.data.blockProjectionNodeId === memberId);
-  return member?.data.label === group ? nodeDisplayLabel(member.data) : group;
+  if (!member || member.data.label !== group) return group;
+  const data = member.data;
+  const key = `${data.module}.${data.action}`;
+  if (key in RECIPE_FALLBACKS || key === 'modules.ModularDiffusers.ModelsLoader') {
+    const stockCaption = nodeDisplayLabel({ module: data.module, action: data.action, label: '' });
+    if (group === stockCaption || group === key || nodeSearchAliases(data).includes(group)) return 'Runtime settings';
+  }
+  return nodeDisplayLabel(data);
 }
 
 function hasControlSupplier(

@@ -39,7 +39,7 @@ import { blockControlConnectionNotesV2 } from '../studio/blockControlConnections
 import { FieldFrame } from '../ui/FieldFrame';
 import { PreviewEmptyState } from '../ui/PreviewFrame';
 import { operationOwnsModel } from '../workflow/operationContracts';
-import { nodeFieldDisplayLabel } from '../workflow/nodePresentation';
+import { boundStageField, nodeFieldDisplayLabel } from '../workflow/nodePresentation';
 import { fileBackedMediaPreviewUrl } from '../studio/outputUtils';
 import { unresolvedSignalControls } from '../workflow/signalControlPresentation';
 import {
@@ -84,6 +84,7 @@ export type FieldProps = {
   inputId?: string;
   fieldKey: string;
   label: string;
+  description?: string;
   display: string;
   disabled: boolean;
   hidden: boolean;
@@ -273,10 +274,11 @@ const NodeContent = memo(function NodeContent({
   );
   const fields = activeControls.flatMap(([key, data]: [string, NodeParams]) => {
     const declaredLabel = data.label ?? key.charAt(0).toUpperCase() + key.slice(1);
+    const bound = boundStageField(data, graphNode?.data.blockInstanceV2 ?? blockOwner?.data.blockInstanceV2);
     const label =
       utilityOperation?.continuation && key === 'reference' && declaredLabel === 'Reference Audio'
         ? 'Continuation Audio'
-        : nodeFieldDisplayLabel(identity, key, declaredLabel);
+        : nodeFieldDisplayLabel(bound?.identity ?? identity, bound?.key ?? key, declaredLabel);
     const display = data.isInput ? 'input' : data.display || '';
     const dataType = (
       Array.isArray(data.type) && data.type.length > 0 ? data.type[0] : data.type || 'string'
@@ -335,6 +337,7 @@ const NodeContent = memo(function NodeContent({
       inputId: controlIdPrefix ? `${controlIdPrefix}:${nodeId}:${key}` : undefined,
       value,
       label,
+      description: data.description,
       display,
       isConnected,
       dataType,

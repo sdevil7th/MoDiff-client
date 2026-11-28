@@ -1,6 +1,6 @@
 import type { Edge } from '@xyflow/react';
 import { useNodesStore, type NodeParams } from '../stores/useNodeStore';
-import { useMemo } from 'react';
+import { useMemo, type ComponentProps } from 'react';
 import type { CustomNodeType } from '../stores/useFlowStore';
 import { blockOperationGraphV2, blockViewModelV2 } from '../studio/blockRuntimeV2';
 import type { BlockControlV2 } from '../studio/blockSchemaV2';
@@ -13,21 +13,29 @@ import ModelSetupAdapterControls from './ModelSetupAdapterControls';
 import { isModelSetupAdapter } from '../workflow/modelSetupAdapters';
 import { modelSetupControlGroupLabel, modelSetupControlPresentation } from '../workflow/modelSetupControlPresentation';
 
+export type StageInspectorControls = Pick<
+  ComponentProps<typeof NodeContent>,
+  'controlIdPrefix' | 'params' | 'updateFieldActionStore'
+>;
+
 /** The same exposed fields, model planner and preview authority as Block V2,
  * presented within the ordinary node shell. No second state or executor. */
 export default function StageNodeControls({
   node,
   edges,
   updateStore,
+  inspector,
 }: {
   node: CustomNodeType;
   edges: readonly Edge[];
+  inspector?: StageInspectorControls;
   updateStore: (param: string, value: unknown, key?: keyof NodeParams) => void;
 }) {
   const instance = node.data.blockInstanceV2!;
   const setup = visualOperationGroup(node) === 'setup';
   const workflowModelDescriptors = useNodesStore((state) => state.workflowModelDescriptors);
   const studioModelCapabilities = useNodesStore((state) => state.studioModelCapabilities);
+  const inspectorParams = inspector?.params;
   const { view, groups } = useMemo(() => {
     const view = blockViewModelV2(instance);
     const graph = blockOperationGraphV2(instance);
@@ -37,7 +45,7 @@ export default function StageNodeControls({
           studioModelCapabilities,
         })
       : undefined;
-    const controlParams = presentation?.params ?? view.controlParams;
+    const controlParams = inspectorParams ?? presentation?.params ?? view.controlParams;
     const owners = new Set(
       graph.nodes
         .filter((n) => operationOwnsModel(n.data.operationAuthoring?.operation))
@@ -75,7 +83,7 @@ export default function StageNodeControls({
       };
     });
     return { view, groups };
-  }, [instance, setup, edges, workflowModelDescriptors, studioModelCapabilities]);
+  }, [instance, setup, edges, workflowModelDescriptors, studioModelCapabilities, inspectorParams]);
   return (
     <div className="nodrag nowheel grid min-w-0 grid-cols-1 gap-2">
       {setup ? <BlockOwnerChoices node={node} /> : null}
@@ -90,6 +98,8 @@ export default function StageNodeControls({
           <NodeContent
             nodeId={node.id}
             params={group.params}
+            controlIdPrefix={inspector?.controlIdPrefix}
+            updateFieldActionStore={inspector?.updateFieldActionStore}
             updateStore={updateStore}
             module={node.data.module}
             action={node.data.action}
@@ -97,20 +107,21 @@ export default function StageNodeControls({
           />
         </ModiffDisclosure>
       ))}
-      {setup ? <ModelSetupAdapterControls node={node} updateStore={updateStore} /> : null}
-      {view.previewViews.map((preview) => (
-        <div key={preview.previewId} data-testid={`stage-preview-${node.id}`}>
-          <NodeContent
-            nodeId={node.id}
-            params={preview.params}
-            updateStore={() => undefined}
-            module="MoDiff"
-            action="StagePreview"
-            mode="controls"
-            executionStatus={preview.status}
-          />
-        </div>
-      ))}
+      {setup ? <ModelSetupAdapterControls node={node} updateStore={updateStore} inspector={inspector} /> : null}
+      {!inspector &&
+        view.previewViews.map((preview) => (
+          <div key={preview.previewId} data-testid={`stage-preview-${node.id}`}>
+            <NodeContent
+              nodeId={node.id}
+              params={preview.params}
+              updateStore={() => undefined}
+              module="MoDiff"
+              action="StagePreview"
+              mode="controls"
+              executionStatus={preview.status}
+            />
+          </div>
+        ))}
     </div>
   );
 }

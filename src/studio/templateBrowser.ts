@@ -59,7 +59,7 @@ export type TemplateMediaSlot = {
 export const TEMPLATE_BROWSER_CATEGORIES: Array<{ id: TemplateBrowserCategoryId; label: string }> = [
   { id: 'recommended', label: 'Recommended' },
   { id: 'all', label: 'All templates' },
-  { id: 'getting-started', label: 'Getting Started' },
+  { id: 'getting-started', label: 'Getting started' },
   { id: 'image', label: 'Image' },
   { id: 'edit', label: 'Edit' },
   { id: 'video', label: 'Video' },
@@ -69,7 +69,7 @@ export const TEMPLATE_BROWSER_CATEGORIES: Array<{ id: TemplateBrowserCategoryId;
   { id: 'control', label: 'Control & guidance' },
   { id: 'adapters', label: 'Adapters' },
   { id: 'upscale', label: 'Upscale' },
-  { id: 'performance', label: 'Performance' },
+  { id: 'performance', label: 'Low VRAM' },
   { id: 'experimental', label: 'Advanced & planning' },
 ];
 
@@ -132,10 +132,8 @@ export function templateCategoryId(template: StudioTemplate): TemplateBrowserCat
   if (template.mode === 'text_to_3d') return '3d';
   if (template.mode === 'text_generation' || template.mode === 'image_to_text') return 'text';
   if (template.category === 'text' && template.mode === 'text_to_image') return 'image';
-  if (template.category === 'low_vram') return 'performance';
   if (template.category === 'lora') return 'adapters';
   if (template.category === 'upscale') return 'upscale';
-  if (template.category === 'concept' && template.difficulty === 'starter') return 'getting-started';
   const intent = inferTemplateIntentGroup(template);
   if (intent === 'edit_image') return 'edit';
   if (intent === 'reference_control') return 'control';
@@ -143,7 +141,6 @@ export function templateCategoryId(template: StudioTemplate): TemplateBrowserCat
   if (intent === 'video') return 'video';
   if (intent === 'adapters') return 'adapters';
   if (intent === 'upscale') return 'upscale';
-  if (intent === 'performance') return 'performance';
   return 'image';
 }
 
@@ -154,17 +151,17 @@ export function templateCategoryId(template: StudioTemplate): TemplateBrowserCat
  */
 export function templateCategoryIds(template: StudioTemplate): TemplateBrowserCategoryId[] {
   const primary = templateCategoryId(template);
-  if (template.mode === 'speech_to_text' || template.mode === 'speech_translation') return [primary, 'text'];
-  if (primary === 'audio' && template.outputKinds?.includes('video')) return [primary, 'video'];
-  if (primary !== 'adapters') return [primary];
-  if (AUDIO_STUDIO_MODES.includes(template.mode) || template.outputKinds?.includes('audio')) {
-    return [primary, 'audio'];
+  const categories = new Set<TemplateBrowserCategoryId>([primary]);
+  if (template.difficulty === 'starter') categories.add('getting-started');
+  if (template.category === 'low_vram' || template.tags?.includes('low vram')) categories.add('performance');
+  if (template.mode === 'speech_to_text' || template.mode === 'speech_translation') categories.add('text');
+  if (primary === 'audio' && template.outputKinds?.includes('video')) categories.add('video');
+  if (primary === 'adapters') {
+    if (AUDIO_STUDIO_MODES.includes(template.mode) || template.outputKinds?.includes('audio')) categories.add('audio');
+    if (VIDEO_STUDIO_MODES.includes(template.mode) || template.outputKinds?.includes('video')) categories.add('video');
+    if (template.outputKinds?.includes('image')) categories.add('image');
   }
-  if (VIDEO_STUDIO_MODES.includes(template.mode) || template.outputKinds?.includes('video')) {
-    return [primary, 'video'];
-  }
-  if (template.outputKinds?.includes('image')) return [primary, 'image'];
-  return [primary];
+  return [...categories];
 }
 
 export function templateSearchText(template: StudioTemplate) {
@@ -310,11 +307,12 @@ export function templateModelOptions(templates: readonly StudioTemplate[]) {
   return Array.from(labels, ([value, label]) => ({ value, label })).sort((a, b) => a.label.localeCompare(b.label));
 }
 
-const CATEGORY_FEATURES: Record<TemplateBrowserCategoryId, string> = {
-  recommended: 'minimax_h3_image_old_town_cat',
-  all: 'minimax_h3_image_old_town_cat',
+const MOUNTAIN_LANDSCAPE = 'lumina2_larch_on_glacial_pond';
+const CATEGORY_FEATURES: Record<TemplateBrowserCategoryId, StudioTemplate['id']> = {
+  recommended: MOUNTAIN_LANDSCAPE,
+  all: MOUNTAIN_LANDSCAPE,
   'getting-started': 'z_image_quick_concept',
-  image: 'minimax_h3_image_old_town_cat',
+  image: MOUNTAIN_LANDSCAPE,
   edit: 'qwen_product_relight',
   control: 'qwen_layered_sunset_and_peaks',
   video: 'wan_a14b_cloudbreak_over_the_ridges',
@@ -326,6 +324,23 @@ const CATEGORY_FEATURES: Record<TemplateBrowserCategoryId, string> = {
   performance: 'low_vram',
   experimental: 'flux3_klein_fp8r512_text_to_image',
 };
+
+/** Category leads give each creative task an entry point, alongside selected alternate models and techniques. */
+export function recommendedBrowserTemplates(templates: readonly StudioTemplate[]) {
+  const ids = new Set<StudioTemplate['id']>([
+    MOUNTAIN_LANDSCAPE,
+    'minimax_music3_chamber_pop',
+    'minimax_h3_image_old_town_cat',
+    'flux3_klein_fp8r512_text_to_image',
+    'wan_vace_cinematic_text_to_video',
+    'qwen_outpaint_aspect_template',
+    'qwen_low_vram_product_concept',
+    'z_image_poster',
+    ...Object.values(CATEGORY_FEATURES),
+  ]);
+  const eligible = new Map(templates.map((template) => [template.id, template]));
+  return [...ids].flatMap((id) => eligible.get(id) ?? []);
+}
 
 /** Keep an editorial choice within the current results and prefer approved current-recipe media. */
 export function featuredCategoryTemplate(

@@ -4,6 +4,7 @@ import type { FieldProps } from './NodeContent';
 import { operationModelSource } from '../workflow/operationModelSource';
 import { FieldFrame } from '../ui';
 import OperationModelPicker from './OperationModelPicker';
+import VisualStageControls from './VisualStageControls';
 
 /** Keep graph conversion/planning out of the startup field-renderer bundle. */
 export default function OperationModelField({
@@ -20,7 +21,12 @@ export default function OperationModelField({
   const node = useMemo(() => operationModelSource(root, field.fieldKey), [root, field.fieldKey]);
   return node ? (
     <FieldFrame dataKey={field.fieldKey} hidden={field.hidden} layoutStyle={field.style} className="modiff-field">
-      <OperationModelPicker node={node} value={value} disabled={field.disabled || field.isConnected} />
+      <OperationModelPicker
+        node={node}
+        value={value}
+        disabled={field.disabled || field.isConnected}
+        actions={node === root && !field.inputId ? <VisualStageControls node={node} iconOnly /> : undefined}
+      />
     </FieldFrame>
   ) : (
     fallback

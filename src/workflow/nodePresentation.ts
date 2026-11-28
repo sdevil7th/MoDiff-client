@@ -1,4 +1,5 @@
-import type { NodeData } from '../stores/useNodeStore';
+import type { BlockInstanceV2 } from '../studio/blockSchemaV2';
+import type { NodeData, NodeParams } from '../stores/useNodeStore';
 import type { OperationContract } from './operationContracts';
 
 type Presentation = { label: string; previous: string[]; imageGeneration?: true };
@@ -197,6 +198,8 @@ const FIELD_PRESENTATIONS: Record<string, Record<string, readonly [string, strin
     guider_out: ['Guider', 'Configured guider'],
   },
   'modules.ModularDiffusers.ModelsLoader': {
+    lora_list: ['Lora', 'LoRA adapters'],
+    quant_config: ['Quant Config', 'Quantization'],
     unet: ['Denoise Model', 'Denoiser override'],
     vae: ['VAE', 'VAE override'],
     unet_out: ['Denoise Model', 'Loaded denoiser'],
@@ -235,6 +238,15 @@ const MEASURED_DIMENSION_ACTIONS = new Set([
   'modules.DiffusersVideo.GenerateSequence',
   'modules.DiffusersVideo.Denoise',
 ]);
+
+/** A projected stage keeps the original control/socket identity even when its author changes the caption. */
+export function boundStageField(field: NodeParams, instance: BlockInstanceV2 | undefined) {
+  const binding = field.fieldOptions?.blockBindingV2 as { nodeId?: unknown; fieldOrPortId?: unknown } | undefined;
+  if (!instance || !binding || typeof binding.fieldOrPortId !== 'string') return;
+  const source = instance.effectiveGraph.nodes.find((item) => item.nodeId === binding.nodeId);
+  if (source)
+    return { identity: String(source.data.module) + '.' + String(source.data.action), key: binding.fieldOrPortId };
+}
 
 /** Improve built-in captions at render time while keeping authored aliases and field IDs. */
 export function nodeFieldDisplayLabel(identity: string, field: string, label: string): string {

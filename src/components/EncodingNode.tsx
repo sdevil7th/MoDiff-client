@@ -76,6 +76,7 @@ const EncodingNode = memo((node: NodeProps<CustomNodeType>) => {
         {...node}
         surface={{
           testId: `${kind === 'inputs' ? 'encoding' : kind}-node-${node.id}`,
+          help: { kind, params },
           hasAudioPreview: view.previewViews.some((preview) => preview.binding.mediaType === 'audio'),
           controls:
             kind === 'inputs' ? (

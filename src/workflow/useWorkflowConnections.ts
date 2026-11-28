@@ -7,7 +7,7 @@ import type { NodeParams } from '../stores/useNodeStore';
 import type { CustomConnection, CustomNodeType } from '../stores/useFlowStore';
 import { nodeConnectorParam } from '../studio/nodeConnectorResolution';
 import { blockCrossingParamV2, parseBlockCrossingHandleV2 } from '../studio/blockCrossingConnectionsV2';
-import { connectionTypesAreCompatible } from '../theme/connectionTypes';
+import { connectionTypesAreCompatible, edgeAppearance, handleComponentRole, portColor } from '../theme/connectionTypes';
 import { matchingNodeHandleForInsertion, nodeConnectionSemanticsAreCompatible } from './nodeConnectionMatching';
 import { useFlowStore } from '../stores/useFlowStore';
 import {
@@ -133,7 +133,7 @@ export function useWorkflowConnections({
   const [anchorPosition, setAnchorPosition] = useState<{ top: number; left: number } | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isConnectionValid, setIsConnectionValid] = useState<boolean | null>(null);
-  const [connectionDataType, setConnectionDataType] = useState<string | string[] | null>(null);
+  const [connectionLineColor, setConnectionLineColor] = useState(portColor(null));
   const connectionTypeRef = useRef<string | string[] | null>(null);
   const [dropHandle, setDropHandle] = useState<DropHandle | null>(null);
   const searchContextRef = useRef<ReturnType<typeof captureWorkflowOperationContext> | null>(null);
@@ -301,7 +301,7 @@ export function useWorkflowConnections({
     ) => {
       event.preventDefault();
       setIsConnecting(true);
-      setConnectionDataType(null);
+      setConnectionLineColor(portColor(null));
 
       if (!params.nodeId || !params.handleId) {
         return;
@@ -309,7 +309,21 @@ export function useWorkflowConnections({
 
       const sourceType = getParam(params.nodeId, params.handleId, 'type') || 'default';
       connectionTypeRef.current = sourceType;
-      setConnectionDataType(sourceType);
+      const graph = useFlowStore.getState();
+      const edge =
+        params.handleType === 'target' &&
+        graph.edges.find((e) => e.target === params.nodeId && e.targetHandle === params.handleId);
+      const node = graph.nodes.find((item) => item.id === params.nodeId);
+      const signal = edge
+        ? edgeAppearance(
+            edge,
+            graph.nodes.find((item) => item.id === edge.source),
+            node,
+          )
+        : undefined;
+      setConnectionLineColor(
+        portColor(signal?.type ?? sourceType, signal?.role ?? handleComponentRole(node, params.handleId)),
+      );
       setDropHandle(null);
       document.addEventListener('mousemove', handleMouseMove);
     },
@@ -417,7 +431,7 @@ export function useWorkflowConnections({
       event.preventDefault();
       setIsConnecting(false);
       connectionTypeRef.current = null;
-      setConnectionDataType(null);
+      setConnectionLineColor(portColor(null));
       document.removeEventListener('mousemove', handleMouseMove);
 
       if (conn.isValid) {
@@ -479,7 +493,7 @@ export function useWorkflowConnections({
   return {
     anchorPosition,
     closeNodeSearchDialog,
-    connectionDataType,
+    connectionLineColor,
     handleConnect,
     handleConnectEnd,
     handleConnectStart,

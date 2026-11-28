@@ -28,7 +28,7 @@ import {
 } from '../workflow/workflowChoices';
 import { operationOwnsModel, type OperationContract } from '../workflow/operationContracts';
 import { rememberTaskModel } from '../workflow/taskModelPreferences';
-import { ModiffButton, ModiffDialog, ModiffDisclosure, ModiffSearchInput } from '../ui';
+import { ModiffButton, ModiffDialog, ModiffDisclosure, ModiffIconButton, ModiffSearchInput } from '../ui';
 import { formatRequestError, RequestError } from '../utils/requestJson';
 import { visualOperationOwnerId } from '../workflow/visualOperationGroups';
 
@@ -102,9 +102,11 @@ export default function OperationModelPicker({
   value,
   disabled,
   taskControls,
+  actions,
 }: {
   node: CustomNodeType;
   taskControls?: ReactNode;
+  actions?: ReactNode;
   value: string;
   disabled?: boolean;
 }) {
@@ -311,52 +313,54 @@ export default function OperationModelPicker({
     </section>
   ) : undefined;
 
+  const selectedName = current ? choiceLabel(current) : value || 'Choose model';
   return (
     <>
-      <ModiffButton
-        aria-label="Choose model"
-        className="w-full gap-2 border-hf-yellow/50 bg-modiff-panel text-left hover:border-hf-yellow"
-        align="left"
-        disabled={disabled}
-        onClick={() => setOpen(true)}
-        title={value}
+      <div
+        className="nodrag nowheel flex min-w-0 flex-wrap items-center gap-1"
+        role="group"
+        aria-label="Model selection"
       >
-        <span className="min-w-0 flex-1 py-1">
-          <span className="block text-xs font-medium text-modiff-subtle-text">Model</span>
-          <span className="block whitespace-normal break-words">
-            {current ? choiceLabel(current) : value || 'Choose model'}
-          </span>
-        </span>
-        <ChevronsUpDown size={16} aria-hidden="true" className="shrink-0 text-hf-yellow" />
-      </ModiffButton>
-      {current &&
-      operations.some(
-        (o) =>
-          o.pipelineClass === hint.operation.pipelineClass && o.task === hint.operation.task && !operationOwnsModel(o),
-      ) ? (
         <ModiffButton
-          size="compact"
-          tone="ghost"
-          className="justify-self-start text-modiff-subtle-text"
-          icon={<RotateCcw size={13} aria-hidden="true" />}
-          disabled={disabled || busy}
-          onClick={() => {
-            setOpen(true);
-            void choose(current, true);
-          }}
-          title="Reset unconnected prompts and generation controls; keep model, memory settings, media and custom nodes. Undo is available."
+          aria-label="Choose model"
+          aria-haspopup="dialog"
+          aria-description={selectedName}
+          className="min-h-12 min-w-0 flex-1 gap-2 border-hf-yellow/50 bg-modiff-panel text-left hover:border-hf-yellow"
+          align="left"
+          disabled={disabled}
+          onClick={() => setOpen(true)}
+          title={value && value !== selectedName ? `${selectedName} · ${value}` : selectedName}
         >
-          Restore model defaults
+          <span className="min-w-0 flex-1">
+            <span className="block text-modiff-metadata font-semibold leading-none text-hf-yellow">Model</span>
+            <span className="block truncate text-modiff-control font-semibold">{selectedName}</span>
+          </span>
+          <ChevronsUpDown size={16} aria-hidden="true" className="shrink-0 text-hf-yellow" />
         </ModiffButton>
-      ) : null}
+        {current &&
+        operations.some(
+          (o) =>
+            o.pipelineClass === hint.operation.pipelineClass &&
+            o.task === hint.operation.task &&
+            !operationOwnsModel(o),
+        ) ? (
+          <ModiffIconButton
+            size="dense"
+            label="Restore model defaults"
+            disabled={disabled || busy}
+            onClick={() => {
+              setOpen(true);
+              void choose(current, true);
+            }}
+            title="Restore model defaults for unconnected prompts and generation controls. You can undo this change."
+          >
+            <RotateCcw size={16} aria-hidden="true" />
+          </ModiffIconButton>
+        ) : null}
+        {actions}
+      </div>
       {open ? (
-        <ModiffDialog
-          open
-          onClose={close}
-          title="Choose model for Load Models"
-          panelClassName="max-w-3xl"
-          footer={reviewFooter}
-        >
+        <ModiffDialog open onClose={close} title="Choose model" panelClassName="max-w-3xl" footer={reviewFooter}>
           <div className="space-y-3">
             <p className="text-sm text-modiff-subtle-text">
               {workflowTaskLabel(hint.operation.task ?? '')} · Current model: {current ? choiceLabel(current) : value}.

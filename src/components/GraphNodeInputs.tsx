@@ -1,5 +1,5 @@
 import { visualNodeTitle } from '../studio/visualNodeCatalog';
-import { useCallback, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useFlowStore } from '../stores/useFlowStore';
 import { Pin, PinOff } from 'lucide-react';
@@ -17,6 +17,10 @@ import { cx } from '../utils/classNames';
 import { EXECUTION_RECIPE_NODE } from '../workflow/gatedNodeControls';
 import NodeContent from './NodeContent';
 import NodeInspectorSections from './NodeInspectorSections';
+import { isFocusedStageNode } from '../workflow/encodingNodePresentation';
+import { visualOperationStageKind } from '../workflow/visualOperationGroupProjection';
+
+const StageNodeControls = lazy(() => import('./StageNodeControls'));
 
 const inspectorDisclosureMemory = new Map<string, boolean>();
 
@@ -118,6 +122,22 @@ export function GraphNodeInputs({
                 Reveal in Block to edit
               </StudioButton>
             </div>
+          ) : selected &&
+            isFocusedStageNode(node.data.blockInstanceV2) &&
+            visualOperationStageKind(node.data.blockInstanceV2) === 'setup' ? (
+            <Suspense fallback={<StatusLine>Loading model controls…</StatusLine>}>
+              <StageNodeControls
+                node={node}
+                edges={controlEdges}
+                updateStore={(param, value, key) => updateParam(node.id, param, value, key)}
+                inspector={{
+                  controlIdPrefix,
+                  params,
+                  updateFieldActionStore: (origin, param, value, key) =>
+                    updateGraphNodeControl(workflowId, node.id, param, value, key, origin),
+                }}
+              />
+            </Suspense>
           ) : fieldCount > 0 ? (
             <div className="grid min-w-0 grid-cols-1 gap-3 [&>[data-key]]:m-0 [&>[data-key]]:min-w-0">
               <NodeContent

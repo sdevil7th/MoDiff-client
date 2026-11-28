@@ -51,6 +51,7 @@ import {
   featuredCategoryTemplate,
   filterStudioTemplates,
   hasDeclaredExperimentalCreator,
+  recommendedBrowserTemplates,
   templateDisplayName,
   templateModelDisplayName,
   templateModelOptions,
@@ -273,18 +274,6 @@ const AUDIO_WAVEFORM_BAR_CLASSES = [
   'h-9',
 ];
 
-// An editorial selection across creative tasks. Inclusion does not grant recipe proof or readiness.
-const RECOMMENDED_TEMPLATE_IDS = [
-  'minimax_h3_image_old_town_cat',
-  'minimax_music3_chamber_pop',
-  'flux3_klein_fp8r512_text_to_image',
-  'wan_vace_cinematic_text_to_video',
-  'qwen_outpaint_aspect_template',
-  'qwen_low_vram_product_concept',
-  'z_image_poster',
-  'low_vram',
-];
-
 export default function TemplateBrowserDialog({ entry = false }: { entry?: boolean }) {
   const browserOpen = useSettingsStore((state) => state.templateBrowserOpen);
   const setBrowserOpen = useSettingsStore((state) => state.setTemplateBrowserOpen);
@@ -353,7 +342,7 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
 
   const activeFilterCount = [
     filter.modelType !== 'all',
-    filter.mode !== 'all',
+    Boolean(filter.mode && filter.mode !== 'all'),
     filter.difficulty !== 'all',
     filter.sort !== 'recommended',
   ].filter(Boolean).length;
@@ -577,11 +566,7 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
     [effectiveFilter, form],
   );
   const recommended = useMemo(
-    () =>
-      RECOMMENDED_TEMPLATE_IDS.flatMap((id) => {
-        const template = catalogTemplates.find((item) => item.id === id);
-        return template && !isPlanningOnlyTemplate(template) ? [template] : [];
-      }),
+    () => recommendedBrowserTemplates(catalogTemplates.filter((template) => !isPlanningOnlyTemplate(template))),
     [catalogTemplates],
   );
   const readinessForTemplate = useMemo(() => {
@@ -838,8 +823,8 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
             Templates
           </span>
         }
-        panelClassName="!h-[90dvh] !w-[96vw] !max-h-[90dvh] !max-w-[96vw] sm:!h-[80vh] sm:!w-[82vw] sm:!max-h-[80vh] sm:!max-w-[82vw]"
-        bodyClassName="!h-[calc(90dvh-49px)] !max-h-[calc(90dvh-49px)] sm:!h-[calc(80vh-49px)] sm:!max-h-[calc(80vh-49px)] flex flex-col overflow-hidden p-0"
+        panelClassName="!h-[92dvh] !w-[96vw] !max-h-[92dvh] !max-w-[96vw] sm:!w-[94vw] sm:!max-w-[94vw]"
+        bodyClassName="flex min-h-0 flex-1 flex-col !max-h-none overflow-hidden !p-0"
       >
         {entry ? (
           <div className="shrink-0 border-b border-modiff-border p-3">
@@ -1206,8 +1191,7 @@ function TemplateBrowserCard({
       data-inspected={selected ? 'true' : 'false'}
       className={cx(
         'group relative flex h-full min-h-0 flex-col overflow-hidden rounded-modiff-panel border bg-modiff-bg shadow-modiff-node',
-        featured &&
-          'col-span-full @md:grid @md:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] @[1080px]:col-span-2 @[1600px]:col-span-3',
+        featured && 'col-span-full @[816px]:col-span-2 @[816px]:row-span-2 @[1600px]:col-span-3',
         selected
           ? 'border-hf-yellow ring-1 ring-hf-yellow/40'
           : active
@@ -1219,7 +1203,7 @@ function TemplateBrowserCard({
         className={cx(
           'pointer-events-none relative z-10 overflow-hidden bg-modiff-panel',
           featured &&
-            'flex flex-col justify-center @md:min-h-64 @[900px]:min-h-72 @md:[&>.aspect-video]:absolute @md:[&>.aspect-video]:inset-0 @md:[&>.aspect-video]:h-full @md:[&>.aspect-video]:aspect-auto',
+            'flex min-h-[clamp(15rem,76cqw,21rem)] flex-1 flex-col justify-center @[816px]:min-h-[clamp(19rem,39dvh,31rem)] [&>.aspect-video]:absolute [&>.aspect-video]:inset-0 [&>.aspect-video]:h-full [&>.aspect-video]:aspect-auto',
         )}
       >
         <ModiffButton
@@ -1278,12 +1262,12 @@ function TemplateBrowserCard({
 
       <div
         className={cx(
-          'pointer-events-none relative z-10 flex min-h-0 flex-1 flex-col gap-3 p-4',
-          featured && '@md:justify-center @md:gap-4 @md:px-6 @md:pt-6',
+          'pointer-events-none relative z-10 flex min-h-0 flex-col gap-2 p-3',
+          featured ? 'shrink-0 gap-2.5 @md:px-5' : 'flex-1',
         )}
       >
         <div className="min-w-0">
-          <div className="mb-1 flex min-h-12 items-start justify-between gap-2">
+          <div className="mb-1 flex items-start justify-between gap-2">
             <h3 className="min-w-0 flex-1">
               <ModiffButton
                 tone="ghost"
@@ -1294,7 +1278,7 @@ function TemplateBrowserCard({
                 onClick={onView}
                 className={cx(
                   'pointer-events-auto !h-auto min-w-0 max-w-full !justify-start !rounded-none !p-0 text-base !font-bold !leading-6 text-modiff-text hover:bg-transparent',
-                  featured && '@md:!text-2xl @md:!leading-tight',
+                  featured && '!text-lg !leading-tight @md:!text-2xl',
                 )}
               >
                 <span className="line-clamp-2">{templateDisplayName(template)}</span>
@@ -1311,11 +1295,13 @@ function TemplateBrowserCard({
           </p>
         </div>
 
-        <p className="line-clamp-2 min-h-10 text-sm leading-5 text-modiff-subtle-text">
-          {template.recipeSummary ?? template.description}
+        <p className={cx('text-sm leading-5 text-modiff-subtle-text', featured ? 'line-clamp-2' : 'line-clamp-1')}>
+          {featured && template.mode === 'text_to_image' && template.prompt
+            ? template.prompt
+            : (template.recipeSummary ?? template.description)}
         </p>
 
-        <div className="mt-auto grid min-w-0 gap-2 border-t border-modiff-border pt-3">
+        <div className="mt-auto grid min-w-0 gap-2 border-t border-modiff-border pt-2">
           {runtimeEstimate ? (
             <div
               className="inline-flex min-w-0 items-center gap-2 text-xs text-modiff-subtle-text"

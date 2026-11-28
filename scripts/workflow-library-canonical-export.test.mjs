@@ -374,7 +374,7 @@ test('whole-pipeline examples fold connected runtime settings into the shared Mo
   }
 });
 
-test('Model Setup subsections use the bound loader caption without renaming a saved group', () => {
+test('Model Setup subsections name built-in runtime controls and preserve authored group names', () => {
   const backend = path.resolve(process.env.MODIFF_BACKEND_DIR || '../MoDiff');
   const pathToEdit = 'data/graphs/studio/stable-diffusion-xl-pipeline/edit-image.json';
   const source = JSON.parse(readFileSync(path.join(backend, pathToEdit), 'utf8'));
@@ -387,8 +387,24 @@ test('Model Setup subsections use the bound loader caption without renaming a sa
   const title = 'Diffusers.LoadPipeline';
   const controls = instance.effectiveInterface.controls.filter((control) => control.group === title);
   assert.ok(controls.length > 0);
-  assert.equal(modelSetupControlGroupLabel(title, controls, graph), 'Load Image Pipeline');
+  assert.equal(modelSetupControlGroupLabel(title, controls, graph), 'Runtime settings');
   assert.equal(modelSetupControlGroupLabel('My loader settings', controls, graph), 'My loader settings');
+  const renamed = structuredClone(graph);
+  renamed.nodes.find((node) => node.data.blockProjectionNodeId === controls[0].binding.nodeId).data.label =
+    'My loader settings';
+  assert.equal(modelSetupControlGroupLabel('My loader settings', controls, renamed), 'My loader settings');
+  const modularSource = JSON.parse(
+    readFileSync(path.join(backend, 'data/graphs/studio/flux-dev-pipeline/text-to-image.json'), 'utf8'),
+  );
+  const modular = groups
+    .groupNewOperationGraph(modularSource)
+    .nodes.find((node) => groups.visualOperationGroup(node) === 'setup').data.blockInstanceV2;
+  const modularControls = modular.effectiveInterface.controls.filter((control) => control.group === 'Load Models');
+  assert.ok(modularControls.some((control) => control.binding.fieldId === 'device'));
+  assert.equal(
+    modelSetupControlGroupLabel('Load Models', modularControls, blockRuntime.blockOperationGraphV2(modular)),
+    'Runtime settings',
+  );
   const other = instance.effectiveInterface.controls.find((control) => control.group !== title);
   assert.ok(other);
   assert.equal(modelSetupControlGroupLabel(title, [...controls, other], graph), title);

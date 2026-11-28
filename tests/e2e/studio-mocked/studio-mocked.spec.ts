@@ -29,26 +29,75 @@ import type { PipelineSupport } from '../../../src/workflow/operationCatalog';
 import type { ApiGraphExport } from '../../../src/types/api';
 import { audioPreviewFixture, videoPreviewFixture } from './mediaInputPreviewFixture';
 
-test('recommended is a shortlist with a ready filter and a separate model showcase', async ({ page }) => {
+// The approved manifest ships in Git. Its image payloads are optional on a clean checkout.
+async function serveTemplateBrowserImageFixtures(page: Page) {
+  const files = [
+    'lumina2_larch_on_glacial_pond.webp',
+    'flux3_klein_fp8r512_text_to_image.webp',
+    'showcases/h3-old-town-human-cat.webp',
+    'showcases/h3-emerald-material-transfer.webp',
+    'showcases/flux3-pine-lake-mountains-pup.v1.webp',
+  ];
+  for (const file of files) {
+    await page.route(`**/template-gallery/${file}`, (route) =>
+      route.fulfill({
+        contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"></svg>',
+      }),
+    );
+  }
+}
+
+test('recommended leads with a runnable landscape, spans tasks and respects the ready filter', async ({ page }) => {
+  await serveTemplateBrowserImageFixtures(page);
   await bootMockedTemplateBrowser(page);
-  const cards = page.getByTestId(/^template-browser-card-/u);
-  await expect(cards.first()).toHaveAttribute('data-testid', 'template-browser-card-minimax_h3_image_old_town_cat');
-  expect(await cards.count()).toBeLessThanOrEqual(8);
-  await expect(cards.first().locator('img[src*="h3-emerald-material-transfer"]')).toHaveCount(0);
+  const id = 'lumina2_larch_on_glacial_pond';
+  const mountain = page.getByTestId(`template-browser-card-${id}`);
+  const category = page.getByTestId('template-browser-category-recommended');
+  expect(Number((await category.textContent())?.match(/\d+/u)?.[0])).toBeGreaterThan(8);
+  await expect(page.getByTestId(/^template-browser-card-/u).first()).toHaveAttribute(
+    'data-testid',
+    `template-browser-card-${id}`,
+  );
+  await expect(mountain).toHaveAttribute('data-featured', 'true');
+  await expect(mountain.locator('img:not([aria-hidden="true"])')).toHaveAttribute(
+    'src',
+    /\/lumina2_larch_on_glacial_pond\.webp$/u,
+  );
   await expect(page.getByTestId('template-browser-card-minimax_music3_chamber_pop')).toBeVisible();
-  await cards
-    .first()
-    .getByRole('button', { name: /^View details for /u })
-    .click();
-  const modelShowcase = page.getByTestId('template-approved-showcase');
-  await modelShowcase.getByRole('button').click();
-  await expect(modelShowcase.locator('img')).toHaveAttribute('src', /h3-emerald-material-transfer/u);
-  const detail = page.getByTestId('template-detail-minimax_h3_image_old_town_cat');
-  await expect(detail.getByRole('heading', { level: 2 })).toBeVisible();
   await page.getByRole('checkbox', { name: 'Ready on this machine' }).click();
-  await expect(page.getByTestId('template-browser-card-minimax_h3_image_old_town_cat')).toHaveCount(0);
+  await expect(mountain).toHaveCount(0);
   await page.getByRole('checkbox', { name: 'Ready on this machine' }).click();
-  await expect(cards.first()).toHaveAttribute('data-testid', 'template-browser-card-minimax_h3_image_old_town_cat');
+  await expect(mountain).toBeVisible();
+  await page.getByTestId(`template-browser-create-card-${id}`).click();
+  const template = STUDIO_TEMPLATES.find((item) => item.id === id)!;
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const { activeTemplateId, form } = window.__MODIFF_E2E__!.getState().studio;
+        return [activeTemplateId, form.modelType, form.prompt];
+      }),
+    )
+    .toEqual([id, template.modelType, template.prompt]);
+});
+
+test('mobile template filters start clear and keep the landscape in view', async ({ page }) => {
+  await serveTemplateBrowserImageFixtures(page);
+  await bootMockedTemplateBrowser(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const filters = page.getByRole('button', { name: 'Filters', exact: true });
+  await expect(filters).toBeVisible();
+  await expect(filters).toHaveAttribute('aria-expanded', 'false');
+  const hero = page.getByTestId('template-browser-card-lumina2_larch_on_glacial_pond');
+  const artwork = hero.locator('img:not([aria-hidden="true"])');
+  await expect(artwork).toHaveAttribute('src', /\/lumina2_larch_on_glacial_pond\.webp$/u);
+  const bounds = (await artwork.boundingBox())!;
+  expect(bounds.width).toBeGreaterThan(300);
+  expect(bounds.height).toBeGreaterThan(175);
+  expect(bounds.y + bounds.height).toBeLessThan(844);
+  await filters.click();
+  await expect(filters).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByTestId('template-browser-dialog').getByText('All models', { exact: true })).toBeVisible();
 });
 
 for (const [templateId, search, file] of [
@@ -56,6 +105,7 @@ for (const [templateId, search, file] of [
   ['minimax_h3_image_old_town_cat', 'Old Town', 'h3-emerald-material-transfer.webp'],
 ] as const) {
   test(`approved showcase for ${templateId} links its own recipe without executing anything`, async ({ page }) => {
+    await serveTemplateBrowserImageFixtures(page);
     await bootMockedTemplateBrowser(page);
     await page.getByRole('button', { name: /^Advanced & planning /u }).click();
     let writes = 0;
@@ -65,6 +115,9 @@ for (const [templateId, search, file] of [
     await page.getByTestId('template-browser-search').fill(search);
     const card = page.getByTestId(`template-browser-card-${templateId}`);
     await expect(card.locator(`img[src$="${file}"]`)).toHaveCount(0);
+    if (templateId === 'flux3_klein_fp8r512_text_to_image') {
+      await expect(card.getByRole('img')).toHaveAttribute('src', /\/flux3_klein_fp8r512_text_to_image\.webp$/u);
+    }
     await card.getByRole('button', { name: /^View details for /u }).click();
     const review = page.getByTestId('template-approved-showcase');
     await review.getByRole('button').click();
@@ -165,7 +218,7 @@ for (const [width, imageWidth, imageHeight] of [
     await page.setViewportSize({ width, height: 1080 });
     await ensureFrontend();
     await installMockRoutes(page);
-    await page.route('**/showcases/h3-old-town-human-cat.webp', (route) =>
+    await page.route('**/template-gallery/lumina2_larch_on_glacial_pond.webp', (route) =>
       route.fulfill({
         contentType: 'image/svg+xml',
         body: `<svg xmlns="http://www.w3.org/2000/svg" width="${imageWidth}" height="${imageHeight}"><rect width="100%" height="100%" fill="#268252"/><rect x="2%" y="2%" width="96%" height="96%" fill="none" stroke="white" stroke-width="10"/></svg>`,
@@ -176,7 +229,7 @@ for (const [width, imageWidth, imageHeight] of [
     await page.evaluate(() => window.__MODIFF_E2E__!.setWebsocketConnection({ sid: 'mock-sid', isConnected: true }));
     await openTemplateBrowser(page);
     const assertFitted = async (image: Locator) => {
-      await expect(image).toHaveAttribute('src', /h3-old-town-human-cat\.webp$/u);
+      await expect(image).toHaveAttribute('src', /lumina2_larch_on_glacial_pond\.webp$/u);
       await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBe(imageWidth);
       const bounds = await image.evaluate((element) => {
         const image = element.getBoundingClientRect();
@@ -196,16 +249,21 @@ for (const [width, imageWidth, imageHeight] of [
         expect(edge).toBeGreaterThanOrEqual(-1);
       await expect(image).toHaveCSS('object-fit', 'contain');
     };
-    const card = page.getByTestId('template-browser-card-minimax_h3_image_old_town_cat');
+    const card = page.getByTestId('template-browser-card-lumina2_larch_on_glacial_pond');
     const artwork = card.getByRole('img');
     await expect(artwork).toHaveCount(1);
     await assertFitted(artwork);
+    const ordinary = page.locator('article[data-testid^="template-browser-card-"]:not([data-featured])').first();
+    const featuredBox = (await card.boundingBox())!;
+    const ordinaryBox = (await ordinary.boundingBox())!;
+    expect(featuredBox.width).toBeGreaterThan(ordinaryBox.width * 1.8);
+    expect(featuredBox.height).toBeGreaterThan(ordinaryBox.height * 1.8);
     const backdrop = card.locator('img[aria-hidden="true"]');
     await expect(backdrop.locator('..')).toHaveCSS('overflow', 'hidden');
     await card.getByRole('button', { name: /^View details for /u }).click();
     await assertFitted(
       page
-        .getByTestId('template-detail-minimax_h3_image_old_town_cat')
+        .getByTestId('template-detail-lumina2_larch_on_glacial_pond')
         .locator('img:not([aria-hidden="true"])')
         .first(),
     );
@@ -11847,6 +11905,7 @@ test('Developer defers template indexes until first open and never refreshes the
 });
 
 test('delayed template previews show loading, approved artwork and honest private placeholders', async ({ page }) => {
+  await serveTemplateBrowserImageFixtures(page);
   await ensureFrontend();
   await installMockRoutes(page);
   let release!: () => void;
@@ -11858,14 +11917,14 @@ test('delayed template previews show loading, approved artwork and honest privat
   await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
   await openTemplateBrowser(page);
 
-  const hero = page.getByTestId('template-browser-card-minimax_h3_image_old_town_cat');
+  const hero = page.getByTestId('template-browser-card-lumina2_larch_on_glacial_pond');
   await expect(hero).toContainText('Loading preview…');
   await expect(hero).not.toContainText('No approved preview');
   await hero.getByRole('button', { name: /^View details for /u }).click();
-  const detail = page.getByTestId('template-detail-minimax_h3_image_old_town_cat');
+  const detail = page.getByTestId('template-detail-lumina2_larch_on_glacial_pond');
   await expect(detail).toContainText('Loading preview…');
   release();
-  await expect(detail.getByRole('img').first()).toHaveAttribute('src', /h3-old-town-human-cat/u);
+  await expect(detail.getByRole('img').first()).toHaveAttribute('src', /lumina2_larch_on_glacial_pond/u);
   await expect(detail).not.toContainText('Loading preview…');
 
   await detail.getByRole('button', { name: 'Templates', exact: true }).click();
@@ -11875,6 +11934,7 @@ test('delayed template previews show loading, approved artwork and honest privat
 });
 
 test('temporarily unavailable template previews recover when the browser reopens', async ({ page }) => {
+  await serveTemplateBrowserImageFixtures(page);
   await ensureFrontend();
   await installMockRoutes(page);
   let attempts = 0;
@@ -11884,13 +11944,13 @@ test('temporarily unavailable template previews recover when the browser reopens
   });
   await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
   await openTemplateBrowser(page);
-  const hero = page.getByTestId('template-browser-card-minimax_h3_image_old_town_cat');
+  const hero = page.getByTestId('template-browser-card-lumina2_larch_on_glacial_pond');
   await expect(hero).toContainText('Preview temporarily unavailable');
   expect(attempts).toBe(2);
   await expect(hero).not.toContainText('No approved preview');
   await page.getByTestId('template-browser-dialog').getByRole('button', { name: 'Close' }).click();
   await openTemplateBrowser(page);
-  await expect(hero.getByRole('img')).toHaveAttribute('src', /h3-old-town-human-cat/u);
+  await expect(hero.getByRole('img')).toHaveAttribute('src', /lumina2_larch_on_glacial_pond/u);
   expect(attempts).toBe(3);
 });
 
@@ -11982,7 +12042,13 @@ test('template launcher stacks its copy and external categories scroll into view
   expect(launcherLayout.alignItems).toBe('stretch');
   expect(launcherLayout.descriptionTop).toBeGreaterThanOrEqual(launcherLayout.titleBottom + 6);
 
-  const openPerformance = () => page.getByRole('button', { name: /^Performance\s+\d+$/ }).click();
+  const starterCount = STUDIO_TEMPLATES.filter((template) => template.difficulty === 'starter').length;
+  await expect(
+    page.getByRole('button', { name: new RegExp(`^Getting started\\s+${starterCount}$`, 'u') }),
+  ).toBeVisible();
+  const lowVramShortcut = page.getByRole('button', { name: /^Low VRAM\s+\d+$/u });
+  const count = (await lowVramShortcut.textContent())?.match(/\d+/u)?.[0];
+  const openPerformance = () => lowVramShortcut.click();
   const selectedCategoryIsFullyVisible = (testId: string) =>
     page.getByTestId(testId).evaluate((element) => {
       const scrollport = element.closest('aside');
@@ -12002,6 +12068,7 @@ test('template launcher stacks its copy and external categories scroll into view
   const performanceCategory = page.getByTestId('template-browser-category-performance');
   await expect(page.getByRole('group', { name: 'Template categories' })).toBeVisible();
   await expect(performanceCategory).toHaveAttribute('aria-pressed', 'true');
+  await expect(performanceCategory).toHaveText(`Low VRAM${count}`);
   await expect.poll(() => selectedCategoryIsFullyVisible('template-browser-category-performance')).toBe(true);
 
   await page.getByTestId('template-browser-dialog').getByRole('button', { name: 'Close' }).click();
@@ -12015,12 +12082,12 @@ async function expectGalleryCardActionsAligned(cards: Locator) {
   const deltas = await cards.evaluateAll((items) => {
     const rows = new Map<number, number[]>();
     for (const item of items) {
-      const top = Math.round(item.getBoundingClientRect().top);
+      const rowEnd = Math.round(item.getBoundingClientRect().bottom);
       const action = item.querySelector<HTMLElement>('[data-testid^="template-browser-create-card-"]');
       if (!action) throw new Error('Template card has no action');
-      const bottoms = rows.get(top) ?? [];
+      const bottoms = rows.get(rowEnd) ?? [];
       bottoms.push(action.getBoundingClientRect().bottom);
-      rows.set(top, bottoms);
+      rows.set(rowEnd, bottoms);
     }
     return Array.from(rows.values())
       .filter((bottoms) => bottoms.length > 1)
@@ -12063,17 +12130,17 @@ test('template browser keeps compact layouts, opens card details, and loads 12-c
       color: 'rgb(255, 210, 30)',
     });
 
-  const assertLayout = async (viewport: { width: number; height: number }) => {
+  const assertLayout = async (viewport: { width: number; height: number }, expectedCards: number) => {
     const dialog = page.getByTestId('template-browser-dialog');
     const dialogBox = await dialog.boundingBox();
     const headerBox = await page.getByTestId('template-browser-header').boundingBox();
     expect(dialogBox).not.toBeNull();
     expect(headerBox).not.toBeNull();
-    expect(Math.abs(dialogBox!.width - viewport.width * 0.82)).toBeLessThanOrEqual(2);
-    expect(Math.abs(dialogBox!.height - viewport.height * 0.8)).toBeLessThanOrEqual(2);
+    expect(Math.abs(dialogBox!.width - viewport.width * 0.94)).toBeLessThanOrEqual(2);
+    expect(Math.abs(dialogBox!.height - viewport.height * 0.92)).toBeLessThanOrEqual(2);
 
     const cards = page.locator('[data-testid^="template-browser-card-"]');
-    await expect(cards).toHaveCount(12);
+    await expect(cards).toHaveCount(expectedCards);
     const ctaDelta = await expectGalleryCardActionsAligned(cards);
     await expect(dialog.getByText('Asset-backed only', { exact: true })).toHaveCount(0);
     await expect(dialog.getByText(/^Current task:/)).toHaveCount(0);
@@ -12121,7 +12188,7 @@ test('template browser keeps compact layouts, opens card details, and loads 12-c
     await detail.getByRole('button', { name: 'Templates' }).click();
   };
 
-  await assertLayout({ width: 1280, height: 720 });
+  await assertLayout({ width: 1280, height: 720 }, 12);
 
   const clickSelectedCard = page.locator('[data-testid^="template-browser-card-"]').first();
   const clickSelectedCardId = (await clickSelectedCard.getAttribute('data-testid'))!.replace(
@@ -12151,7 +12218,8 @@ test('template browser keeps compact layouts, opens card details, and loads 12-c
   await page.setViewportSize({ width: 2048, height: 1024 });
   await openTemplateBrowser(page);
   await page.getByTestId('template-browser-category-all').click();
-  await assertLayout({ width: 2048, height: 1024 });
+  // The wider gallery can show the preload sentinel within the first 12 cards.
+  await assertLayout({ width: 2048, height: 1024 }, 24);
 });
 
 test('template details use one narrow scroll pane and split only when the modal content is wide enough', async ({
@@ -15195,7 +15263,7 @@ test('normal New T2I discovers declared evaluation models in Auto without changi
     () => window.__MODIFF_E2E__!.getState().flow.nodes.find((node) => node.label === 'Model Setup')!.id,
   );
   const setup = page.locator(`.react-flow__node[data-id="${setupId}"]`);
-  const picker = page.getByRole('dialog', { name: 'Choose model for Load Models', exact: true });
+  const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
   const read = () =>
     page.evaluate(() => {
       const state = window.__MODIFF_E2E__!.getState();
@@ -15315,7 +15383,7 @@ for (const variant of ['flux3-klein', 'flux3-klein-base'] as const)
       .locator(`.react-flow__node[data-id="${setupId}"]`)
       .getByRole('button', { name: 'Choose model', exact: true })
       .click();
-    const picker = page.getByRole('dialog', { name: 'Choose model for Load Models', exact: true });
+    const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
     await picker.getByRole('searchbox', { name: 'Search compatible models' }).fill('FLUX3');
     const choices = picker.getByRole('button').filter({ hasText: 'black-forest-labs/flux-3-image-klein' });
     await expect(choices).toHaveCount(2);
@@ -15463,7 +15531,7 @@ for (const task of ['text_to_image', 'edit_image'] as const)
         .locator('.react-flow__node')
         .filter({ has: page.getByRole('button', { name: 'Choose model', exact: true }) });
       await setup.getByRole('button', { name: 'Choose model', exact: true }).click();
-      const picker = page.getByRole('dialog', { name: 'Choose model for Load Models', exact: true });
+      const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
       await picker.getByRole('button', { name: 'Change model / task', exact: true }).click();
       await picker.getByLabel('Replacement pipeline', { exact: true }).click();
       const pipeline = variant === 'flux3-klein' ? 'Flux3DistilledModularPipeline' : 'Flux3ModularPipeline';
@@ -15638,7 +15706,7 @@ async function openPublicFlux3Fp8rWorkflow(page: Page, keepAutomatic = false) {
     await expect(policy).toHaveAttribute('aria-label', 'Memory policy: Custom. Click to switch.');
   }
   await (await publicFlux3FormatSetup(page)).getByRole('button', { name: 'Choose model', exact: true }).click();
-  const picker = page.getByRole('dialog', { name: 'Choose model for Load Models', exact: true });
+  const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
   await picker.getByRole('searchbox', { name: 'Search compatible models' }).fill('FLUX3');
   await picker
     .getByRole('button')
@@ -15939,7 +16007,7 @@ test('ordinary FP8r model changes preserve a compatible Base format and cancelle
 }) => {
   const { forbiddenPosts } = await openPublicFlux3Fp8rWorkflow(page);
   await (await publicFlux3FormatSetup(page)).getByRole('button', { name: 'Choose model', exact: true }).click();
-  const picker = page.getByRole('dialog', { name: 'Choose model for Load Models', exact: true });
+  const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
   await picker.getByRole('searchbox', { name: 'Search compatible models' }).fill('FLUX3 base');
   await picker
     .getByRole('button')
@@ -16332,7 +16400,7 @@ for (const workspace of ['expert'] as const) {
     await page.getByRole('button', { name: 'Inspect node', exact: true }).click();
     const inspector = page.getByRole('dialog', { name: 'Node inspector', exact: true });
     await inspector.getByRole('button', { name: 'Choose model', exact: true }).click();
-    const picker = page.getByRole('dialog', { name: 'Choose model for Load Models', exact: true });
+    const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
     await expect(picker.getByRole('searchbox', { name: 'Search compatible models' })).toBeVisible();
     const request = page.waitForRequest((r) => r.url().endsWith('/operations/starter') && r.method() === 'POST');
     await picker.getByRole('button').filter({ hasText: 'Qwen/Qwen-Image-2512' }).click();
@@ -20502,8 +20570,8 @@ test('mocked Studio blocks missing models, marks loader red, and keeps local tab
   const viewport = page.viewportSize();
   expect(templateDialogBox).not.toBeNull();
   expect(viewport).not.toBeNull();
-  expect(Math.abs(templateDialogBox!.width - viewport!.width * 0.82)).toBeLessThanOrEqual(2);
-  expect(Math.abs(templateDialogBox!.height - viewport!.height * 0.8)).toBeLessThanOrEqual(2);
+  expect(Math.abs(templateDialogBox!.width - viewport!.width * 0.94)).toBeLessThanOrEqual(2);
+  expect(Math.abs(templateDialogBox!.height - viewport!.height * 0.92)).toBeLessThanOrEqual(2);
   await expect(page.getByTestId('template-browser-dialog').getByText('Asset-backed only', { exact: true })).toHaveCount(
     0,
   );
@@ -36969,7 +37037,7 @@ for (const workspace of ['expert'] as const) {
     await review.getByRole('button', { name: 'Cancel', exact: true }).click();
     expect((await read()).nodes.find((n) => n.id === block.id)!.data).toEqual(before.data);
     await root.getByRole('button', { name: 'Choose model', exact: true }).first().click();
-    const picker = page.getByRole('dialog', { name: 'Choose model for Load Models', exact: true });
+    const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
     await picker.getByRole('searchbox', { name: 'Search compatible models' }).fill('Qwen/Qwen-Image-2512');
     await picker.getByRole('button').filter({ hasText: 'Qwen/Qwen-Image-2512' }).click();
     await picker.getByRole('button', { name: 'Apply model change', exact: true }).click();
@@ -38073,6 +38141,158 @@ test('Mochi mandatory tiling stays on across the saved example and restores the 
   expect(await optionalStageApi(page)).toEqual(before);
 });
 
+test('Model Setup help explains real component ports and matches their visible wire colors', async ({
+  page,
+}, testInfo) => {
+  const original = JSON.parse(
+    await fs.readFile(path.join(BACKEND_ROOT, 'data/graphs/studio/flux-dev-pipeline/text-to-image.json'), 'utf8'),
+  );
+  await page.setViewportSize({ width: 1920, height: 1200 });
+  await ensureFrontend();
+  await installMockRoutes(page);
+  await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => Boolean(window.__MODIFF_E2E__?.getState().studio.workflowCanvasHydrated));
+  const id = await page.evaluate(async (source) => {
+    const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
+    const { groupNewOperationGraph, visualOperationGroup } = await import('/src/workflow/visualOperationGroups.ts');
+    const graph = groupNewOperationGraph(source);
+    useFlowStore.getState().replaceGraph(graph);
+    return graph.nodes.find((node) => visualOperationGroup(node) === 'setup')!.id;
+  }, original);
+  const card = page.getByTestId('setup-node-' + id);
+  const before = await optionalStageApi(page);
+  await card.getByRole('button', { name: 'Node help', exact: true }).click();
+  const help = page.getByRole('dialog', { name: 'Model Setup help', exact: true });
+  await expect(help.getByRole('heading', { name: 'Inputs', exact: true })).toBeVisible();
+  await expect(help.getByRole('heading', { name: 'Outputs', exact: true })).toBeVisible();
+  await expect(help.getByText(/Choose the checkpoint/)).toBeVisible();
+  await expect(help.getByText(/schedule used during denoising/)).toBeVisible();
+  await expect(help.getByText(/compact latent representation/).last()).toBeVisible();
+  await expect(help.getByText('Denoiser override', { exact: true })).toBeVisible();
+  await expect(help.getByText('Loaded VAE', { exact: true })).toBeVisible();
+  await testInfo.attach('Model Setup help', { body: await page.screenshot(), contentType: 'image/png' });
+  await help.getByRole('button', { name: /Close/ }).first().click();
+  const colors = await card
+    .locator('.react-flow__handle.source[data-component-role]')
+    .evaluateAll((handles) =>
+      Object.fromEntries(
+        handles.map((handle) => [handle.getAttribute('data-component-role'), getComputedStyle(handle).backgroundColor]),
+      ),
+    );
+  expect(Object.keys(colors)).toEqual(expect.arrayContaining(['denoiser', 'vae', 'scheduler', 'text_encoders']));
+  expect(new Set([colors.denoiser, colors.vae, colors.scheduler, colors.text_encoders]).size).toBe(4);
+  const wires = await page.evaluate(async (nodeId) => {
+    const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
+    return useFlowStore
+      .getState()
+      .edges.filter((edge) => edge.source === nodeId)
+      .map((edge) => ({ id: edge.id, handle: edge.sourceHandle! }));
+  }, id);
+  expect(wires.length).toBeGreaterThanOrEqual(4);
+  for (const wire of wires) {
+    const handle = card.locator('.react-flow__handle.source').filter({ visible: true });
+    const color = await handle.evaluateAll((elements, id) => {
+      const match = elements.find((el) => el.getAttribute('data-handleid') === id);
+      return match ? getComputedStyle(match).backgroundColor : null;
+    }, wire.handle);
+    expect(color).toBeTruthy();
+    const line = page.locator('.react-flow__edge[data-id="' + wire.id + '"] .react-flow__edge-path');
+    await expect(line).toHaveCSS('stroke', color!);
+  }
+  expect(await optionalStageApi(page)).toEqual(before);
+});
+
+test('Model Setup keeps model actions, runtime controls and long values legible at its resize limit', async ({
+  page,
+}, testInfo) => {
+  const source = JSON.parse(
+    await fs.readFile(path.join(BACKEND_ROOT, 'data/graphs/studio/flux-dev-pipeline/text-to-image.json'), 'utf8'),
+  );
+  await page.setViewportSize({ width: 1920, height: 1200 });
+  await ensureFrontend();
+  await installMockRoutes(page);
+  await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__MODIFF_E2E__?.getState().studio.workflowCanvasHydrated);
+  const id = await page.evaluate(async (saved) => {
+    const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
+    const { groupNewOperationGraph, visualOperationGroup } = await import('/src/workflow/visualOperationGroups.ts');
+    const graph = groupNewOperationGraph(saved);
+    useFlowStore.getState().replaceGraph(graph);
+    return graph.nodes.find((node) => visualOperationGroup(node) === 'setup')!.id;
+  }, source);
+  await page.evaluate(async () => (await import('/src/studio/exampleWorkflow.ts')).settleExampleWorkflowCanvas());
+  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  const card = page.getByTestId('setup-node-' + id);
+  const before = await optionalStageApi(page);
+  await expect
+    .poll(() => card.locator('[data-node-body]').evaluate((el) => el.scrollHeight - el.clientHeight))
+    .toBeLessThanOrEqual(4);
+  await card.locator('header').first().click();
+  const inspector = page.getByTestId('studio-node-disclosure-' + id);
+  const inspectorRow = inspector.getByRole('group', { name: 'Model selection', exact: true });
+  await expect(inspectorRow.getByRole('button')).toHaveCount(3);
+  await expect(inspector.getByRole('button', { name: 'Runtime settings', exact: true })).toBeVisible();
+  await expect(inspector.getByText('Pipeline Type', { exact: true })).toHaveCount(0);
+  const focusableIds = (surface: Locator) =>
+    surface.locator('button[id], input[id], select[id]').evaluateAll((controls) => controls.map((el) => el.id));
+  const canvasIds = new Set(await focusableIds(card));
+  expect((await focusableIds(inspector)).filter((id) => canvasIds.has(id))).toEqual([]);
+  const row = card.getByRole('group', { name: 'Model selection', exact: true });
+  const picker = row.getByRole('button', { name: 'Choose model', exact: true });
+  const reset = row.getByRole('button', { name: 'Restore model defaults', exact: true });
+  const menu = row.getByRole('button', { name: 'Connections and grouping', exact: true });
+  await expect(card.getByRole('button', { name: 'Runtime settings', exact: true })).toBeVisible();
+  await expect(row.getByRole('button')).toHaveCount(3);
+  await menu.click();
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await picker.click();
+  const dialog = page.getByRole('dialog', { name: 'Choose model', exact: true });
+  await expect(dialog.getByRole('heading', { name: 'Choose model', exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  // Pause the reset planner so Cancel is exercised before any graph change.
+  await page.route('**/operations/starter', () => {});
+  const resetRequest = page.waitForRequest((request) => new URL(request.url()).pathname === '/operations/starter');
+  await reset.click();
+  expect((await resetRequest).postDataJSON().pipelineClass).toBe('FluxModularPipeline');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  const grip = card.getByTestId('node-resize-grip');
+  const box = await grip.boundingBox();
+  expect(box).toBeTruthy();
+  const x = box!.x + box!.width / 2;
+  const y = box!.y + box!.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x - 900, y, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(() => card.evaluate((el) => el.offsetWidth)).toBe(320);
+  const geometry = await row.getByRole('button').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const r = button.getBoundingClientRect();
+      return { left: r.left, right: r.right, center: r.top + r.height / 2 };
+    }),
+  );
+  expect(Math.abs(geometry[0].center - geometry[1].center)).toBeLessThan(2);
+  expect(Math.abs(geometry[0].center - geometry[2].center)).toBeLessThan(2);
+  expect(geometry[0].right).toBeLessThanOrEqual(geometry[1].left);
+  expect(geometry[1].right).toBeLessThanOrEqual(geometry[2].left);
+  await expect(picker).toHaveAttribute('title', /FLUX/i);
+  const value = picker.locator('span.truncate');
+  await expect(value).toHaveCSS('text-overflow', 'ellipsis');
+  await expect(value).toHaveCSS('white-space', 'nowrap');
+  expect(await picker.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  const device = card
+    .locator('[data-field-label]')
+    .filter({ hasText: /^Device$/ })
+    .first();
+  await expect(device).toHaveCSS('font-weight', '600');
+  expect(await device.evaluate((el) => getComputedStyle(el).fontSize)).toBe(
+    await value.evaluate((el) => getComputedStyle(el).fontSize),
+  );
+  await testInfo.attach('Model Setup at minimum width', { body: await card.screenshot(), contentType: 'image/png' });
+  expect(await optionalStageApi(page)).toEqual(before);
+});
+
 test('optional Model Setup and Image Output preserve native stages, task review, separate, Undo and reusable save', async ({
   page,
 }) => {
@@ -38139,7 +38359,7 @@ test('optional Model Setup and Image Output preserve native stages, task review,
     return route.fulfill({ status: starter ? 200 : 400, json: starter ?? { error: 'Unknown fixture task' } });
   });
   await setupNode.getByRole('button', { name: 'Choose model', exact: true }).click();
-  const picker = page.getByRole('dialog', { name: 'Choose model for Load Models', exact: true });
+  const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
   await picker.getByRole('button', { name: 'Change model / task', exact: true }).click();
   await picker.getByLabel('Replacement task', { exact: true }).click();
   await page.getByRole('option', { name: 'image to image', exact: true }).click();

@@ -105,6 +105,8 @@ export function ModiffFieldShell({
         {label ? (
           <label
             htmlFor={controlId}
+            data-field-label
+            title={typeof label === 'string' ? label : undefined}
             className={cx('text-modiff-label font-semibold text-modiff-subtle-text', labelClassName)}
           >
             {label}
