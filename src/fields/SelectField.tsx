@@ -127,7 +127,8 @@ export default function SelectField(props: FieldProps) {
       : '';
 
   const handleOnChange = (value: string) => {
-    const nextValue = props.fieldKey === 'sample_rate' && Number.isFinite(Number(value)) ? Number(value) : value;
+    const nextValue =
+      fieldKey === 'sample_rate' && props.dataType === 'int' && /^\d+$/.test(value) ? Number(value) : value;
     props.updateStore(props.fieldKey, nextValue);
     fieldAction(props, nextValue);
   };

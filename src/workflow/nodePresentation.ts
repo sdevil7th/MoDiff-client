@@ -224,6 +224,8 @@ const FIELD_PRESENTATIONS: Record<string, Record<string, readonly [string, strin
     duration_seconds: ['Duration', 'Measured duration (s)'],
   },
   'modules.DiffusersAudio.Generate': {
+    stable_audio_steps: ['Stable Audio Steps', 'Steps'],
+    stable_audio_guidance: ['Stable Audio Guidance', 'Guidance'],
     sample_rate: ['Sample Rate', 'Requested sample rate'],
     sample_rate_out: ['Sample Rate', 'Actual sample rate'],
   },

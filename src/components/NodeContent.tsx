@@ -20,7 +20,9 @@ import {
   EXECUTION_RECIPE_NODE,
   nodeControlGate,
   orderedActiveNodeControls,
-  visibleExecutionRecipeControls,
+  savedStockControlOrder,
+  nodeControlSwitches,
+  visibleGatedNodeControls,
 } from '../workflow/gatedNodeControls';
 import { classifyManagedControl } from '../studio/managedControlPolicy';
 import { effectiveRecipeTiling, workflowRecipeTilingPolicy } from '../workflow/recipeTilingPresentation';
@@ -135,22 +137,6 @@ type NodeContentProps = {
   uiStateMessage?: string;
 };
 
-const AUDIO_SAMPLE_RATE_OPTIONS = {
-  '44100': '44.1 kHz',
-  '48000': '48 kHz',
-  '88200': '88.2 kHz',
-  '96000': '96 kHz',
-};
-
-function liveFieldOptions(module: string, fieldKey: string, display: string, options: NodeParamOptions) {
-  const isAudioSampleRate =
-    /^modules\.(?:Audio|DiffusersAudio)$/.test(module) &&
-    fieldKey === 'sample_rate' &&
-    display !== 'input' &&
-    display !== 'output';
-  return isAudioSampleRate ? AUDIO_SAMPLE_RATE_OPTIONS : options;
-}
-
 const NodeContent = memo(function NodeContent({
   nodeId,
   controlIdPrefix,
@@ -256,22 +242,25 @@ const NodeContent = memo(function NodeContent({
   const modeRequiredByAdapter = useNodesStore(
     (state) => gate === 'auto_offload' && adapterConsumesOffloadMode(fullParams, state),
   );
-  const suppliedRecipeFields = useFlowStore(
+  const switches = nodeControlSwitches(identity);
+  const suppliedFields = useFlowStore(
     useShallow((state) =>
-      identity === EXECUTION_RECIPE_NODE
-        ? state.edges.filter((edge) => edge.target === nodeId).map((edge) => edge.targetHandle)
-        : [],
+      switches ? state.edges.filter((edge) => edge.target === nodeId).map((edge) => edge.targetHandle) : [],
     ),
   );
-  const activeParams =
-    identity === EXECUTION_RECIPE_NODE
-      ? visibleExecutionRecipeControls(effectiveRecipeTiling(params, 'vae_tiling', tilingPolicy), fullParams, (key) =>
-          suppliedRecipeFields.includes(key),
-        )
-      : params;
+  const activeParams = switches
+    ? visibleGatedNodeControls(
+        switches,
+        identity === EXECUTION_RECIPE_NODE ? effectiveRecipeTiling(params, 'vae_tiling', tilingPolicy) : params,
+        fullParams,
+        (key) => suppliedFields.includes(key),
+      )
+    : params;
   const activeControls = orderedActiveNodeControls(
     identity,
-    activeParams,
+    mode === 'controls'
+      ? savedStockControlOrder(graphNode?.data, activeParams, nodesRegistry[identity]?.params)
+      : activeParams,
     fullParams,
     connectedGate,
     modeRequiredByAdapter,
@@ -289,16 +278,11 @@ const NodeContent = memo(function NodeContent({
       Array.isArray(data.type) && data.type.length > 0 ? data.type[0] : data.type || 'string'
     ) as string;
     const connectionType = data.type || 'string';
-    const options = liveFieldOptions(
-      module,
+    const options = builtinUtilityOptionPresentation(
+      identity,
       key,
-      display,
-      builtinUtilityOptionPresentation(
-        identity,
-        key,
-        blockRuntimeOptionPresentation(data.options || [], key, data, graphNode, blockOwner, nodesRegistry) ??
-          registeredRuntimeOptionPresentation(data.options || [], key, nodesRegistry[identity]?.params),
-      ),
+      blockRuntimeOptionPresentation(data.options || [], key, data, graphNode, blockOwner, nodesRegistry) ??
+        registeredRuntimeOptionPresentation(data.options || [], key, nodesRegistry[identity]?.params),
     );
     const fieldType = getFieldType(display, dataType, options);
     // A managed model choice already resolves the repository, implementation

@@ -102,6 +102,33 @@ test('projected video inputs identify source and control roles after reopening',
     assert.equal(api.visualNodeTitle(catalog, data), 'Opening plate');
   }
 });
+test('shipped media processors and upscaler display their picker titles without changing saved labels', async () => {
+  const { normalizePersistedFlowState } = await server.ssrLoadModule('/src/stores/useFlowStore.ts');
+  const cases = [
+    ['builtin-image-operation/image-crop', 'modules.ImageOperations.ProcessImage', 'Image.Process', 'Process Image'],
+    ['builtin-video-operation/video-trim', 'modules.Video.ProcessVideo', 'Video.Process', 'Process Video'],
+    ['builtin-audio-operation/audio-trim', 'modules.Audio.ProcessAudio', 'Audio.Process', 'Process Audio'],
+    ['spandrel-image-upscale/image-upscale', 'modules.Spandrel.Upscaler', 'Image.Upscale', 'Upscale'],
+  ];
+  for (const [file, identity, oldTitle, expected] of cases) {
+    const graph = JSON.parse(
+      readFileSync(new URL('../../MoDiff/data/graphs/studio/' + file + '.json', import.meta.url)),
+    );
+    for (const state of [graph, normalizePersistedFlowState(structuredClone(graph))]) {
+      const data = state.nodes.find((node) => node.data.module + '.' + node.data.action === identity).data;
+      const before = JSON.stringify(data);
+      assert.equal(data.label, oldTitle);
+      assert.equal(api.visualNodeTitle(catalog, data, registry[identity]), expected);
+      assert.equal(
+        api.visualNodeTitle(catalog, { ...data, label: 'My finishing pass' }, registry[identity]),
+        'My finishing pass',
+      );
+      assert.equal(api.visualNodeTitle(catalog, { ...data, module: 'custom.MyModule' }), oldTitle);
+      assert.equal(api.visualNodeTitle(null, data, registry[identity]), oldTitle);
+      assert.equal(JSON.stringify(data), before);
+    }
+  }
+});
 test('35 stages, tiered browsing and every published alias and exact ID can reach its stage', () => {
   const results = (query, options) => api.visualStageMatches(catalog, registry, query, options);
   assert.equal(results('').length, 15);

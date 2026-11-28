@@ -10,7 +10,8 @@ import {
   EXECUTION_RECIPE_NODE,
   literalControlIsOff,
   nodeControlGate,
-  visibleExecutionRecipeControls,
+  recipeSwitches,
+  visibleGatedNodeControls,
 } from './gatedNodeControls';
 import { nodeDisplayLabel, nodeSearchAliases } from './nodePresentation';
 import { effectiveRecipeTiling, stageRecipeTilingPolicy } from './recipeTilingPresentation';
@@ -238,7 +239,8 @@ export function modelSetupControlPresentation(
       .map((key) => localControls.get(key))
       .filter((id): id is string => id !== undefined && activePlacementIds.has(id));
     if (placement.length) placementByRecipe.push(placement);
-    visible = visibleExecutionRecipeControls(
+    visible = visibleGatedNodeControls(
+      recipeSwitches,
       visible,
       member.data.params,
       (key) => hasControlSupplier(instance, member, [key], graph.edges, workflowEdges),

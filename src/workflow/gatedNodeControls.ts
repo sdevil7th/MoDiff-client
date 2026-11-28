@@ -1,14 +1,26 @@
 import type { StudioExecutionProfile } from '../studio/types';
-import type { useNodesStore, NodeParams } from '../stores/useNodeStore';
+import type { useNodesStore, NodeData, NodeParams } from '../stores/useNodeStore';
 
 export const EXECUTION_RECIPE_NODE = 'modules.DiffusersRuntime.DiffusersExecutionRecipe';
-const recipeSwitches = {
+export const recipeSwitches = {
   layerwise_casting: ['layerwise_casting_components', 'layerwise_storage_dtype', 'layerwise_compute_dtype'],
   channels_last: ['channels_last_components'],
 };
+const samplingSwitches = { do_sample: ['temperature', 'top_p', 'top_k'] };
+const textGenerators = new Set(
+  ['GenerateText', 'GenerateImageVideoText', 'GenerateAnyToAny'].map(
+    (name) => `modules.HuggingFaceTransformers.${name}`,
+  ),
+);
 
-/** Project only the approved recipe switches. Control keys can be raw fields or bound stage control IDs. */
-export function visibleExecutionRecipeControls(
+export function nodeControlSwitches(identity: string) {
+  if (identity === EXECUTION_RECIPE_NODE) return recipeSwitches;
+  if (textGenerators.has(identity)) return samplingSwitches;
+}
+
+/** Project the built-in action's literal switches. Control keys can be raw fields or bound stage control IDs. */
+export function visibleGatedNodeControls(
+  switches: Record<string, string[]>,
   displayed: Record<string, NodeParams>,
   fields: Record<string, NodeParams>,
   connected: (key: string) => boolean,
@@ -18,7 +30,7 @@ export function visibleExecutionRecipeControls(
   const hidden = new Set<string>();
   const supplied = (key: string) =>
     fields[key]?.dataSource || fields[key]?.isConnected || fields[key]?.signal || connected(key);
-  for (const [gate, options] of Object.entries(recipeSwitches)) {
+  for (const [gate, options] of Object.entries(switches)) {
     const toggleId = controlId(gate);
     const toggle = fields[gate];
     if (
@@ -88,6 +100,37 @@ export function adapterConsumesOffloadMode(
     catalog.workflowModelDescriptors.some((d) => d.adapterAuthoringProfile && required(d.adapterAuthoringProfile)) ||
     catalog.studioModelCapabilities.some((c) => c.executionProfiles?.some(required))
   );
+}
+
+/** Canonical Studio JSON sorts object keys. Restore the registered control order only in its ordinary stock cards. */
+export function savedStockControlOrder(
+  node: NodeData | undefined,
+  params: Record<string, NodeParams>,
+  registered?: Record<string, NodeParams>,
+) {
+  if (
+    !registered ||
+    !node?.studioOwned ||
+    !node.module.startsWith('modules.') ||
+    node.blockInstanceV2 ||
+    node.blockProjectionOwnerId
+  )
+    return params;
+  // Import can append new sockets and inactive model-family controls. Their
+  // positions do not describe the author's order for the visible controls.
+  const keys = Object.entries(node.params)
+    .filter(
+      ([key, field]) =>
+        Object.prototype.hasOwnProperty.call(registered, key) &&
+        !field.hidden &&
+        field.display !== 'input' &&
+        field.display !== 'output',
+    )
+    .map(([key]) => key);
+  if (keys.some((key, index) => index > 0 && key < keys[index - 1]!)) return params;
+  const declared = Object.keys(registered).filter((key) => Object.prototype.hasOwnProperty.call(params, key));
+  const extras = Object.keys(params).filter((key) => !Object.prototype.hasOwnProperty.call(registered, key));
+  return Object.fromEntries([...declared, ...extras].map((key) => [key, params[key]!]));
 }
 
 /** Display only. Typed sockets and saved fallback settings keep their original identities. */

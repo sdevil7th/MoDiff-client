@@ -13,7 +13,7 @@ import type { BlockJsonValue } from './blockSchemaV2';
 import { syncManagedNodeControlChange } from './managedControlSync';
 import type { AppModeInput } from './types';
 import { modelSetupControlPresentation } from '../workflow/modelSetupControlPresentation';
-import { EXECUTION_RECIPE_NODE, visibleExecutionRecipeControls } from '../workflow/gatedNodeControls';
+import { EXECUTION_RECIPE_NODE, nodeControlSwitches, visibleGatedNodeControls } from '../workflow/gatedNodeControls';
 import { visualOperationGroup } from '../workflow/visualOperationGroupProjection';
 import { isFocusedStageNode } from '../workflow/encodingNodePresentation';
 import { effectiveRecipeTiling, workflowRecipeTilingPolicy } from '../workflow/recipeTilingPresentation';
@@ -38,20 +38,24 @@ export function graphNodeControlParams(
   const source = instance ?? node.data.params;
   const setup = instance && visualOperationGroup(node) === 'setup';
   // Model Setup depends on current adapter policy and connected suppliers.
-  const recipe = !instance && `${node.data.module}.${node.data.action}` === EXECUTION_RECIPE_NODE;
-  const cacheable = !setup && !recipe;
+  const identity = `${node.data.module}.${node.data.action}`;
+  const switches = !instance && nodeControlSwitches(identity);
+  const cacheable = !setup && !switches;
   const cached = cacheable ? controlsBySource.get(source) : undefined;
   if (cached) return cached;
   const base = instance ? blockControlParamsV2(instance) : node.data.params;
   const params = setup
     ? modelSetupControlPresentation(instance, blockOperationGraphV2(instance), base, workflowEdges, catalog).params
-    : recipe
-      ? visibleExecutionRecipeControls(
-          effectiveRecipeTiling(
-            base,
-            'vae_tiling',
-            workflowRecipeTilingPolicy(node, workflowNodes, workflowEdges, catalog.studioModelCapabilities),
-          ),
+    : switches
+      ? visibleGatedNodeControls(
+          switches,
+          identity === EXECUTION_RECIPE_NODE
+            ? effectiveRecipeTiling(
+                base,
+                'vae_tiling',
+                workflowRecipeTilingPolicy(node, workflowNodes, workflowEdges, catalog.studioModelCapabilities),
+              )
+            : base,
           node.data.params,
           (key) => workflowEdges.some((edge) => edge.target === node.id && edge.targetHandle === key),
         )

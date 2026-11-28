@@ -38141,6 +38141,41 @@ test('Mochi mandatory tiling stays on across the saved example and restores the 
   expect(await optionalStageApi(page)).toEqual(before);
 });
 
+test('saved Generate Text shows sampling fields only when enabled and restores edited values', async ({ page }) => {
+  const saved = JSON.parse(
+    await fs.readFile(
+      path.join(BACKEND_ROOT, 'data/graphs/studio/hugging-face-text-generation-model/text-generation.json'),
+      'utf8',
+    ),
+  );
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await ensureFrontend();
+  await installMockRoutes(page);
+  await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => window.__MODIFF_E2E__?.getState().studio.workflowCanvasHydrated);
+  const id = await page.evaluate(async (source) => {
+    const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
+    useFlowStore.getState().replaceGraph(source);
+    return useFlowStore.getState().nodes.find((node) => node.data.action === 'GenerateText')!.id;
+  }, saved);
+  const card = page.locator(`.react-flow__node[data-id="${id}"]`);
+  const sample = card.getByRole('switch', { name: 'Sample', exact: true });
+  const filters = ['temperature', 'top_k', 'top_p'].map((key) => card.locator(`[data-key="${key}"]`));
+  await expect(sample).not.toBeChecked();
+  for (const control of filters) await expect(control).toHaveCount(0);
+  await expect(card.getByText('Beams', { exact: true })).toBeVisible();
+  await sample.click();
+  for (const control of filters) await expect(control).toBeVisible();
+  const temperature = filters[0]!.locator('input');
+  await temperature.fill('0.75');
+  await temperature.press('Enter');
+  await sample.click();
+  for (const control of filters) await expect(control).toHaveCount(0);
+  await sample.click();
+  await expect.poll(async () => Number(await temperature.inputValue())).toBe(0.75);
+  await expect(card.getByText('Repetition Penalty', { exact: true })).toBeVisible();
+});
+
 test('saved Export follows its real image wire and restores decoding after disconnect', async ({ page }) => {
   const original = JSON.parse(
     await fs.readFile(path.join(BACKEND_ROOT, 'data/graphs/studio/flux-dev-pipeline/text-to-image.json'), 'utf8'),

@@ -34,6 +34,42 @@ before(async () => {
 });
 after(async () => server?.close());
 
+test('saved text generators expose sampling filters only when they can have an effect', async () => {
+  const { graphNodeControlParams } = await server.ssrLoadModule('/src/studio/graphNodeControls.ts');
+  const sampleKeys = ['temperature', 'top_k', 'top_p'];
+  for (const [folder, filename, action] of [
+    ['hugging-face-text-generation-model', 'text-generation', 'GenerateText'],
+    ['hugging-face-image-text-to-text-model', 'image-to-text', 'GenerateImageVideoText'],
+    ['hugging-face-any-to-any-model', 'text-generation', 'GenerateAnyToAny'],
+  ]) {
+    const graph = JSON.parse(readFileSync(path.resolve('../MoDiff/data/graphs/studio', folder, filename + '.json')));
+    const generator = graph.nodes.find((node) => node.data.action === action);
+    const original = structuredClone(generator);
+    const keys = (node, edges = graph.edges) =>
+      Object.keys(graphNodeControlParams(node, edges, undefined, graph.nodes));
+    const off = keys(generator);
+    assert.ok(off.includes('do_sample') && off.includes('num_beams') && off.includes('repetition_penalty'));
+    assert.ok(
+      sampleKeys.every((key) => !off.includes(key)),
+      action,
+    );
+    const sampling = structuredClone(generator);
+    sampling.data.params.do_sample.value = true;
+    const on = keys(sampling);
+    assert.ok(sampleKeys.every((key) => on.indexOf(key) > on.indexOf('do_sample')));
+    const wire = (targetHandle) => ({ id: 'source', source: 'scalar', target: generator.id, targetHandle });
+    assert.ok(sampleKeys.every((key) => keys(generator, [wire('do_sample')]).includes(key)));
+    assert.deepEqual(
+      sampleKeys.filter((key) => keys(generator, [wire('top_p')]).includes(key)),
+      ['top_p'],
+    );
+    const custom = structuredClone(generator);
+    custom.data.module = 'custom.Authored';
+    assert.ok(sampleKeys.every((key) => keys(custom).includes(key)));
+    assert.deepEqual(generator, original);
+  }
+});
+
 test('only the built-in raw guider and modular offload controls follow their literal activation switch', async () => {
   const { orderedActiveNodeControls: entries } = await server.ssrLoadModule('/src/workflow/gatedNodeControls.ts');
   const guider = {

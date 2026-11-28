@@ -308,6 +308,14 @@ const projectedStages: Partial<Record<VisualOperationGroup, string>> = {
   assemble: 'assemble-clips',
 };
 
+// Historical stock captions embedded by shipped examples before stage titles were introduced.
+const savedStockTitles: Readonly<Record<string, string>> = {
+  'modules.ImageOperations.ProcessImage': 'Image.Process',
+  'modules.Video.ProcessVideo': 'Video.Process',
+  'modules.Audio.ProcessAudio': 'Audio.Process',
+  'modules.Spandrel.Upscaler': 'Image.Upscale',
+};
+
 export function visualNodeTitle(catalog: VisualCatalog | null, node: NodeData, registered?: NodeData) {
   const original = nodeDisplayLabel(node);
   const instance = node.blockInstanceV2;
@@ -344,8 +352,9 @@ export function visualNodeTitle(catalog: VisualCatalog | null, node: NodeData, r
     return catalog.stages.find((stage) => stage.id === projectedStages[kind])?.label ?? original;
   }
   const match = visualStageForNode(catalog, node);
-  if (!match || !registered || (original !== nodeDisplayLabel(registered) && original !== registered.label))
-    return original;
+  if (!match) return original;
+  if (node.label && node.label === savedStockTitles[match.mode.node]) return match.stage.label;
+  if (!registered || (original !== nodeDisplayLabel(registered) && original !== registered.label)) return original;
   return match.stage.label;
 }
 

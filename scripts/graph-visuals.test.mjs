@@ -905,6 +905,159 @@ test('custom node help uses authored purpose and port descriptions, and describe
   assert.match(render(), /Takes Foreground and produces Composite/);
 });
 
+test('saved CogVideoX and Klein foreground the prompt and AudioLDM2 keeps both 16 kHz controls selectable', async () => {
+  const { savedStockControlOrder } = await server.ssrLoadModule('/src/workflow/gatedNodeControls.ts');
+  const { graphNodeControlParams } = await server.ssrLoadModule('/src/studio/graphNodeControls.ts');
+  const { nodeFieldDisplayLabel } = await server.ssrLoadModule('/src/workflow/nodePresentation.ts');
+  const { runtimeOptionEntries, registeredRuntimeOptionPresentation } = await server.ssrLoadModule(
+    '/src/studio/runtimeOptions.ts',
+  );
+  const saved = (name) =>
+    JSON.parse(fs.readFileSync(path.resolve(ROOT, '../MoDiff/data/graphs/studio', name + '.json'), 'utf8'));
+  for (const [file, action, declared] of [
+    [
+      'cog-video-x-pipeline/text-to-video',
+      'Generate',
+      [
+        'prompt',
+        'negative_prompt',
+        'width',
+        'height',
+        'num_frames',
+        'num_inference_steps',
+        'guidance_scale',
+        'output_type',
+        'attention_kwargs_json',
+        'callback_on_step_end_tensor_inputs',
+      ],
+    ],
+    [
+      'flux2-klein-inpaint-pipeline/inpaint',
+      'Inpaint',
+      [
+        'prompt',
+        'negative_prompt',
+        'width',
+        'height',
+        'num_inference_steps',
+        'guidance_scale',
+        'output_type',
+        'image',
+        'mask_image',
+      ],
+    ],
+  ]) {
+    const graph = saved(file);
+    const node = graph.nodes.find((n) => n.data.action === action);
+    const original = JSON.stringify(graph);
+    const subset = Object.fromEntries(Object.entries(node.data.params).filter(([key]) => declared.includes(key)));
+    const registry = Object.fromEntries(declared.map((key) => [key, { ...subset[key] }]));
+    assert.notDeepEqual(Object.keys(subset), declared);
+    assert.deepEqual(Object.keys(savedStockControlOrder(node.data, subset, registry)), declared);
+    const inspector = graphNodeControlParams(node, graph.edges, undefined, graph.nodes);
+    const inspectorKeys = Object.keys(savedStockControlOrder(node.data, inspector, registry));
+    const exposed = declared.filter((key) => Object.prototype.hasOwnProperty.call(inspector, key));
+    assert.equal(exposed[0], 'prompt');
+    assert.deepEqual(
+      inspectorKeys.filter((key) => declared.includes(key)),
+      exposed,
+    );
+    for (const excluded of [
+      { studioOwned: false },
+      { module: 'custom.Example' },
+      { blockProjectionOwnerId: 'parent' },
+      { blockInstanceV2: {} },
+    ]) {
+      assert.equal(savedStockControlOrder({ ...node.data, ...excluded }, subset, registry), subset);
+    }
+    const handwritten = { height: subset.height, prompt: subset.prompt, guidance_scale: subset.guidance_scale };
+    assert.equal(savedStockControlOrder({ ...node.data, params: handwritten }, handwritten, registry), handwritten);
+    assert.equal(JSON.stringify(graph), original);
+  }
+  const graph = saved('audio-ldm2-pipeline/text-to-audio');
+  const original = JSON.stringify(graph);
+  const audio = graph.nodes.filter((n) =>
+    ['modules.Audio.Export', 'modules.DiffusersAudio.Generate'].includes(n.data.module + '.' + n.data.action),
+  );
+  assert.equal(audio.length, 2);
+  for (const { data } of audio) {
+    const rate = data.params.sample_rate;
+    assert.equal(rate.value, 16000);
+    const entries = runtimeOptionEntries(registeredRuntimeOptionPresentation(rate.options, 'sample_rate', data.params));
+    assert.equal(entries.find((e) => e.value === String(rate.value))?.label, '16 kHz');
+    assert.equal(entries.find((e) => e.value === String(rate.value))?.disabled, false);
+    assert.equal(
+      entries.some((e) => e.value === '12345'),
+      false,
+    );
+    if (data.action === 'Generate') {
+      for (const [key, title] of [
+        ['stable_audio_steps', 'Steps'],
+        ['stable_audio_guidance', 'Guidance'],
+      ]) {
+        assert.equal(nodeFieldDisplayLabel('modules.DiffusersAudio.Generate', key, data.params[key].label), title);
+        assert.equal(nodeFieldDisplayLabel('modules.DiffusersAudio.Generate', key, 'My setting'), 'My setting');
+      }
+    }
+  }
+  assert.equal(JSON.stringify(graph), original);
+});
+
+test('new fields added on import preserve the declared order of saved Video Trim and Whisper controls', async () => {
+  const { savedStockControlOrder } = await server.ssrLoadModule('/src/workflow/gatedNodeControls.ts');
+  const { useFlowStore } = flowStoreModule;
+  const { useNodesStore } = nodesStoreModule;
+  const prior = useNodesStore.getState().nodesRegistry;
+  const graphState = useFlowStore.getState();
+  try {
+    for (const [name, id, added, contract, ordered] of [
+      [
+        'builtin-video-operation/video-trim',
+        'node-02',
+        'source',
+        { display: 'input', type: ['video', 'video_asset'], fieldOptions: { omitInactiveDefault: true } },
+        ['operation', 'start_seconds', 'end_seconds'],
+      ],
+      [
+        'hugging-face-speech-recognition-model/speech-to-text',
+        'node-03',
+        'ctc_timestamps',
+        { type: 'string', default: 'word', hidden: true, fieldOptions: { omitInactiveDefault: true } },
+        ['task', 'language', 'timestamps', 'chunk_length_seconds', 'stride_length_seconds'],
+      ],
+    ]) {
+      const filename = path.resolve(ROOT, '../MoDiff/data/graphs/studio', name + '.json');
+      const graph = JSON.parse(fs.readFileSync(filename, 'utf8'));
+      const original = graph.nodes.find((n) => n.id === id);
+      assert.equal(original.data.params[added], undefined);
+      const registry = Object.fromEntries([
+        ...ordered.map((key) => [key, original.data.params[key]]),
+        ...Object.entries(original.data.params).filter(([k]) => !ordered.includes(k)),
+        [added, contract],
+      ]);
+      const identity = original.data.module + '.' + original.data.action;
+      useNodesStore.setState({ nodesRegistry: { ...prior, [identity]: { ...original.data, params: registry } } });
+      useFlowStore.getState().replaceGraph(graph);
+      const imported = useFlowStore.getState().nodes.find((n) => n.id === id);
+      assert.ok(imported.data.params[added]);
+      assert.equal(Object.keys(imported.data.params).at(-1), added);
+      const projected = savedStockControlOrder(imported.data, imported.data.params, registry);
+      assert.deepEqual(
+        Object.keys(projected).filter((k) => ordered.includes(k)),
+        ordered,
+      );
+      assert.equal(projected[added], imported.data.params[added]);
+      const authored = {
+        ...Object.fromEntries([...ordered].reverse().map((k) => [k, projected[k]])),
+        [added]: contract,
+      };
+      assert.equal(savedStockControlOrder({ ...imported.data, params: authored }, authored, registry), authored);
+    }
+  } finally {
+    useNodesStore.setState({ nodesRegistry: prior });
+    useFlowStore.setState(graphState);
+  }
+});
 test('saved image-only wires hide only unused Preview decoding controls on ordinary and grouped stages', async () => {
   const { imagePreviewDecoderVisibility } = await server.ssrLoadModule('/src/workflow/imagePreviewControls.ts');
   const { groupNewOperationGraph, visualOperationGroup } = await server.ssrLoadModule(
