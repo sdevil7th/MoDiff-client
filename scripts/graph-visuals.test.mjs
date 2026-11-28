@@ -974,7 +974,7 @@ test('saved image-only wires hide only unused Preview decoding controls on ordin
     }
     assert.equal(JSON.stringify(graph), prior);
   }
-  const { nodeFieldDisplayLabel, visualStageModeCaption } = await server.ssrLoadModule(
+  const { nodeFieldDisplayLabel, visualStageModeCaption, nodeHelpDescription } = await server.ssrLoadModule(
     '/src/workflow/nodePresentation.ts',
   );
   const original = { label: { display: 'ui_label', value: 'Load Image' } };
@@ -986,6 +986,15 @@ test('saved image-only wires hide only unused Preview decoding controls on ordin
   assert.equal(nodeFieldDisplayLabel('modules.Image.Preview', 'export', 'export'), 'Image indices');
   assert.equal(nodeFieldDisplayLabel('modules.Image.Preview', 'export', 'My selection'), 'My selection');
   assert.equal(nodeFieldDisplayLabel('custom.Preview', 'export', 'export'), 'export');
+  const oldDescription = saved.nodes.find((n) => n.data.action === 'Preview').data.params.export.description;
+  const current = 'Choose the images by zero-based index.';
+  assert.equal(nodeHelpDescription('modules.Image.Preview', 'export', oldDescription, current), current);
+  assert.equal(
+    nodeHelpDescription('modules.Image.Preview', 'export', 'Second sheet only', current),
+    'Second sheet only',
+  );
+  assert.equal(nodeHelpDescription('custom.Preview', 'export', oldDescription, current), oldDescription);
+  assert.equal(nodeHelpDescription('modules.Image.Preview', 'export', oldDescription), oldDescription);
 });
 
 test('stock port help uses exact media and quantity meanings while custom roles remain author-defined', async () => {

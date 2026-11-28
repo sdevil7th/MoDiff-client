@@ -263,6 +263,18 @@ export function visualStageModeCaption(mode: string, title: string, params: Reco
     return mode;
 }
 
+/** Old Preview snapshots had a single-index instruction; retain any individually authored help. */
+export function nodeHelpDescription(identity: string, key: string | null, saved?: string, current?: string) {
+  if (
+    identity === 'modules.Image.Preview' &&
+    current &&
+    ((key === 'export' && saved === 'Export the image at the given index. Leave empty to export all images.') ||
+      (key === null && saved === 'Preview an image'))
+  )
+    return current;
+  return saved || current;
+}
+
 /** Improve built-in captions at render time while keeping authored aliases and field IDs. */
 export function nodeFieldDisplayLabel(identity: string, field: string, label: string): string {
   const presentation = FIELD_PRESENTATIONS[identity]?.[field];
