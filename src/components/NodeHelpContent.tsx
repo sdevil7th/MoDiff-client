@@ -5,8 +5,9 @@ import { useFlowStore, type CustomNodeType } from '../stores/useFlowStore';
 import { useNodesStore, type NodeParams } from '../stores/useNodeStore';
 import { blockCrossingSurfaceV2 } from '../studio/blockCrossingConnectionsV2';
 import { nodeConnectorParams } from '../studio/nodeConnectorResolution';
-import { visualStageForNode } from '../studio/visualNodeCatalog';
+import { visualNodeTitle, visualStageForNode } from '../studio/visualNodeCatalog';
 import { componentPortRole, type ComponentRole } from '../theme/componentPortRole';
+import { imagePreviewDecoderVisibility } from '../workflow/imagePreviewControls';
 import { builtinPortPurpose } from '../workflow/nodePortHelp';
 import { boundStageField, nodeFieldDisplayLabel } from '../workflow/nodePresentation';
 import { builtinUtilityOperationPresentation } from '../workflow/builtinUtilityOperationPresentation';
@@ -95,12 +96,17 @@ export default function NodeHelpContent({
   const visible =
     instance && group && !displayedParams ? encodingVisibleConnectors(withConnections, instance) : withConnections;
   const inactive = builtinUtilityOperationPresentation(identity, node.data.params)?.inactive;
+  const decoderVisibility = imagePreviewDecoderVisibility(node, nodes, edges);
   const nearby = new Map(nodes.map((n) => [n.id, n]));
   const ports = Object.entries(visible).flatMap(([key, field]) => {
     const direction = field.isInput ? 'input' : field.display;
     if (
       (direction !== 'input' && direction !== 'output') ||
-      (!field.isConnected && (field.hidden || inactive?.has(key) || gated.has(key)))
+      (!field.isConnected &&
+        ((field.hidden && decoderVisibility.get(key) !== true) ||
+          inactive?.has(key) ||
+          gated.has(key) ||
+          decoderVisibility.get(key) === false))
     )
       return [];
     const bound = boundStageField(field, instance ?? owner);
@@ -129,11 +135,15 @@ export default function NodeHelpContent({
     const neighbours = edges.flatMap((edge) => {
       if (direction === 'input' && edge.target === node.id && edge.targetHandle === key) {
         const upstream = nearby.get(edge.source);
-        return upstream ? [upstream.data.label || upstream.data.action] : [];
+        return upstream
+          ? [visualNodeTitle(catalog, upstream.data, registry[upstream.data.module + '.' + upstream.data.action])]
+          : [];
       }
       if (direction === 'output' && edge.source === node.id && edge.sourceHandle === key) {
         const downstream = nearby.get(edge.target);
-        return downstream ? [downstream.data.label || downstream.data.action] : [];
+        return downstream
+          ? [visualNodeTitle(catalog, downstream.data, registry[downstream.data.module + '.' + downstream.data.action])]
+          : [];
       }
       return [];
     });
@@ -151,7 +161,11 @@ export default function NodeHelpContent({
   });
   const inputs = ports.filter((port) => port.direction === 'input'),
     outputs = ports.filter((port) => port.direction === 'output');
-  const description = [definition?.description, node.data.description, registered?.description]
+  const singleMember = instance?.effectiveGraph.nodes.length === 1 ? instance.effectiveGraph.nodes[0]?.data : undefined;
+  const memberDescription = singleMember
+    ? registry[singleMember.module + '.' + singleMember.action]?.description
+    : undefined;
+  const description = [definition?.description, node.data.description, registered?.description, memberDescription]
     .map((text) => text?.trim())
     .find((text) => text && text !== node.data.label);
 
@@ -166,9 +180,23 @@ export default function NodeHelpContent({
     .filter((member) => !member.containerInterface)
     .map((member) => String(member.data.label || member.nodeType));
   const settings = instance
-    ? instance.effectiveInterface.controls.filter((c) => c.help).map((c) => [c.label, c.help])
+    ? instance.effectiveInterface.controls.flatMap((c) => {
+        if (decoderVisibility.get(c.controlId) === false) return [];
+        const source = instance.effectiveGraph.nodes.find((n) => n.nodeId === c.binding.nodeId)?.data;
+        const id = source ? source.module + '.' + source.action : '';
+        const description = c.help || registry[id]?.params[c.binding.fieldId]?.description;
+        return description ? [[nodeFieldDisplayLabel(id, c.binding.fieldId, c.label), description]] : [];
+      })
     : Object.entries(node.data.params)
-        .filter(([, f]) => f.description && !f.hidden && !f.isInput && f.display !== 'output' && f.display !== 'input')
+        .filter(
+          ([key, f]) =>
+            decoderVisibility.get(key) !== false &&
+            f.description &&
+            (!f.hidden || decoderVisibility.get(key) === true) &&
+            !f.isInput &&
+            f.display !== 'output' &&
+            f.display !== 'input',
+        )
         .map(([key, f]) => [f.label || key, f.description]);
   return (
     <div className="grid gap-4 break-words text-sm text-modiff-text">

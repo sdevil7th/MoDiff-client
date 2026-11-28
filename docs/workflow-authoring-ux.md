@@ -40,6 +40,14 @@ Upscale and Video Output. It takes the original clip, the generated clip, and
 the aligned mask from their existing connections. Prepare Mask owns mask
 growth. Composite owns edge feathering.
 
+## Preview an image batch
+
+**All images** passes on the full batch. **Image indices** chooses what the
+**Selected images** socket sends. Enter `0` for the first image, `2,0` for the
+third followed by the first, or leave the field empty to select the whole batch.
+When the incoming wire carries latents, connect a **VAE** and choose the
+**Decode device**. Connecting decoded image pixels hides unused decoder settings. A connected decoder stays accessible.
+
 ## Start a workflow
 
 In Developer, search for an action or filter by Image, Audio, Video, 3D, or Text &

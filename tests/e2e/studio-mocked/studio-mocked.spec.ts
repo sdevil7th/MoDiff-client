@@ -38141,6 +38141,45 @@ test('Mochi mandatory tiling stays on across the saved example and restores the 
   expect(await optionalStageApi(page)).toEqual(before);
 });
 
+test('saved Export follows its real image wire and restores decoding after disconnect', async ({ page }) => {
+  const original = JSON.parse(
+    await fs.readFile(path.join(BACKEND_ROOT, 'data/graphs/studio/flux-dev-pipeline/text-to-image.json'), 'utf8'),
+  );
+  await ensureFrontend();
+  await installMockRoutes(page);
+  await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => Boolean(window.__MODIFF_E2E__?.getState().studio.workflowCanvasHydrated));
+  const { id, wire } = await page.evaluate(async (source) => {
+    const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
+    const { groupNewOperationGraph, visualOperationGroup } = await import('/src/workflow/visualOperationGroups.ts');
+    const graph = groupNewOperationGraph(source);
+    useFlowStore.getState().replaceGraph(graph);
+    const node = graph.nodes.find((n) => visualOperationGroup(n) === 'output')!;
+    const input = node.data.blockInstanceV2!.effectiveInterface.boundary.inputs.find(
+      (p) => p.binding.fieldOrPortId === 'image',
+    )!;
+    return { id: node.id, wire: graph.edges.find((e) => e.target === node.id && e.targetHandle === input.portId)!.id };
+  }, original);
+  const card = page.getByTestId('output-node-' + id);
+  const decoder = card.getByText('Decode device', { exact: true });
+  const vae = card.locator('.react-flow__handle.target[data-handleid$=":vae"]');
+  await expect(card.getByRole('textbox', { name: 'Image indices', exact: true })).toHaveValue('0');
+  await expect(decoder).toHaveCount(0);
+  await expect(vae).toHaveCount(0);
+  await page.evaluate(async (edgeId) => {
+    const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
+    useFlowStore.getState().removeEdges(edgeId);
+  }, wire);
+  await expect(decoder).toBeVisible();
+  await expect(vae).toBeVisible();
+  await page.evaluate(async () => {
+    const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
+    useFlowStore.getState().undo();
+  });
+  await expect(decoder).toHaveCount(0);
+  await expect(vae).toHaveCount(0);
+  await expect(card.getByRole('textbox', { name: 'Image indices', exact: true })).toHaveValue('0');
+});
 test('Model Setup help explains real component ports and matches their visible wire colors', async ({
   page,
 }, testInfo) => {

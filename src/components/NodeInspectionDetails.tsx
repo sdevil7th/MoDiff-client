@@ -9,7 +9,8 @@ import type { NodeInspectorSection } from './NodeInspectorSections';
 import { nodeConnectorParams } from '../studio/nodeConnectorResolution';
 import { isFocusedStageNode } from '../workflow/encodingNodePresentation';
 import { isOptionalEncodingHandle } from '../workflow/encodingOptionalInput';
-import { nodeFieldDisplayLabel } from '../workflow/nodePresentation';
+import { imagePreviewDecoderVisibility } from '../workflow/imagePreviewControls';
+import { boundStageField, nodeFieldDisplayLabel } from '../workflow/nodePresentation';
 import { unresolvedSignalControls } from '../workflow/signalControlPresentation';
 import NodeHelpContent from './NodeHelpContent';
 
@@ -27,6 +28,9 @@ export default function NodeInspectionDetails({
   const hint = operationAuthoring(node);
   const instance = node.data.blockInstanceV2;
   const source = instance?.definitionSnapshot.source;
+  const decoderVisibility = useFlowStore(
+    useShallow((s) => imagePreviewDecoderVisibility(section === 'interface' ? node : undefined, s.nodes, s.edges)),
+  );
   const identity = `${node.data.module}.${node.data.action}`;
   const registered = useNodesStore((state) => state.nodesRegistry[identity]?.params);
   const signalControls = useFlowStore(
@@ -72,6 +76,8 @@ export default function NodeInspectionDetails({
           <div key={direction} className="grid gap-2">
             <h3 className="font-semibold">{direction === 'inputs' ? 'Inputs' : 'Outputs'}</h3>
             {Object.entries(ports[direction]).map(([name, param]: [string, NodeParams]) => {
+              if (decoderVisibility.get(name) === false && !param.isConnected) return null;
+              const bound = boundStageField(param, instance ?? owner?.data.blockInstanceV2);
               const signalNote = signalControls.get(name);
               const connections = edges.filter((edge) =>
                 direction === 'inputs'
@@ -81,7 +87,7 @@ export default function NodeInspectionDetails({
               return (
                 <div key={name} className="break-words">
                   <p>
-                    {nodeFieldDisplayLabel(identity, name, param.label || name)} ·{' '}
+                    {nodeFieldDisplayLabel(bound?.identity ?? identity, bound?.key ?? name, param.label || name)} ·{' '}
                     {Array.isArray(param.type) ? param.type.join(' | ') : param.type || 'Any'}
                     {param.required ? ' · Required' : ''}
                   </p>

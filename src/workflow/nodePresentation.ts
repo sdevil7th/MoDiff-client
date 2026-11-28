@@ -174,7 +174,12 @@ const FIELD_PRESENTATIONS: Record<string, Record<string, readonly [string, strin
     image_1: ['Image From', 'Before image'],
     image_2: ['Image To', 'After image'],
   },
-  'modules.Image.Preview': { export: ['Export', 'Image indices'] },
+  'modules.Image.Preview': {
+    export: ['Export', 'Image indices'],
+    device: ['Device', 'Decode device'],
+    image: ['Image', 'Image or latents'],
+    filtered: ['Selected image', 'Selected images'],
+  },
   'modules.Video.FrameExtract': { fps: ['FPS', 'Frame-list FPS'] },
   'modules.VideoConditioning.FirstLastFrames': {
     video: ['Video', 'Source video'],
@@ -248,10 +253,21 @@ export function boundStageField(field: NodeParams, instance: BlockInstanceV2 | u
     return { identity: String(source.data.module) + '.' + String(source.data.action), key: binding.fieldOrPortId };
 }
 
+export function visualStageModeCaption(mode: string, title: string, params: Record<string, NodeParams>) {
+  if (
+    mode !== title &&
+    !Object.values(params).some(
+      (field) => field.display === 'ui_label' && !field.hidden && (field.value ?? field.default) === mode,
+    )
+  )
+    return mode;
+}
+
 /** Improve built-in captions at render time while keeping authored aliases and field IDs. */
 export function nodeFieldDisplayLabel(identity: string, field: string, label: string): string {
   const presentation = FIELD_PRESENTATIONS[identity]?.[field];
-  if (presentation?.[0] === label) return presentation[1];
+  if (presentation && (presentation[0] === label || (identity === 'modules.Image.Preview' && label === field)))
+    return presentation[1];
   if (MEASURED_DIMENSION_ACTIONS.has(identity)) {
     if (field === 'width_out' && label === 'Width') return 'Actual width';
     if (field === 'height_out' && label === 'Height') return 'Actual height';

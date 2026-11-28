@@ -39,6 +39,7 @@ import { blockControlConnectionNotesV2 } from '../studio/blockControlConnections
 import { FieldFrame } from '../ui/FieldFrame';
 import { PreviewEmptyState } from '../ui/PreviewFrame';
 import { operationOwnsModel } from '../workflow/operationContracts';
+import { imagePreviewDecoderVisibility } from '../workflow/imagePreviewControls';
 import { boundStageField, nodeFieldDisplayLabel } from '../workflow/nodePresentation';
 import { fileBackedMediaPreviewUrl } from '../studio/outputUtils';
 import { unresolvedSignalControls } from '../workflow/signalControlPresentation';
@@ -236,6 +237,9 @@ const NodeContent = memo(function NodeContent({
   const signalControls = useFlowStore(
     useShallow((state) => unresolvedSignalControls(nodeId, nodesRegistry[identity]?.params, state)),
   );
+  const decoderVisibility = useFlowStore(
+    useShallow((state) => imagePreviewDecoderVisibility(graphNode, state.nodes, state.edges)),
+  );
   const gate = nodeControlGate(identity);
   const connectedGate = useFlowStore((state) =>
     Boolean(gate && state.edges.some((e) => e.target === nodeId && e.targetHandle === gate)),
@@ -273,6 +277,7 @@ const NodeContent = memo(function NodeContent({
     modeRequiredByAdapter,
   );
   const fields = activeControls.flatMap(([key, data]: [string, NodeParams]) => {
+    if (decoderVisibility.get(key) === false && !data.isConnected) return [];
     const declaredLabel = data.label ?? key.charAt(0).toUpperCase() + key.slice(1);
     const bound = boundStageField(data, graphNode?.data.blockInstanceV2 ?? blockOwner?.data.blockInstanceV2);
     const label =
@@ -304,7 +309,12 @@ const NodeContent = memo(function NodeContent({
     const derivedPipelineType =
       key === 'model_type' && operationOwnsModel(graphNode?.data.operationAuthoring?.operation);
     const inactiveUtilityField = utilityOperation?.inactive.has(key);
-    const hidden = Boolean(data.hidden || derivedPipelineType || signalControls.has(key) || inactiveUtilityField);
+    const hidden = Boolean(
+      (data.hidden && decoderVisibility.get(key) !== true) ||
+      derivedPipelineType ||
+      signalControls.has(key) ||
+      inactiveUtilityField,
+    );
     const configuredValue = data.value ?? data.default;
     const selectedFile = params.file?.value ?? params.file?.default;
     let fileBackedLoaderPreview: string | string[] | undefined;

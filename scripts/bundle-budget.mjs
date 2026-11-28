@@ -497,6 +497,8 @@ const SOURCE_LICENSES = new URL('../public/THIRD_PARTY_LICENSES.txt', import.met
 // Four entry chunks and the existing 64 KiB limit on each deferred chunk are preserved.
 // Content-sized stages, role-aware wiring and editing add the measured largest-chunk delta. 578843 to 582429 gzip bytes.
 const MAX_STARTUP_CHUNK_GZIP_BYTES =
+  // Preview resolves pixel and latent wires through the saved interface. Measured 584233 to 584900.
+  667 +
   // Shared model role colors, field captions and chooser layout, measured 583348 to 584233.
   885 +
   // Shared effective-control and wire-origin logic. Measured 582429 to 583348 gzip bytes.
@@ -829,6 +831,8 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
+  // Same four startup chunks, measured 766265 to 766932 gzip bytes.
+  667 +
   // Same four startup chunks, measured 765381 to 766265.
   884 +
   // Same four startup chunks, measured 764464 to 765381 gzip bytes.

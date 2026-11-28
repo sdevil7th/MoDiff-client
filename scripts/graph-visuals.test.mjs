@@ -905,6 +905,89 @@ test('custom node help uses authored purpose and port descriptions, and describe
   assert.match(render(), /Takes Foreground and produces Composite/);
 });
 
+test('saved image-only wires hide only unused Preview decoding controls on ordinary and grouped stages', async () => {
+  const { imagePreviewDecoderVisibility } = await server.ssrLoadModule('/src/workflow/imagePreviewControls.ts');
+  const { groupNewOperationGraph, visualOperationGroup } = await server.ssrLoadModule(
+    '/src/workflow/visualOperationGroups.ts',
+  );
+  const filename = path.resolve(ROOT, '../MoDiff/data/graphs/studio/flux-dev-pipeline/text-to-image.json');
+  const saved = JSON.parse(fs.readFileSync(filename, 'utf8'));
+  for (const graph of [saved, groupNewOperationGraph(saved)]) {
+    const preview = graph.nodes.find((n) => n.data.action === 'Preview' || visualOperationGroup(n) === 'output');
+    assert.ok(preview);
+    const instance = preview.data.blockInstanceV2;
+    const field = (key) =>
+      instance
+        ? (instance.effectiveInterface.boundary.inputs.find((p) => p.binding.fieldOrPortId === key)?.portId ??
+          instance.effectiveInterface.controls.find((c) => c.binding.fieldId === key)?.controlId)
+        : key;
+    const image = field('image'),
+      vae = field('vae'),
+      device = field('device');
+    const driver = graph.edges.find((e) => e.target === preview.id && e.targetHandle === image);
+    assert.ok(driver);
+    const prior = JSON.stringify(graph);
+    const visibility = (nodes, edges) => imagePreviewDecoderVisibility(preview, nodes, edges);
+    const hidden = (nodes, edges) =>
+      [...visibility(nodes, edges)]
+        .filter(([, visible]) => !visible)
+        .map(([key]) => key)
+        .sort();
+    assert.deepEqual(hidden(graph.nodes, graph.edges), [device, vae].sort());
+    const others = graph.edges.filter((e) => e !== driver);
+    assert.deepEqual(hidden(graph.nodes, others), []);
+    assert.equal(visibility(graph.nodes, others).get(device), true);
+    assert.deepEqual(hidden(graph.nodes, [...graph.edges, { ...driver, id: 'ambiguous' }]), []);
+    for (const type of ['latent', ['image', 'latent'], 'any']) {
+      const supplier = node('different-source', 0, 0, { params: { value: { type, display: 'output' } } });
+      assert.deepEqual(
+        hidden([...graph.nodes, supplier], [...others, { ...driver, source: supplier.id, sourceHandle: 'value' }]),
+        [],
+      );
+    }
+    const override = node('decoder', 0, 0, { params: { value: { type: 'pipeline', display: 'output' } } });
+    const wired = { ...driver, source: override.id, sourceHandle: 'value', targetHandle: vae };
+    const { blockCrossingHandleV2 } = await server.ssrLoadModule('/src/studio/blockCrossingConnectionsV2.ts');
+    const deviceBinding = instance?.effectiveInterface.controls.find((c) => c.controlId === device)?.binding;
+    const connectedDevice = deviceBinding
+      ? blockCrossingHandleV2({
+          nodeId: deviceBinding.nodeId,
+          fieldOrPortId: deviceBinding.fieldId,
+          direction: 'input',
+        })
+      : device;
+    assert.deepEqual(hidden([...graph.nodes, override], [...graph.edges, wired]), [device]);
+    assert.deepEqual(
+      hidden(
+        [...graph.nodes, override],
+        [...graph.edges, wired, { ...wired, id: 'device-driver', targetHandle: connectedDevice }],
+      ),
+      [],
+    );
+    if (!instance) {
+      const stale = structuredClone(preview);
+      stale.data.params.device.hidden = true;
+      const modified = graph.nodes.map((n) => (n.id === preview.id ? stale : n));
+      assert.equal(imagePreviewDecoderVisibility(stale, modified, others).get(device), true);
+      const customCopy = { ...stale, data: { ...stale.data, module: 'custom.User' } };
+      assert.equal(imagePreviewDecoderVisibility(customCopy, modified, graph.edges).size, 0);
+    }
+    assert.equal(JSON.stringify(graph), prior);
+  }
+  const { nodeFieldDisplayLabel, visualStageModeCaption } = await server.ssrLoadModule(
+    '/src/workflow/nodePresentation.ts',
+  );
+  const original = { label: { display: 'ui_label', value: 'Load Image' } };
+  assert.equal(visualStageModeCaption('Load Image', 'Media Input', original), undefined);
+  assert.equal(
+    visualStageModeCaption('Load Image', 'Media Input', { label: { ...original.label, hidden: true } }),
+    'Load Image',
+  );
+  assert.equal(nodeFieldDisplayLabel('modules.Image.Preview', 'export', 'export'), 'Image indices');
+  assert.equal(nodeFieldDisplayLabel('modules.Image.Preview', 'export', 'My selection'), 'My selection');
+  assert.equal(nodeFieldDisplayLabel('custom.Preview', 'export', 'export'), 'export');
+});
+
 test('stock port help uses exact media and quantity meanings while custom roles remain author-defined', async () => {
   const { builtinPortPurpose: purpose } = await server.ssrLoadModule('/src/workflow/nodePortHelp.ts');
   const id = 'modules.VideoConditioning.Normalize';

@@ -1,5 +1,6 @@
 import { visualNodeTitle, visualStageForNode } from '../studio/visualNodeCatalog';
 import ImageGuidanceChoice from './ImageGuidanceChoice';
+import { visualStageModeCaption } from '../workflow/nodePresentation';
 import StageActionChoice from './StageActionChoice';
 // Derived from cubiq/Mellon-client and modified by the MoDiff project.
 
@@ -140,6 +141,8 @@ const CustomNode = memo((node: NodeProps<CustomNodeType> & { surface?: NodeSurfa
   const registered = useNodesStore((state) => state.nodesRegistry[`${node.data.module}.${node.data.action}`]);
   const stage = node.surface ? null : visualStageForNode(catalog, node.data);
   const label = visualNodeTitle(catalog, node.data, registered);
+  const modeCaption =
+    stage && !node.surface ? visualStageModeCaption(stage.mode.label, label, node.data.params) : undefined;
   const hasAudioPlayer =
     node.surface?.hasAudioPreview || Object.values(node.data.params).some((param) => param.display === 'ui_audio');
   const isModelSetup =
@@ -477,9 +480,7 @@ const CustomNode = memo((node: NodeProps<CustomNodeType> & { surface?: NodeSurfa
           >
             <div data-node-fields className="grid min-w-0 grid-cols-1 gap-2">
               <ErrorBoundary module={node.data.module || ''} action={node.data.action || ''}>
-                {stage && !node.surface && stage.mode.label !== label && (
-                  <p className="text-xs text-modiff-subtle-text">{stage.mode.label}</p>
-                )}
+                {modeCaption && <p className="text-xs text-modiff-subtle-text">{modeCaption}</p>}
                 {stage?.mode.guidance && !node.surface && <ImageGuidanceChoice nodeId={node.id} />}
                 {node.surface?.controls ?? (
                   <NodeContent
