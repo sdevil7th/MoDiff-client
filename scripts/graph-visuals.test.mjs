@@ -977,6 +977,17 @@ test('saved image-only wires hide only unused Preview decoding controls on ordin
   const { nodeFieldDisplayLabel, visualStageModeCaption, nodeHelpDescription } = await server.ssrLoadModule(
     '/src/workflow/nodePresentation.ts',
   );
+  for (const family of ['Image', 'Video']) {
+    for (const [field, caption] of [
+      ['width', 'Width'],
+      ['height', 'Height'],
+    ]) {
+      assert.equal(nodeFieldDisplayLabel('modules.' + family + '.Load', field, field), caption);
+    }
+  }
+  assert.equal(nodeFieldDisplayLabel('modules.Video.Load', 'frames', 'frames'), 'Frames');
+  assert.equal(nodeFieldDisplayLabel('modules.Video.Load', 'frames', 'Source length'), 'Source length');
+  assert.equal(nodeFieldDisplayLabel('custom.Video.Load', 'frames', 'frames'), 'frames');
   const original = { label: { display: 'ui_label', value: 'Load Image' } };
   assert.equal(visualStageModeCaption('Load Image', 'Media Input', original), undefined);
   assert.equal(
@@ -994,7 +1005,20 @@ test('saved image-only wires hide only unused Preview decoding controls on ordin
     'Second sheet only',
   );
   assert.equal(nodeHelpDescription('custom.Preview', 'export', oldDescription, current), oldDescription);
-  assert.equal(nodeHelpDescription('modules.Image.Preview', 'export', oldDescription), oldDescription);
+  assert.match(
+    nodeHelpDescription('modules.Image.Preview', 'export', oldDescription, oldDescription),
+    /separate positions with commas/,
+  );
+  assert.match(nodeHelpDescription('modules.Image.Preview', 'vae'), /latent input/);
+  assert.match(
+    nodeHelpDescription('modules.Image.Preview', null, 'Preview an image', 'Preview an image'),
+    /full batch/,
+  );
+  assert.equal(nodeHelpDescription('custom.Preview', 'vae'), undefined);
+  assert.equal(
+    nodeHelpDescription('modules.Image.Preview', 'vae', 'Use the archive decoder.'),
+    'Use the archive decoder.',
+  );
 });
 
 test('stock port help uses exact media and quantity meanings while custom roles remain author-defined', async () => {

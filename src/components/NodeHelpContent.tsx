@@ -116,15 +116,18 @@ export default function NodeHelpContent({
     );
     const role = componentPortRole(field, key, node.data.params);
     const type = Array.isArray(field.type) ? field.type.join(' or ') : field.type;
-    const desc =
+    const savedPurpose =
       field.description?.trim() ||
-      (bound && registry[bound.identity]?.params[bound.key]?.description?.trim()) ||
-      registered?.params[key]?.description?.trim();
-    let purpose =
-      desc ??
       (typeof field.fieldOptions?.connectionDescription === 'string'
         ? field.fieldOptions.connectionDescription
         : undefined);
+    let purpose = nodeHelpDescription(
+      bound?.identity ?? identity,
+      bound?.key ?? key,
+      savedPurpose,
+      (bound && registry[bound.identity]?.params[bound.key]?.description?.trim()) ||
+        registered?.params[key]?.description?.trim(),
+    );
     if (!purpose && role) {
       const override = setup && direction === 'input' && ['denoiser', 'vae', 'controlnet_component'].includes(role);
       purpose = (override ? 'Override the checkpoint component. ' : '') + rolePurpose[role];
@@ -162,8 +165,9 @@ export default function NodeHelpContent({
   const inputs = ports.filter((port) => port.direction === 'input'),
     outputs = ports.filter((port) => port.direction === 'output');
   const singleMember = instance?.effectiveGraph.nodes.length === 1 ? instance.effectiveGraph.nodes[0]?.data : undefined;
-  const memberDescription = singleMember
-    ? registry[singleMember.module + '.' + singleMember.action]?.description
+  const memberIdentity = singleMember ? singleMember.module + '.' + singleMember.action : undefined;
+  const memberDescription = memberIdentity
+    ? nodeHelpDescription(memberIdentity, null, undefined, registry[memberIdentity]?.description)
     : undefined;
   const description = [
     definition?.description,

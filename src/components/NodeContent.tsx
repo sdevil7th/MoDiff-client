@@ -40,7 +40,7 @@ import { FieldFrame } from '../ui/FieldFrame';
 import { PreviewEmptyState } from '../ui/PreviewFrame';
 import { operationOwnsModel } from '../workflow/operationContracts';
 import { imagePreviewDecoderVisibility } from '../workflow/imagePreviewControls';
-import { boundStageField, nodeFieldDisplayLabel } from '../workflow/nodePresentation';
+import { boundStageField, nodeFieldDisplayLabel, nodeHelpDescription } from '../workflow/nodePresentation';
 import { fileBackedMediaPreviewUrl } from '../studio/outputUtils';
 import { unresolvedSignalControls } from '../workflow/signalControlPresentation';
 import {
@@ -347,7 +347,7 @@ const NodeContent = memo(function NodeContent({
       inputId: controlIdPrefix ? `${controlIdPrefix}:${nodeId}:${key}` : undefined,
       value,
       label,
-      description: data.description,
+      description: nodeHelpDescription(bound?.identity ?? identity, bound?.key ?? key, data.description),
       display,
       isConnected,
       dataType,

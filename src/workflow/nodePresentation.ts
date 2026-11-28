@@ -163,7 +163,11 @@ export function mediaRoleCaption(identity: string, role: unknown) {
   return typeof caption === 'string' ? caption : undefined;
 }
 
+const MEDIA_DIMENSION_LABELS = { width: ['width', 'Width'], height: ['height', 'Height'] } as const;
+
 const FIELD_PRESENTATIONS: Record<string, Record<string, readonly [string, string]>> = {
+  'modules.Image.Load': MEDIA_DIMENSION_LABELS,
+  'modules.Video.Load': { ...MEDIA_DIMENSION_LABELS, frames: ['frames', 'Frames'] },
   'modules.Image.Merge': {
     image_from: ['Image From', 'Overlay image'],
     image_to: ['Image To', 'Base image'],
@@ -175,6 +179,7 @@ const FIELD_PRESENTATIONS: Record<string, Record<string, readonly [string, strin
     image_2: ['Image To', 'After image'],
   },
   'modules.Image.Preview': {
+    preview: ['Preview', 'Image preview'],
     export: ['Export', 'Image indices'],
     device: ['Device', 'Decode device'],
     image: ['Image', 'Image or latents'],
@@ -263,16 +268,31 @@ export function visualStageModeCaption(mode: string, title: string, params: Reco
     return mode;
 }
 
-/** Old Preview snapshots had a single-index instruction; retain any individually authored help. */
+// Saved, admitted Block hashes include the original Python schema. New wording
+// belongs to the display layer and never enters those contracts.
+const imagePreviewHelp = new Map<string | null, string>([
+  [null, 'Preview images and pass the full batch or selected images to the next node.'],
+  ['vae', 'Connect the model’s VAE to turn latent input into images.'],
+  ['device', 'Device that runs the VAE when decoding latents.'],
+  ['image', 'Connect one image, a batch of images, or latents from a generation stage.'],
+  ['preview', 'Displays every image in the batch.'],
+  ['output', 'Sends every previewed image to the next node in its original order.'],
+  [
+    'export',
+    'Choose which images appear at Selected images. Use 0 for the first image, separate positions with commas, or leave blank for all images.',
+  ],
+  ['filtered', 'Sends the images chosen by Image indices in the order you entered.'],
+]);
+
 export function nodeHelpDescription(identity: string, key: string | null, saved?: string, current?: string) {
-  if (
-    identity === 'modules.Image.Preview' &&
-    current &&
-    ((key === 'export' && saved === 'Export the image at the given index. Leave empty to export all images.') ||
-      (key === null && saved === 'Preview an image'))
-  )
-    return current;
-  return saved || current;
+  if (identity !== 'modules.Image.Preview') return saved || current;
+  const old =
+    key === null
+      ? 'Preview an image'
+      : key === 'export'
+        ? 'Export the image at the given index. Leave empty to export all images.'
+        : undefined;
+  return [saved, current].find((text) => text && text !== old) || imagePreviewHelp.get(key);
 }
 
 /** Improve built-in captions at render time while keeping authored aliases and field IDs. */
