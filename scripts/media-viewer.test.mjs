@@ -350,6 +350,8 @@ test('template defaults preview from the configured asset source after upload or
 });
 
 test('reviewed video sources use their playable derivative and keep the original for download and execution', () => {
+  const urls = (source, selectedFile) =>
+    templateInputPreview.videoPlaybackUrls(source, 'http://127.0.0.1:5191', selectedFile);
   const file = '@data/videos/ltx_video_video_to_video.source_video.mp4';
   const original = templateAssets.resolveTemplateAssetUrl(
     '/template-gallery/runtime-inputs/assets/233d1b3a123fceb4f3b68d2d3a9f5b4129627073b8235fe7248ae6ebdeecb554.mp4',
@@ -361,19 +363,15 @@ test('reviewed video sources use their playable derivative and keep the original
   const localPreview = (file) =>
     'http://127.0.0.1:5191/media/preview?file=' + encodeURIComponent(file) + '&media_kind=video';
   const upload = '@data/videos/ltx_video_video_to_video.source_video_aB6-22.mp4';
-  assert.deepEqual(templateInputPreview.videoPlaybackUrls(original, upload), [
-    playable,
-    original,
-    localPreview(upload),
-  ]);
-  assert.deepEqual(templateInputPreview.videoPlaybackUrls(original), [playable, original, localPreview(file)]);
+  assert.deepEqual(urls(original, upload), [playable, original, localPreview(upload)]);
+  assert.deepEqual(urls(original), [playable, original, localPreview(file)]);
   const mask = '@data/videos/wan_vace_outpaint_reframe.mask_video.mp4';
   const maskOriginal = outputUtils.fileBackedMediaPreviewUrl(mask, 'video');
-  assert.deepEqual(templateInputPreview.videoPlaybackUrls(maskOriginal), [maskOriginal, localPreview(mask)]);
+  assert.deepEqual(urls(maskOriginal), [maskOriginal, localPreview(mask)]);
   const remote = 'https://example.com/ltx_video_video_to_video.source_video.mp4';
-  assert.deepEqual(templateInputPreview.videoPlaybackUrls(remote), [remote]);
+  assert.deepEqual(urls(remote), [remote]);
   assert.equal(outputUtils.fileBackedMediaPreviewUrl(remote, 'video'), remote);
-  assert.deepEqual(templateInputPreview.videoPlaybackUrls(original, remote), [playable, original, localPreview(file)]);
+  assert.deepEqual(urls(original, remote), [playable, original, localPreview(file)]);
 });
 
 test('embedded media frames opt out of graph drag, pan, and wheel capture', () => {

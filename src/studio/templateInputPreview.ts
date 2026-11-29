@@ -1,6 +1,5 @@
 import { resolveTemplateAssetUrl } from './templateAssets';
 import { PLANNING_STUDIO_TEMPLATES, STUDIO_TEMPLATES } from './templates';
-import config from '../../app.config';
 
 const BUNDLED_INPUT_ASSETS = [...STUDIO_TEMPLATES, ...PLANNING_STUDIO_TEMPLATES]
   .flatMap((template) => template.inputBindings ?? [])
@@ -12,7 +11,7 @@ function escapedPattern(value: string) {
 }
 
 /** The browser may need a different encoding. Keep the recorded runtime file for downloads and graph inputs. */
-export function videoPlaybackUrls(source: string, selectedFile?: string): string[] {
+export function videoPlaybackUrls(source: string, serverAddress: string, selectedFile?: string): string[] {
   const asset = BUNDLED_INPUT_ASSETS.find(
     (item) => item.mediaType === 'video' && resolveTemplateAssetUrl(item.runtimePath) === source,
   );
@@ -26,7 +25,7 @@ export function videoPlaybackUrls(source: string, selectedFile?: string): string
     selectedFile?.startsWith('@data/videos/') && bundledTemplateInputPreviewUrl(selectedFile) === source
       ? selectedFile
       : '@data/videos/' + asset.fileName;
-  const localPreview = `${config.serverAddress}/media/preview?file=${encodeURIComponent(localFile)}&media_kind=video`;
+  const localPreview = `${serverAddress}/media/preview?file=${encodeURIComponent(localFile)}&media_kind=video`;
   return [...new Set(derivative ? [derivative, source, localPreview] : [source, localPreview])];
 }
 
