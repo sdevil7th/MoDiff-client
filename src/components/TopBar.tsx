@@ -35,7 +35,7 @@ import {
 import { enqueueSnackbar } from '../ui/snackbar';
 import { useFlowStore } from '../stores/useFlowStore';
 import { useNodesStore } from '../stores/useNodeStore';
-import { useSettingsStore } from '../stores/useSettingsStore';
+import { isToolbarDialogOpen, useSettingsStore } from '../stores/useSettingsStore';
 import {
   assertWorkflowOperationContext,
   captureWorkflowOperationContext,
@@ -240,15 +240,11 @@ function TopBar() {
     setTemplateBrowserOpen,
     setRunningState,
     setSettingsOpener,
-    settingsOpener,
-    modelManagerOpener,
-    templateBrowserOpen,
-    galleryLibraryOpen,
   } = useSettingsStore();
   const toolbar = useRef<HTMLDivElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const dialogOpener = useRef<HTMLButtonElement | null>(null);
-  const toolbarDialogOpen = Boolean(settingsOpener || modelManagerOpener || templateBrowserOpen || galleryLibraryOpen);
+  const toolbarDialogOpen = useSettingsStore(isToolbarDialogOpen);
 
   function openToolbarDialog(event: React.MouseEvent<HTMLButtonElement>, open: () => void) {
     dialogOpener.current = event.currentTarget;

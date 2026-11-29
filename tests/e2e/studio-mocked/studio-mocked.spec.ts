@@ -1838,7 +1838,8 @@ test('imported Redux stages rebuild model-owned wires when switching to FLUX 3',
   const before = await read();
   const setup = await publicFlux3FormatSetup(page);
   await setup.getByRole('button', { name: 'Choose model', exact: true }).click();
-  const picker = page.getByRole('dialog', { name: /^Choose model for /u });
+  const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
+  await expect(picker.getByText(/Current model:.*Redux/iu)).toBeVisible();
   const destination = picker.getByRole('button').filter({
     has: page.getByText('black-forest-labs/flux-3-image-klein', { exact: true }),
   });
@@ -9813,7 +9814,16 @@ test('custom workspace inspects registered Qwen cluster controls using the canva
   await expect(inspector).toContainText('Editable graph composition');
   await expect(inspector).toContainText('Revision:');
   await inspector.getByRole('tab', { name: 'Docs', exact: true }).click();
-  await expect(inspector).toContainText('This does not edit the Python implementation');
+  await expect(inspector.getByRole('heading', { name: 'What this stage does' })).toBeVisible();
+  await expect(inspector.getByText('Takes prompt and produces images.', { exact: true })).toBeVisible();
+  const helpSection = (name: string) =>
+    inspector.locator('section').filter({ has: page.getByRole('heading', { name, exact: true }) });
+  await expect(helpSection('Inputs').getByRole('term')).toHaveText('prompt · Required');
+  await expect(helpSection('Inputs').getByRole('definition')).toHaveText('Accepts string.');
+  await expect(helpSection('Outputs').getByRole('term')).toHaveText('images');
+  await expect(helpSection('Outputs').getByRole('definition')).toHaveText(
+    'Image pixels available to preview, edit or save.',
+  );
   await inspector.getByRole('tab', { name: 'Parameters', exact: true }).click();
   expect(await page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph())).toEqual(beforeInspection);
   const originalPrompt = await inspector.getByLabel('prompt', { exact: true }).inputValue();
@@ -34369,6 +34379,59 @@ test('Templates opens an editable workflow in the unified editor', async ({ page
   expect(await read()).toEqual(graph);
   await assertUnifiedWorkspace(page, 'auto');
   expect(await read()).toEqual(graph);
+});
+
+test('opening Templates during first launch keeps its categories clickable and restores the empty-workflow chooser on Escape', async ({
+  page,
+}) => {
+  await ensureFrontend();
+  await installMockRoutes(page);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const requested = page.waitForRequest((request) =>
+    new URL(request.url()).pathname.endsWith('/DeveloperWorkflowLauncher.tsx'),
+  );
+  await page.route('**/src/components/DeveloperWorkflowLauncher.tsx*', async (route) => {
+    await held;
+    await route.continue();
+  });
+  try {
+    await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
+    await requested;
+    await page.getByTestId('topbar-templates').click();
+    const browser = page.getByTestId('template-browser-dialog');
+    await expect(browser.getByTestId('template-browser-search')).toBeVisible();
+    const moduleLoaded = page.waitForResponse((response) =>
+      new URL(response.url()).pathname.endsWith('/DeveloperWorkflowLauncher.tsx'),
+    );
+    release();
+    await (await moduleLoaded).finished();
+    // Give React the resolved lazy component before checking which dialog owns focus.
+    await page.evaluate(async () => {
+      const path = '/src/components/DeveloperWorkflowLauncher.tsx';
+      await import(path);
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+    });
+    const all = browser.getByTestId('template-browser-category-all');
+    await all.click();
+    await expect(all).toBeFocused();
+    await expect(page.getByTestId('task-launcher')).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(browser).toHaveCount(0);
+    const launcher = page.getByTestId('task-launcher');
+    await expect(launcher).toBeVisible();
+    const dialog = page.getByRole('dialog', { name: 'Workflows' });
+    await expect.poll(() => dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Tab');
+    await expect.poll(() => launcher.evaluate((element) => element.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  } finally {
+    release();
+  }
 });
 
 test('Schnell template keeps its full creator token limit through ordinary authoring and reload', async ({ page }) => {

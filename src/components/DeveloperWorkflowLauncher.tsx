@@ -2,7 +2,7 @@ import { ArrowUpRight } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useFlowStore } from '../stores/useFlowStore';
 import { useNodesStore } from '../stores/useNodeStore';
-import { useSettingsStore } from '../stores/useSettingsStore';
+import { isToolbarDialogOpen, useSettingsStore } from '../stores/useSettingsStore';
 import {
   assertWorkflowOperationContext,
   captureWorkflowOperationContext,
@@ -38,6 +38,7 @@ export default function DeveloperWorkflowLauncher({ embedded = false }: { embedd
   const diagnostics = useNodesStore((s) => s.modelCacheDiagnostics);
   const capabilitiesStatus = useNodesStore((s) => s.discoveryRequests.capabilities);
   const workflow = useStudioStore((s) => s.activeWorkflowTabId);
+  const toolbarDialogOpen = useSettingsStore(isToolbarDialogOpen);
   const choices = useMemo(
     () => workflowChoices(support, models, hfCache, localModels, diagnostics, descriptors),
     [support, models, hfCache, localModels, diagnostics, descriptors],
@@ -320,7 +321,7 @@ export default function DeveloperWorkflowLauncher({ embedded = false }: { embedd
     </div>
   ) : (
     <ModiffDialog
-      open
+      open={!toolbarDialogOpen}
       onClose={dismiss}
       title="Workflows"
       testId="task-launcher"

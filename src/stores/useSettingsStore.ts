@@ -216,6 +216,12 @@ const defaultVolatileState: SettingsStateVolatile = {
 const SETTINGS_STORAGE_KEY = 'modiff.settings';
 migrateLocalStorageKey('settings', SETTINGS_STORAGE_KEY);
 
+export function isToolbarDialogOpen(state: SettingsStateVolatile) {
+  return Boolean(
+    state.settingsOpener || state.modelManagerOpener || state.templateBrowserOpen || state.galleryLibraryOpen,
+  );
+}
+
 export const useSettingsStore = create<SettingsState & SettingsStateVolatile & SettingsActions>()(
   persist(
     (set, get) => ({
