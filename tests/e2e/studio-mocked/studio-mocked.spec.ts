@@ -17521,6 +17521,15 @@ test('workflow and API exports preserve random seeds beside a Modular Block', as
       edges: [],
     });
   }, definition);
+  // React Flow measures newly mounted nodes asynchronously. Include their real sizes
+  // in the baseline so a subsequent change, including any export mutation, is caught.
+  await page.waitForFunction(() => {
+    const nodes = window.__MODIFF_E2E__!.getState().flow.nodes;
+    return ['export-modular', 'export-seed'].every((id) => {
+      const size = nodes.find((node) => node.id === id)?.measured;
+      return (size?.width ?? 0) > 0 && (size?.height ?? 0) > 0;
+    });
+  });
   const before = await page.evaluate(() => window.__MODIFF_E2E__!.getState().flow);
   for (const kind of ['workflow-package', 'api-graph']) {
     await page.getByTestId('topbar-export').click();

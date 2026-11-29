@@ -684,20 +684,24 @@ The request/proxy regression tests also launch Chromium. On a fresh Linux host,
 install its system dependencies with `npx playwright install-deps chromium`
 using an account with administrator access before running the gate.
 
-The Linux CI quality and browser jobs check out this client and an immutable,
-compatible `sdevil7th/MoDiff` backend revision as sibling directories. Both install
-the backend with `uv sync --extra cpu --locked`, install test dependencies, and
-run preflight and the tiny native image/LoRA smoke. The quality job runs the
-client gate; the browser job builds the production client and runs the complete
-browser gate within its own job budget.
-This setup does not download model weights or qualify accelerator execution;
-platform smoke jobs remain client-only.
+The Linux CI quality job and browser workers check out this client and its pinned
+`sdevil7th/MoDiff` backend as sibling directories. Each installs the CPU backend
+with `uv sync --extra cpu --locked`, installs the test dependencies and runs
+preflight and the tiny native image/LoRA smoke. Each browser worker builds the
+production client before opening it in Chromium.
 
-The full browser job has a finite 120-minute outer budget for setup, the complete
-serial suite and its existing retry policy. Two hosted runs reached the former
-90-minute limit near the final scenarios. Individual test and expectation
-timeouts, retries, coverage and the single worker are unchanged. This CI budget
-is separate from native model admission, memory and task-time safety limits.
+The required **Client browser quality** check collects three independent workers.
+Each runs one third of Studio's browser cases, with one Playwright worker, its
+usual timeouts and retries, and a 120-minute CI budget. Before execution each
+worker verifies its test identities against Playwright's full discovery output.
+Round-robin selection spreads cases from the large Studio spec across runners
+and preserves the declaration order within each group. The first worker also
+runs the complete shared-controls suite. A failure on one worker leaves the
+others running. A failed or cancelled worker fails the required check. Download
+the failed worker's artifact for its HTML reports, screenshots and traces.
+For the complete serial browser suite locally, run `npm run check:ui`.
+
+These checks use CPU fixtures. Platform smoke jobs exercise the client setup.
 
 For a coordinated change, commit and review the backend first, then replace the
 backend `ref` in both jobs in `.github/workflows/ci.yml` with that actual compatible
