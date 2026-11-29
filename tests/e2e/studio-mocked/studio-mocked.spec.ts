@@ -992,7 +992,11 @@ test('late-loaded media input previews retain arranged geometry and reachable co
     return JSON.parse(await fs.readFile(target, 'utf8'));
   };
   const before = await downloadPackage('before-media.workflow.json');
-  const players = page.locator('[data-key="file"] video');
+  const players = page.locator('[data-id="layout-landscape"] video, [data-id="layout-portrait"] video');
+  const audioNode = page.locator('[data-id="layout-audio"]');
+  const audioPlayer = audioNode.locator('audio');
+  await expect(players).toHaveCount(2);
+  await expect(audioPlayer).toHaveCount(1);
   const unloadedFrames = await players.evaluateAll((items) =>
     items.map((item) => {
       const { width, height } = item.getBoundingClientRect();
@@ -1000,7 +1004,7 @@ test('late-loaded media input previews retain arranged geometry and reachable co
     }),
   );
   releaseMedia();
-  await expect(players).toHaveCount(2);
+  await expect.poll(() => audioPlayer.evaluate((player) => (player as HTMLAudioElement).readyState)).toBeGreaterThan(0);
   await expect
     .poll(() => players.evaluateAll((items) => items.map((item) => (item as HTMLVideoElement).videoWidth)))
     .toEqual([1536, 1024]);
@@ -1017,7 +1021,7 @@ test('late-loaded media input previews retain arranged geometry and reachable co
   const geometry = await page.evaluate(() =>
     ['layout-landscape', 'layout-portrait', 'layout-audio'].map((id) => {
       const node = document.querySelector<HTMLElement>(`[data-id="${id}"]`)!;
-      const media = node.querySelector<HTMLMediaElement>('[data-key="file"] video, [data-key="file"] audio')!;
+      const media = node.querySelector<HTMLMediaElement>('video, audio')!;
       const body = node.querySelector<HTMLElement>('[data-testid^="node-scroll-body-"]')!;
       const footer = node.querySelector<HTMLButtonElement>('button[aria-label="Release node cache"]')!;
       const bounds = (element: Element) => {
@@ -1069,16 +1073,18 @@ test('late-loaded media input previews retain arranged geometry and reachable co
   expect(restored.apiGraph.nodes).toEqual(after.apiGraph.nodes);
   expect(restored.apiGraph.paths).toEqual(after.apiGraph.paths);
   expect(positions(restored)).toEqual(positions(after));
-  const audioNode = page.locator('[data-id="layout-audio"]');
+  await expect(audioPlayer).toHaveCount(1);
+  await expect(audioPlayer).toHaveAttribute('src', /layout\.wav/);
   await audioNode.locator('[data-key="file"]').getByRole('button', { name: 'Remove media', exact: true }).click();
-  await expect(audioNode.locator('[data-key="file"] audio')).toHaveCount(0);
+  await expect(audioPlayer).toHaveCount(0);
   await expect(page.getByTestId('studio-run')).toBeDisabled();
   await audioNode.locator('[data-key="file"] input[type="file"]').setInputFiles({
     name: 'layout-rebound.wav',
     mimeType: 'audio/wav',
     buffer: audio,
   });
-  await expect(audioNode.locator('[data-key="file"] audio')).toHaveAttribute('src', /layout-rebound\.wav/);
+  await expect(audioPlayer).toHaveCount(1);
+  await expect(audioPlayer).toHaveAttribute('src', /layout-rebound\.wav/);
   await expect(page.getByTestId('studio-run')).toBeEnabled();
   const rebound = await downloadPackage('rebound.workflow.json');
   const expectedNodes = structuredClone(after.apiGraph.nodes);
