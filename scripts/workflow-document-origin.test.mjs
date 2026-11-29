@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, test } from 'node:test';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,6 +57,145 @@ test('example filename fallback names the workflow and preserves authored labels
   assert.equal(workflowExampleDisplayName('examples/image-filter.json', 'Image filter · 調色'), 'Image filter · 調色');
   assert.equal(workflowExampleDisplayName('examples/video_outpaint.json'), 'Video outpaint');
   assert.equal(workflowExampleDisplayName('examples/image-filter.json', 'Studio Premiere'), 'Studio Premiere');
+});
+
+test('portable imports reflow only untouched generated geometry, including a renamed example', async () => {
+  const { importedWorkflow } = await server.ssrLoadModule('/src/workflow/readWorkflowJson.ts');
+  const backend = process.env.MODIFF_BACKEND_DIR || path.join(ROOT, '..', 'MoDiff');
+  const graph = JSON.parse(
+    readFileSync(path.join(backend, 'data/graphs/studio/builtin-audio-operation/audio-join.json'), 'utf8'),
+  );
+  const read = (value) => importedWorkflow(value, 'My copy', 'default', defaultForm);
+  const pristine = await read(graph);
+  assert.equal(pristine.title, 'My copy');
+  assert.equal(pristine.measureLayout, true);
+  const { arrangeGraphNodes } = await server.ssrLoadModule('/src/workflow/graphLayout.ts');
+  const measured = pristine.snapshot.nodes.map((node) => ({ ...node, measured: { width: 380, height: 440 } }));
+  const arranged = arrangeGraphNodes(measured, pristine.snapshot.edges);
+  assert.notDeepEqual(
+    arranged.map((n) => n.position),
+    pristine.snapshot.nodes.map((n) => n.position),
+  );
+  const execution = (nodes) =>
+    flow.getState().exportGraph('layout-regression', undefined, {
+      sourceGraph: { nodes, edges: pristine.snapshot.edges },
+      randomizeSeeds: false,
+    });
+  assert.deepEqual(execution(arranged), execution(pristine.snapshot.nodes));
+  const original = structuredClone(graph);
+  for (const edit of [
+    (g) => (g.nodes[0].position.y += 12),
+    (g) => (g.nodes[0].width = 410),
+    (g) => (g.nodes[0].style = { height: 712 }),
+    (g) => (g.nodes[0].origin = [0.5, 0.5]),
+    (g) =>
+      (g.nodes[0].extent = [
+        [0, 0],
+        [520, 720],
+      ]),
+    (g) => (g.nodes[0].parentNode = g.nodes[1].id),
+    (g) => delete g.layout,
+    (g) => (g.studioForm = defaultForm),
+    (g) => (g.layout.algorithm = 'future-layout'),
+  ]) {
+    const authored = structuredClone(graph);
+    edit(authored);
+    const result = await read(authored);
+    assert.equal(result.measureLayout, false);
+    assert.deepEqual(
+      result.snapshot.nodes.map((n) => n.position),
+      authored.nodes.map((n) => n.position),
+    );
+  }
+  const packaged = await read({ graph, restore: { formSnapshot: defaultForm } });
+  assert.equal(packaged.measureLayout, false);
+  assert.deepEqual(graph, original);
+});
+
+test('a generated import measures behind Preparing workflow and cannot clear another tab’s transition', async () => {
+  const { openImportedWorkflow } = await server.ssrLoadModule('/src/workflow/readWorkflowJson.ts');
+  const backend = process.env.MODIFF_BACKEND_DIR || path.join(ROOT, '..', 'MoDiff');
+  const graph = JSON.parse(
+    readFileSync(path.join(backend, 'data/graphs/studio/ace-step-audio-pipeline/audio-repaint.json'), 'utf8'),
+  );
+  const previousFrame = window.requestAnimationFrame;
+  try {
+    const frame = new Promise((resolve) => {
+      window.requestAnimationFrame = (callback) => {
+        resolve(callback);
+        return 1;
+      };
+    });
+    const open = openImportedWorkflow(
+      () => graph,
+      'ACE repaint',
+      'audio-repaint.json',
+      'default',
+      studio.getState().createWorkflowTab,
+    );
+    const checkGeometry = await frame;
+    assert.equal(studio.getState().canvasTransition.workflowTabId, studio.getState().activeWorkflowTabId);
+    assert.equal(studio.getState().canvasTransition.type, 'task_graph_building');
+    const other = studio.getState().createWorkflowTab('Another document');
+    const preparing = { type: 'task_graph_building', workflowTabId: other, startedAt: Date.now(), keepLauncher: false };
+    studio.getState().setCanvasTransition(preparing);
+    checkGeometry();
+    assert.equal(await open, false);
+    assert.equal(studio.getState().canvasTransition, preparing);
+  } finally {
+    studio.getState().setCanvasTransition(null);
+    window.requestAnimationFrame = previousFrame;
+  }
+});
+
+test('rapid file imports open in gesture order and a bad file does not block the next one', async () => {
+  const { openWorkflowFile } = await server.ssrLoadModule('/src/workflow/readWorkflowJson.ts');
+  const content = JSON.stringify({ nodes: [], edges: [], studioForm: defaultForm });
+  let releaseRead;
+  const firstRead = new Promise((resolve) => {
+    releaseRead = resolve;
+  });
+  const opened = [];
+  const create = (title, ...args) => {
+    opened.push(title);
+    return studio.getState().createWorkflowTab(title, ...args);
+  };
+  const first = openWorkflowFile({ name: 'Slow.json', text: () => firstRead }, 'default', create);
+  const bad = openWorkflowFile({ name: 'Bad.json', text: async () => 'wrong' }, 'default', create);
+  const rejected = assert.rejects(bad, SyntaxError);
+  const last = openWorkflowFile({ name: 'Fast.json', text: async () => content }, 'default', create);
+  await new Promise((resolve) => setImmediate(resolve));
+  releaseRead(content);
+  assert.deepEqual(await Promise.all([first, rejected, last]), [true, undefined, true]);
+  assert.deepEqual(opened, ['Slow', 'Fast']);
+});
+
+test('an unfinished file read cannot replace the document selected in the meantime', async () => {
+  const { openWorkflowFile } = await server.ssrLoadModule('/src/workflow/readWorkflowJson.ts');
+  const started = Promise.withResolvers();
+  const contents = Promise.withResolvers();
+  const opened = openWorkflowFile(
+    {
+      name: 'Slow.json',
+      text: () => {
+        started.resolve();
+        return contents.promise;
+      },
+    },
+    'default',
+    studio.getState().createWorkflowTab,
+  );
+  const queued = openWorkflowFile(
+    { name: 'Queued.json', text: async () => '{"nodes":[],"edges":[]}' },
+    'default',
+    studio.getState().createWorkflowTab,
+  );
+  await started.promise;
+  const other = studio.getState().createWorkflowTab('User selection');
+  contents.resolve('{"nodes":[],"edges":[]}');
+  assert.equal(await opened, false);
+  assert.equal(await queued, false);
+  assert.equal(studio.getState().activeWorkflowTabId, other);
 });
 
 function tab(id) {

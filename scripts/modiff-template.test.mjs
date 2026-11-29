@@ -4862,6 +4862,32 @@ test('browser display names stay concise because model and operation have dedica
   }
 });
 
+test('Gallery previews name the delivered medium and distinguish both Subway Musician recipes', () => {
+  const templates = templatesModule.STUDIO_TEMPLATES;
+  for (const template of templates) {
+    for (const slot of browserModule.templateMediaSlots(template)) {
+      if (slot.kind === 'video') assert.doesNotMatch(slot.label, /^generated image$/i, template.id);
+    }
+  }
+  const names = ['wan_22_ti2v_5b_seed_vault', 'wan_ti2v_subway_musician'].map((id) => {
+    const template = templates.find((entry) => entry.id === id);
+    const name = browserModule.templateDisplayName(template);
+    assert.match(name, /Subway Musician/);
+    assert.ok(browserModule.templateSearchText(template).includes(name.toLowerCase()));
+    return name;
+  });
+  assert.notEqual(names[0], names[1]);
+});
+
+test('attention options distinguish built-in, separately installed and Hub implementations', () => {
+  const label = runtimeOptionsModule.attentionBackendLabel;
+  assert.equal(label('_native_flash', '_native_flash'), 'PyTorch flash SDPA');
+  assert.equal(label('flash', 'flash'), 'FlashAttention 2');
+  assert.equal(label('flash_hub', 'flash_hub'), 'FlashAttention 2 (Hub)');
+  assert.equal(label('_native_flash', 'Qualified for this device'), 'Qualified for this device');
+  assert.equal(label('future_backend', 'future_backend'), 'future_backend');
+});
+
 test('every declared template backend capability has an explicit registry contract', () => {
   const templates = [...templatesModule.STUDIO_TEMPLATES, ...templatesModule.PLANNING_STUDIO_TEMPLATES];
   for (const template of templates) {

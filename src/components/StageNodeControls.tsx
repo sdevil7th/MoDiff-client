@@ -35,6 +35,8 @@ export default function StageNodeControls({
   const setup = visualOperationGroup(node) === 'setup';
   const workflowModelDescriptors = useNodesStore((state) => state.workflowModelDescriptors);
   const studioModelCapabilities = useNodesStore((state) => state.studioModelCapabilities);
+  const registry = useNodesStore((state) => state.nodesRegistry);
+  const catalog = useNodesStore((state) => state.visualNodeCatalog);
   const inspectorParams = inspector?.params;
   const { view, groups } = useMemo(() => {
     const view = blockViewModelV2(instance);
@@ -75,7 +77,7 @@ export default function StageNodeControls({
           group === null
             ? 'Device and offload'
             : setup
-              ? modelSetupControlGroupLabel(group, groupControls, graph)
+              ? modelSetupControlGroupLabel(group, groupControls, graph, catalog, registry)
               : group,
         params: Object.fromEntries(
           groupControls.map((control) => [control.controlId, controlParams[control.controlId]!]),
@@ -83,7 +85,7 @@ export default function StageNodeControls({
       };
     });
     return { view, groups };
-  }, [instance, setup, edges, workflowModelDescriptors, studioModelCapabilities, inspectorParams]);
+  }, [instance, setup, edges, workflowModelDescriptors, studioModelCapabilities, inspectorParams, catalog, registry]);
   return (
     <div className="nodrag nowheel grid min-w-0 grid-cols-1 gap-2">
       {setup ? <BlockOwnerChoices node={node} /> : null}

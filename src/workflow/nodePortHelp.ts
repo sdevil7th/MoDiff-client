@@ -13,6 +13,29 @@ export function builtinPortPurpose(
   const types = connectionTypes(type);
   const output = direction === 'output';
   const isMedia = (medium: string) => types.includes(medium) && types.every((t) => t === medium || t === 'string');
+  if (output) {
+    if (key === 'file') {
+      if (identity === 'modules.Audio.Export' && isMedia('audio'))
+        return 'The path to the exported WAV file. Connect it to a stage that reads audio files.';
+      if (identity === 'modules.Audio.Preview' && isMedia('audio'))
+        return 'The path to the audio file used for playback.';
+      if (identity.startsWith('modules.Video.') && isMedia('video'))
+        return identity === 'modules.Video.Export'
+          ? 'The path to the encoded video file, or a list of paths for a batch of clips.'
+          : 'The path to the encoded video file for playback or reuse.';
+      if (identity === 'modules.Primitive.ExportData') return 'The path to the saved JSON or text file.';
+    }
+    if (key === 'output' && identity === 'modules.Image.Save')
+      return 'The path to the saved image, or a list of saved image files in batch order.';
+    if (key === 'filename' && (identity === 'modules.Audio.Load' || identity === 'modules.Video.Load'))
+      return 'The path to the media file read by this loader.';
+    if (key === 'path' && identity === 'modules.MediaSource.LocalMedia')
+      return 'The validated local media path for a downstream file input.';
+    if (key === 'path' && ['modules.MediaSource.WebMedia', 'modules.MediaSource.YouTubeMedia'].includes(identity))
+      return 'The local path to the downloaded media file for a downstream file input.';
+    if (key === 'asset' && types.includes('video_asset'))
+      return 'The video asset and its metadata for subsequent file-based editing or export.';
+  }
   if (isMedia('image')) {
     if (['mask', 'mask_image', 'source_mask', 'alpha_mask'].includes(key))
       return 'Identifies the image regions selected for processing.';

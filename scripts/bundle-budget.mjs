@@ -1233,6 +1233,9 @@ const MAX_DEFERRED_CHUNK_GZIP_BYTES = 64 * 1024;
 // 357,530 to 361,671 bytes, including the shared workflow-file picker.
 // The template feature, panel layouts and conditional controls are loaded with their existing surfaces. 361671 to 367446 gzip bytes.
 const MAX_DEFERRED_GZIP_BYTES =
+  // File pickers, playable media alternatives and role-specific help load on demand.
+  // Deferred gzip measured 372668 to 376800 bytes; startup fell by 434 bytes.
+  4132 +
   // Contextual help for saved and ungrouped previews. Measured 372145 to 372504 gzip bytes.
   359 +
   // Open-on-demand node help, inspector and Gallery changes, measured 368441 to 372145.

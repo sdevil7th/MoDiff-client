@@ -13366,7 +13366,8 @@ for (const [kind, selectedFile, compact] of [
         ? page.getByTestId(`node-preview-video-${id}-preview`).locator('video')
         : page.getByTestId(`node-preview-audio-${id}-preview-0`).locator('audio');
     await expect(player).toHaveAttribute('src', expected);
-    await expect(node.locator(`[data-key="file"] ${kind}`)).toHaveAttribute('src', expected);
+    await expect(node.locator(kind)).toHaveCount(1);
+    await expect(node.getByText(`Drop to replace ${kind}`, { exact: true })).toBeVisible();
     if (kind === 'audio') {
       await expect.poll(() => previewHeight()).toBe(placeholderHeight);
       await expect.poll(() => player.evaluate((element: HTMLMediaElement) => element.readyState)).toBeGreaterThan(0);
@@ -13391,6 +13392,7 @@ for (const [kind, selectedFile, compact] of [
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => Boolean(window.__MODIFF_E2E__));
     await expect(player).toHaveAttribute('src', expected);
+    await expect(node.locator(kind)).toHaveCount(1);
     expect(await page.evaluate(() => window.__MODIFF_E2E__!.getState().flow.nodes)).toEqual(before);
     // A restored node can extend behind the inspector. Fit the canvas after
     // verifying its saved geometry, then click the actual visible control.

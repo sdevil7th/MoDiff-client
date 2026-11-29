@@ -139,6 +139,44 @@ test('show a disabled loader’s remembered offload choice when the selected ada
   assert.equal(params.offload_mode.value, 'group_cpu');
 });
 
+test('execution cards show options for enabled compilation, cache and manual placement', async () => {
+  const { nodeControlSwitches, visibleGatedNodeControls } = await server.ssrLoadModule(
+    '/src/workflow/gatedNodeControls.ts',
+  );
+  for (const action of ['DiffusersExecutionRecipe', 'ApplyPipelineRuntimeConfig']) {
+    const gates = nodeControlSwitches('modules.DiffusersRuntime.' + action);
+    const fields = {
+      compile_backend: { value: 'inductor' },
+      regional_compile: { type: 'bool', value: false },
+      cache_threshold: { value: 0.125 },
+      cache_options: { display: 'textarea', value: '{"threshold":0.25}' },
+      denoiser_cache: { type: 'string', value: 'none' },
+      ...(action === 'DiffusersExecutionRecipe' && {
+        device_map_overrides: { display: 'textarea', value: '{"unet":0}' },
+        device_map: { type: 'string', value: 'auto' },
+      }),
+    };
+    const saved = structuredClone(fields);
+    const visible = (connected = () => false) =>
+      Object.keys(visibleGatedNodeControls(gates, fields, fields, connected));
+    assert.deepEqual(
+      visible(),
+      Object.keys(fields).filter((key) => ['regional_compile', 'denoiser_cache', 'device_map'].includes(key)),
+    );
+    assert.deepEqual(fields, saved);
+    assert.ok(visible((key) => key === 'cache_threshold').includes('cache_threshold'));
+    assert.ok(visible((key) => key === 'regional_compile').includes('compile_backend'));
+    fields.regional_compile.value = true;
+    fields.denoiser_cache.value = 'first_block';
+    if (fields.device_map) fields.device_map.value = 'manual';
+    for (const key of Object.keys(fields)) assert.ok(visible().includes(key), key);
+    assert.ok(visible().indexOf('regional_compile') < visible().indexOf('compile_backend'));
+    fields.denoiser_cache.value = 'none';
+    fields.cache_options.value = '{unfinished';
+    assert.ok(visible().includes('cache_options'), 'Invalid saved JSON remains accessible for correction');
+  }
+});
+
 test('capability discovery retry belongs only to the reported image or audio capability remedy', () => {
   for (const message of [
     'The selected image model profile is unavailable or ambiguous. Refresh capabilities.',

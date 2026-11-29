@@ -24,6 +24,12 @@ On an empty canvas, **Include catalog Blocks** adds prebuilt compositions to the
 unfiltered picker. A matching name or compatible wire also finds them. Saved
 Blocks stay accessible under their authored names.
 
+After inserting an advanced operation, its card shows the selected action.
+For example, **Pipeline Quantization** supplies a quantization configuration
+to **Execution Settings**, which collects device, memory and other loading
+choices for the model. Search **Runtime Settings** to find both. A custom
+heading on a saved node stays visible.
+
 Fresh examples use one Video Input for a file and its normalization, including
 when the prepared clip feeds an edge processor. Prepare Mask combines loading
 and aligning a mask. Composite can include foreground sizing, padding and cropping.
@@ -33,6 +39,22 @@ A saved loader from before per-action video metadata can restore controls when
 its library, adapter, schema and ordered modes still match the current registry.
 A separately consumed intermediate remains accessible. Opening an existing user
 document respects the presentation saved in that document.
+
+Importing a generated workflow JSON by file picker or drag uses its verified
+layout signature. Studio measures the visible cards before spacing them, so a
+tall file picker has room beside the next stage. Import keeps the graph's nodes,
+connections and order. Moving or resizing a node in the JSON invalidates its
+generated geometry. Saved Studio documents, exported workflow packages and
+older files without the signature reopen with their authored positions. Use
+**Arrange graph** to lay out one of those documents manually.
+Dropping workflows in quick succession opens them in that order. An unreadable
+file reports its error and the next import can still open.
+
+Older saved model loaders can omit the role of a component output. On
+restore, Studio fills that gap from the installed node definition when the
+action, socket, direction and type match. This keeps existing wires connected
+as the downstream controls load. Changing the model still checks each wire
+against the new model's component contract.
 
 Scheduled video recipes load their prompt windows into the Generate stage on
 first open. Masked video recipes can place a single Composite stage between

@@ -7,7 +7,12 @@ import { LoaderCircle } from 'lucide-react';
 import { useInitialFieldAction } from '../utils/useInitialFieldAction';
 import { FieldFrame, ModiffFieldShell, ModiffMultiSelect, ModiffSelect, type ModiffSelectOption } from '../ui';
 import { useNodesStore } from '../stores/useNodeStore';
-import { runtimeOptionEntries, workflowDeviceLabel, type RuntimeOptionEntry } from '../studio/runtimeOptions';
+import {
+  attentionBackendLabel,
+  runtimeOptionEntries,
+  workflowDeviceLabel,
+  type RuntimeOptionEntry,
+} from '../studio/runtimeOptions';
 
 const OFFLOAD_LABELS: Record<string, string> = {
   none: 'Off',
@@ -23,15 +28,7 @@ function productOptionLabel(fieldKey: string, value: string, fallback: string) {
     if (value === 'cpu') return 'Load in system RAM (CPU)';
     if (value === 'cuda') return 'Load in GPU memory';
   }
-  if (fieldKey === 'attention_backend' && fallback === value) {
-    const labels: Record<string, string> = {
-      inherit: 'Use pipeline setting',
-      auto: 'Automatic',
-      native: 'PyTorch native',
-      _native_math: 'PyTorch math fallback',
-    };
-    return labels[value] ?? fallback;
-  }
+  if (fieldKey === 'attention_backend') return attentionBackendLabel(value, fallback);
   return fallback;
 }
 

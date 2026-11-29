@@ -304,6 +304,74 @@ test('internal edge removal and connection retain cached leaves when their ownin
   assert.deepEqual(store().runtimeCachedNodeIds, [fixture.generateId]);
 });
 
+test('saved built-in component outputs keep their wires as current consumer schemas arrive', () => {
+  const model = 'WanImage2VideoModularPipeline';
+  const signal = { direction: 'output', origin: 'modiff_pipeline_identity', value: model };
+  const output = { display: 'output', type: 'diffusers_auto_model', signal };
+  const input = { display: 'input', type: output.type };
+  const loader = node(
+    'wan-loader',
+    { vae_out: output },
+    { module: 'modules.ModularDiffusers', action: 'ModelsLoader' },
+  );
+  const consumer = node('encode-image', { vae: input });
+  const saved = edge('saved-vae', loader.id, consumer.id, 'vae_out', 'vae');
+  nodeStoreModule.useNodesStore.setState({
+    nodesRegistry: {
+      'modules.ModularDiffusers.ModelsLoader': { params: { vae_out: { ...output, connectionRole: 'vae' } } },
+    },
+  });
+  const flow = () => flowStoreModule.useFlowStore.getState();
+  const graph = { nodes: [loader, consumer], edges: [saved] };
+  const requireVae = () =>
+    flow().replaceNodeParams(consumer.id, {
+      vae: { ...input, signalCompatibility: { role: 'vae', required: true, values: { [model]: ['vae'] } } },
+    });
+  flow().replaceGraph(graph);
+  requireVae();
+  assert.deepEqual(
+    flow().edges.map(({ id }) => id),
+    [saved.id],
+  );
+  assert.deepEqual(flow().historyPast, []);
+  assert.deepEqual(loader.data.params.vae_out, output);
+
+  for (const override of [
+    { connectionRole: 'denoiser' },
+    { connectionRoleSelector: { field: 'missing', values: { vae: 'vae' } } },
+    { type: 'any' },
+    { display: 'input' },
+  ]) {
+    flow().replaceGraph({
+      ...graph,
+      nodes: [
+        {
+          ...loader,
+          data: {
+            ...loader.data,
+            params: { vae_out: { ...output, ...override } },
+          },
+        },
+        consumer,
+      ],
+    });
+    requireVae();
+    assert.deepEqual(flow().edges, [], JSON.stringify(override));
+  }
+
+  nodeStoreModule.useNodesStore.setState({
+    nodesRegistry: {
+      'custom_nodes.OlderLoader': { params: { vae_out: { ...output, connectionRole: 'vae' } } },
+    },
+  });
+  flow().replaceGraph({
+    ...graph,
+    nodes: [{ ...loader, data: { ...loader.data, module: 'custom_nodes', action: 'OlderLoader' } }, consumer],
+  });
+  requireVae();
+  assert.deepEqual(flow().edges, []);
+});
+
 test('connection mutations enforce signal-driven component compatibility', () => {
   const schedulerOutput = (modelType) => ({
     scheduler: {

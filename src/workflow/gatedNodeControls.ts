@@ -5,6 +5,12 @@ export const EXECUTION_RECIPE_NODE = 'modules.DiffusersRuntime.DiffusersExecutio
 export const recipeSwitches = {
   layerwise_casting: ['layerwise_casting_components', 'layerwise_storage_dtype', 'layerwise_compute_dtype'],
   channels_last: ['channels_last_components'],
+  regional_compile: ['compile_components', 'compile_backend', 'compile_mode', 'compile_fullgraph', 'compile_dynamic'],
+  denoiser_cache: { inactive: ['none'], controls: ['cache_threshold', 'cache_options'] },
+  device_map: {
+    inactive: ['none', 'cuda', 'auto', 'balanced', 'balanced_low_0', 'cpu'],
+    controls: ['device_map_overrides'],
+  },
 };
 const secondaryGuidanceSwitches = { use_guidance_scale_2: ['guidance_scale_2'] };
 const imageGenerators = new Set(
@@ -20,14 +26,29 @@ const textGenerators = new Set(
 );
 
 export function nodeControlSwitches(identity: string) {
-  if (identity === EXECUTION_RECIPE_NODE) return recipeSwitches;
+  if (identity === EXECUTION_RECIPE_NODE || identity === 'modules.DiffusersRuntime.ApplyPipelineRuntimeConfig')
+    return recipeSwitches;
   if (textGenerators.has(identity)) return samplingSwitches;
   if (imageGenerators.has(identity)) return secondaryGuidanceSwitches;
 }
 
+// Both JSON editors are parsed by the runtime even when their feature is off.
+// Leave a broken saved value editable until the user can correct it.
+function invalidRuntimeJson(key: string, field: NodeParams | undefined) {
+  if (key !== 'cache_options' && key !== 'device_map_overrides') return false;
+  const value = field?.value ?? field?.default;
+  if (value === undefined || value === null || value === '') return false;
+  try {
+    const parsed: unknown = typeof value === 'string' ? JSON.parse(value) : value;
+    return !parsed || typeof parsed !== 'object' || Array.isArray(parsed);
+  } catch {
+    return true;
+  }
+}
+
 /** Project the built-in action's literal switches. Control keys can be raw fields or bound stage control IDs. */
 export function visibleGatedNodeControls(
-  switches: Record<string, string[]>,
+  switches: Record<string, string[] | { inactive: string[]; controls: string[] }>,
   displayed: Record<string, NodeParams>,
   fields: Record<string, NodeParams>,
   connected: (key: string) => boolean,
@@ -37,7 +58,7 @@ export function visibleGatedNodeControls(
   const hidden = new Set<string>();
   const supplied = (key: string) =>
     fields[key]?.dataSource || fields[key]?.isConnected || fields[key]?.signal || connected(key);
-  for (const [gate, options] of Object.entries(switches)) {
+  for (const [gate, rule] of Object.entries(switches)) {
     const toggleId = controlId(gate);
     const toggle = fields[gate];
     if (
@@ -45,15 +66,19 @@ export function visibleGatedNodeControls(
       !displayed[toggleId] ||
       displayed[toggleId].hidden ||
       !toggle ||
-      !['bool', 'boolean'].includes(String(toggle.type))
+      !(Array.isArray(rule) ? ['bool', 'boolean'] : ['string']).includes(String(toggle.type))
     )
       continue;
-    const off = literalControlIsOff(toggle) && !supplied(gate);
+    const options = Array.isArray(rule) ? rule : rule.controls;
+    const inactive = Array.isArray(rule)
+      ? literalControlIsOff(toggle)
+      : rule.inactive.includes(String(toggle.value ?? toggle.default));
+    const off = inactive && !supplied(gate);
     for (const key of options) {
       const id = controlId(key);
       if (!id || !displayed[id]) continue;
       parent.set(id, toggleId);
-      if (off && !supplied(key)) hidden.add(id);
+      if (off && !supplied(key) && !invalidRuntimeJson(key, fields[key])) hidden.add(id);
     }
   }
   if (!parent.size) return displayed;
@@ -117,7 +142,13 @@ export function savedStockControlOrder(
 ) {
   if (
     !registered ||
-    !node?.studioOwned ||
+    !node ||
+    !(
+      node.studioOwned ||
+      (node.studioOwned === undefined &&
+        node.studioRole &&
+        node.operationAuthoring?.operation?.nodeKey === `${node.module}.${node.action}`)
+    ) ||
     !node.module.startsWith('modules.') ||
     node.blockInstanceV2 ||
     node.blockProjectionOwnerId

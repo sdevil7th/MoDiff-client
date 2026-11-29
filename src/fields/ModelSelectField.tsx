@@ -70,7 +70,13 @@ export default function ModelSelectField(props: FieldProps) {
       operationOwnsModel(operationAuthoring(root)?.operation))
   )
     return (
-      <Suspense fallback={<span role="status">Loading model choices…</span>}>
+      <Suspense
+        fallback={
+          <span data-node-layout-pending role="status">
+            Loading model choices…
+          </span>
+        }
+      >
         <OperationModelField
           root={root}
           field={props}

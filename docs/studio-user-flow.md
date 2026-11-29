@@ -241,9 +241,12 @@ save operation rather than allowing it to save a different instance.
 - **Studio** contains guided task/model/form controls and graph-aware readiness.
 - **Queue** shows current and recent task progress, cancellation, and errors.
 - **Setup** reports backend runtime, capability metadata, model/cache state, and install diagnostics.
-- **Setup → Runtime optimizations** shows supported optimization packages, isolated environments, qualification
-  receipts, activation, and rollback. Install or activate only entries supported by the current backend profile, and
-  do not treat an unqualified probe as production evidence.
+- **Setup → Extra feature packages → Optional runtimes → Optimizations** shows available
+  accelerators and their requirements. Use **Regional torch.compile → Probe** to test the compiler
+  before selecting **Regional Compile** in a compatible Expert execution recipe. **Attention Backend**
+  distinguishes built-in PyTorch flash SDPA, the separate FlashAttention package, and Hub kernels.
+  The available choices depend on the runtime and the selected model. Auto uses an optimization
+  after you enable it and review a measured improvement for the same workload.
 - **Setup → Template Gallery assets** verifies the installed byte-pinned
   payload and offers an explicit app-owned install or repair. It plans the
   complete download and staging reservation alongside active model downloads,

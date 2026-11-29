@@ -1,6 +1,6 @@
 import type { Edge } from '@xyflow/react';
 import type { CustomNodeType } from '../stores/useFlowStore';
-import { useNodesStore, type NodeParams } from '../stores/useNodeStore';
+import { useNodesStore, type NodeData, type NodeParams } from '../stores/useNodeStore';
 import { blockCrossingHandleV2, blockMemberHasExternalWireV2 } from '../studio/blockCrossingConnectionsV2';
 import { blockInputPortBindingsV2, blockProjectionNodeIdV2, type BlockFlowGraphV2 } from '../studio/blockRuntimeV2';
 import type { BlockControlV2, BlockInstanceV2 } from '../studio/blockSchemaV2';
@@ -15,6 +15,7 @@ import {
 } from './gatedNodeControls';
 import { nodeDisplayLabel, nodeSearchAliases } from './nodePresentation';
 import { effectiveRecipeTiling, stageRecipeTilingPolicy } from './recipeTilingPresentation';
+import { visualStageForNode, type VisualCatalog } from '../studio/visualNodeCatalog';
 
 const IMAGE_LOADER = 'modules.DiffusersImage.LoadPipeline';
 const AUDIO_LOADER = 'modules.DiffusersAudio.LoadPipeline';
@@ -39,6 +40,8 @@ export function modelSetupControlGroupLabel(
   group: string,
   controls: readonly BlockControlV2[],
   graph: BlockFlowGraphV2,
+  catalog?: VisualCatalog | null,
+  registry?: Readonly<Record<string, NodeData>>,
 ): string {
   const memberId = controls[0]?.binding.nodeId;
   if (!memberId || !controls.every((control) => control.binding.nodeId === memberId)) return group;
@@ -49,6 +52,10 @@ export function modelSetupControlGroupLabel(
   if (key in RECIPE_FALLBACKS || key === 'modules.ModularDiffusers.ModelsLoader') {
     const stockCaption = nodeDisplayLabel({ module: data.module, action: data.action, label: '' });
     if (group === stockCaption || group === key || nodeSearchAliases(data).includes(group)) return 'Runtime settings';
+  }
+  if (catalog && registry?.[key]?.label === group) {
+    const stage = visualStageForNode(catalog, data);
+    if (stage?.stage.tier === 'advanced') return stage.mode.label;
   }
   return nodeDisplayLabel(data);
 }

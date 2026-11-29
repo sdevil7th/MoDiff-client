@@ -52,7 +52,6 @@ import {
 
 import HandleField from '../fields/HandleField';
 import InputField from '../fields/InputField';
-import FileBrowserField from '../fields/FileBrowserField';
 import SelectField from '../fields/SelectField';
 import RandomField from '../fields/RandomField';
 import ToggleField from '../fields/ToggleField';
@@ -68,6 +67,7 @@ import SelectDialogField from '../fields/SelectDialogField';
 import UIButtonField from '../fields/UIButtonField';
 import UILabelFieldField from '../fields/UILabelField';
 import UIGroupField from '../fields/UIGroupField';
+const FileBrowserField = lazy(() => import('../fields/FileBrowserField'));
 const CANVAS_MEDIA_PREVIEWS = {
   ui_image: { label: 'image', Field: lazy(() => import('../fields/UIImageField')) },
   ui_imagecompare: { label: 'image comparison', Field: lazy(() => import('../fields/UIImagecompareField')) },
@@ -119,6 +119,8 @@ export type FieldProps = {
   children?: ReactNode;
   compactHandle?: boolean;
   handlePosition?: Position;
+  /** When the same source is already playable in a sibling canvas preview. */
+  sourcePreview?: 'audio' | 'video';
 };
 
 type NodeContentProps = {
@@ -219,6 +221,17 @@ const NodeContent = memo(function NodeContent({
   const autoModeActive = studioResourceMode === 'auto' && controlledStudioNode;
   const autoFormPatch = formPatchForAutoCandidate(selectedCandidate, studioForm);
   const identity = `${module}.${action}`;
+  const loaderMedia =
+    identity === 'modules.Audio.Load' ? 'audio' : identity === 'modules.Video.Load' ? 'video' : undefined;
+  const sharedFilePreview =
+    loaderMedia &&
+    !hidePreviews &&
+    !params.preview?.hidden &&
+    params.preview?.display === 'ui_' + loaderMedia &&
+    !params.preview.isInput &&
+    (!params.preview.dataSource || params.preview.dataSource === 'filename')
+      ? loaderMedia
+      : undefined;
   const utilityOperation = builtinUtilityOperationPresentation(identity, graphNode?.data.params ?? params);
   const signalControls = useFlowStore(
     useShallow((state) => unresolvedSignalControls(nodeId, nodesRegistry[identity]?.params, state)),
@@ -325,7 +338,7 @@ const NodeContent = memo(function NodeContent({
         : autoValueForField(key, data.default, selectedCandidate, studioForm)
       : data.default;
 
-    const props = {
+    const props: FieldProps = {
       nodeId,
       workflowContext: renderedContract.context,
       inputId: controlIdPrefix ? `${controlIdPrefix}:${nodeId}:${key}` : undefined,
@@ -338,6 +351,7 @@ const NodeContent = memo(function NodeContent({
       connectionType,
       fieldType,
       hidden,
+      sourcePreview: key === 'file' && fieldType === 'filebrowser' ? sharedFilePreview : undefined,
       updateStore,
       updateFieldActionStore: updateFieldActionStore
         ? (param: string, nextValue: unknown, property?: keyof NodeParams) =>
@@ -476,7 +490,7 @@ const NodeContent = memo(function NodeContent({
       {graphNode?.data.operationAuthoring?.ancillaryParent &&
       !graphNode.data.blockInstanceV2 &&
       !graphNode.data.blockProjectionOwnerId ? (
-        <Suspense fallback={null}>
+        <Suspense fallback={<span hidden data-node-layout-pending />}>
           <PromptEnhancementControls ownerId={graphNode.id} />
         </Suspense>
       ) : null}
@@ -659,7 +673,7 @@ const FieldMemo = memo((props: FieldProps) => {
     const fieldName = props.display.split('.');
     const CustomField = getCustomField(fieldName[fieldName.length - 1] ?? props.display, props.module);
     return (
-      <Suspense fallback={<div>Loading custom field...</div>}>
+      <Suspense fallback={<div data-node-layout-pending>Loading custom field...</div>}>
         {CustomField ? <CustomField {...props} /> : <div>Custom field not found</div>}
       </Suspense>
     );
@@ -673,7 +687,17 @@ const FieldMemo = memo((props: FieldProps) => {
     case 'slider':
       return <NumberField {...props} />;
     case 'filebrowser':
-      return <FileBrowserField {...props} />;
+      return (
+        <Suspense
+          fallback={
+            <div hidden={props.hidden} data-node-layout-pending>
+              Loading file input…
+            </div>
+          }
+        >
+          <FileBrowserField {...props} />
+        </Suspense>
+      );
     case 'select':
       return <SelectField {...props} />;
     case 'random':
@@ -700,6 +724,7 @@ const FieldMemo = memo((props: FieldProps) => {
               layoutStyle={props.style}
             >
               <div
+                data-node-layout-pending
                 role="status"
                 className="nodrag nowheel grid min-h-32 place-items-center text-xs text-modiff-subtle-text"
               >
@@ -717,7 +742,13 @@ const FieldMemo = memo((props: FieldProps) => {
       return <LayerConfigField {...props} />;
     case 'layout':
       return (
-        <Suspense fallback={<div role="status">Loading layout editor...</div>}>
+        <Suspense
+          fallback={
+            <div data-node-layout-pending role="status">
+              Loading layout editor...
+            </div>
+          }
+        >
           <LayoutConditioningField {...props} />
         </Suspense>
       );
@@ -738,7 +769,7 @@ const FieldMemo = memo((props: FieldProps) => {
               disabled={props.disabled}
               layoutStyle={props.style}
             >
-              <div role="status">
+              <div data-node-layout-pending role="status">
                 <PreviewEmptyState
                   kind={props.fieldType === 'ui_audio' ? 'audio' : props.fieldType === 'ui_text' ? 'text' : 'visual'}
                   compact={props.fieldOptions?.compactPreview === true}

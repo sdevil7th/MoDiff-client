@@ -1,4 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { GENERATED_LAYOUT_ALGORITHM, graphLayoutSignature } from '../src/workflow/generatedWorkflowLayout.ts';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -54,7 +56,6 @@ function qualificationDimensions(qualificationStatus) {
 }
 const BACKEND_URL = process.env.MODIFF_SERVER || 'http://127.0.0.1:8088';
 const FRONTEND_URL = process.env.MODIFF_FRONTEND || 'http://127.0.0.1:5173';
-const LAYOUT_ALGORITHM = 'modiff-layered-v1';
 const LAYOUT_HORIZONTAL_GAP = 140;
 const LAYOUT_VERTICAL_GAP = 72;
 const WORKFLOW_BROWSER_BATCH_SIZE = parseWorkflowBrowserBatchSize(process.env.MODIFF_WORKFLOW_BROWSER_BATCH_SIZE);
@@ -198,27 +199,12 @@ function canonicalizeGraphIds(graph, remapOperationAuthoring) {
   return graph;
 }
 
-function graphLayoutSignature(graph) {
-  return stable(
-    [...(graph?.nodes ?? [])]
-      .map((node) => ({
-        id: node.id,
-        parentId: node.parentId ?? null,
-        position: node.position,
-        width: node.width ?? null,
-        height: node.height ?? null,
-        measured: node.measured ?? null,
-      }))
-      .sort((left, right) => String(left.id).localeCompare(String(right.id))),
-  );
-}
-
 function addLayoutMetadata(graph) {
   graph.layout = {
-    algorithm: LAYOUT_ALGORITHM,
+    algorithm: GENERATED_LAYOUT_ALGORITHM,
     horizontalGap: LAYOUT_HORIZONTAL_GAP,
     verticalGap: LAYOUT_VERTICAL_GAP,
-    positionHash: hash(graphLayoutSignature(graph)),
+    positionHash: createHash('sha256').update(graphLayoutSignature(graph)).digest('hex'),
   };
   return graph;
 }
@@ -507,7 +493,7 @@ async function main() {
       const canonical = canonicalizeGraphIds(arrangedBeforeCanonicalIds, remapOperationAuthoring);
       const arranged = await arrangeSnapshot(canonical);
       const repeated = await arrangeSnapshot(arranged);
-      if (JSON.stringify(graphLayoutSignature(arranged)) !== JSON.stringify(graphLayoutSignature(repeated))) {
+      if (graphLayoutSignature(arranged) !== graphLayoutSignature(repeated)) {
         throw new Error('Canonical graph layout did not reach a deterministic fixed point.');
       }
       return stable(addLayoutMetadata(repeated));

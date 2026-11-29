@@ -53,30 +53,31 @@ export function exampleWorkflowSnapshotFromGraph(
 
 /** Finish a fresh example only while its document is still selected. Ordinary
  * controls need their real measured heights before the final layout and fit. */
-export async function settleExampleWorkflowCanvas() {
+export async function settleExampleWorkflowCanvas({ fitNewNodeContents = true } = {}) {
   const context = captureWorkflowOperationContext();
   try {
     const initialHistory = useFlowStore.getState().historyPast;
     const ownsLayout = () =>
       workflowOperationContextIsCurrent(context, { includeForm: false }) &&
-      useFlowStore.getState().historyPast === initialHistory;
+      useFlowStore.getState().historyPast === initialHistory &&
+      !useFlowStore.getState().historyTransaction;
     const measured = await waitForGraphNodeMeasurements(() => useFlowStore.getState().nodes, 5_000, {
       controlLoadTimeoutMs: FRESH_STAGE_CONTROL_LOAD_TIMEOUT_MS,
       isCurrent: ownsLayout,
     });
     assertWorkflowOperationContext(context, { includeForm: false });
-    if (!measured || !ownsLayout()) {
-      if (ownsLayout())
-        enqueueSnackbar(
-          'The workflow opened with its original layout. Once controls have loaded, use Fit height to controls on a stage and Arrange graph if needed.',
-          { variant: 'warning' },
-        );
+    if (!ownsLayout()) return true;
+    if (!measured) {
+      enqueueSnackbar(
+        'The workflow opened with its original layout. Once controls have loaded, use Fit height to controls on a stage and Arrange graph if needed.',
+        { variant: 'warning' },
+      );
       useStudioStore.getState().saveActiveWorkflowTab(true);
       return true;
     }
     await useFlowStore
       .getState()
-      .arrangeGraph({ history: false, fitNewNodeContents: true, reserveFirstImagePreviewSpace: true });
+      .arrangeGraph({ history: false, fitNewNodeContents, reserveFirstImagePreviewSpace: true });
     await new Promise<void>((resolve) =>
       window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve())),
     );

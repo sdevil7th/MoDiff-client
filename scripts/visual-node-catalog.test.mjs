@@ -40,6 +40,24 @@ before(async () => {
     }
 });
 after(async () => await server?.close());
+test('stock runtime cards show their actual jobs in saved graphs and preserve custom headings', () => {
+  const source = JSON.parse(
+    readFileSync(new URL('../../MoDiff/data/graphs/studio/lumina2-pipeline/text-to-image.json', import.meta.url)),
+  );
+  const actual = source.nodes.filter(({ data }) => data.module === 'modules.DiffusersRuntime');
+  const titles = actual.map(({ data }) => {
+    const registered = { ...data };
+    assert.equal(api.visualNodeTitle(catalog, { ...data, label: 'My placement' }, registered), 'My placement');
+    return api.visualNodeTitle(catalog, data, registered);
+  });
+  assert.deepEqual(titles.sort(), ['Execution Settings', 'Pipeline Quantization']);
+  for (const stage of catalog.stages.filter((stage) => stage.tier === 'advanced')) {
+    for (const mode of stage.modes) {
+      const data = registry[mode.node];
+      assert.equal(api.visualNodeTitle(catalog, data, data), mode.label);
+    }
+  }
+});
 test('an exact decomposed action can be located before model selection without becoming insertable', () => {
   const node = 'modules.ModularDiffusers.WorkflowImageDenoise';
   const definitions = {

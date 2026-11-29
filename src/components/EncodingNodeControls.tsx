@@ -116,7 +116,7 @@ export default function EncodingNodeControls({
       data-testid={`${controlIdPrefix ? 'inspector-' : ''}encoding-controls-${instance.instanceId}`}
     >
       {enhancementOwners.map((owner) => (
-        <Suspense key={owner.id} fallback={null}>
+        <Suspense key={owner.id} fallback={<span hidden data-node-layout-pending />}>
           <PromptEnhancementControls
             ownerId={owner.id}
             renderSettings={(declaration) => {

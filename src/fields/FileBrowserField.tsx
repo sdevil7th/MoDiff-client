@@ -1,6 +1,6 @@
 // Derived from cubiq/Mellon-client and modified by the MoDiff project.
 
-import { useState, useRef } from 'react';
+import { useState, useRef, type ReactNode } from 'react';
 import { useUpdateNodeInternals } from '@xyflow/react';
 
 import { FieldProps } from '../components/NodeContent';
@@ -9,10 +9,17 @@ import { FolderOpen, X } from 'lucide-react';
 import config from '../../app.config';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import InputField from './InputField';
+import { SourceVideoPlayer } from './SourceVideoPlayer';
 import { FieldFrame, FileDropFrame } from '../ui';
 import { uploadBackendFile } from '../utils/backendUpload';
 import { GraphControlInput, GraphIconButton } from '../ui/GraphControls';
-import { bundledPublicAssetUrl, fileBackedMediaPreviewUrl } from '../studio/outputUtils';
+import {
+  bundledPublicAssetUrl,
+  fileBackedMediaPreviewUrl,
+  resolveStudioAudioUrl,
+  resolveStudioVideoUrl,
+} from '../studio/outputUtils';
+import { useCurrentStudioPreview } from '../studio/previewState';
 import { inferImportedMediaKind, mediaAcceptString } from '../studio/mediaImport';
 import { enqueueSnackbar } from '../ui/snackbar';
 import { MEDIA_PLACEHOLDER_DATA_URL } from '../utils/mediaViewer';
@@ -25,6 +32,29 @@ import {
 function asStringArray(value: unknown): string[] {
   if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string');
   return typeof value === 'string' && value ? [value] : [];
+}
+
+/** A restored result may differ from the newly selected file. Keep both players in that case. */
+function SharedSourcePlayer({
+  kind,
+  source,
+  nodeId,
+  children,
+}: {
+  kind: 'audio' | 'video';
+  source: string;
+  nodeId: string;
+  children: ReactNode;
+}) {
+  const preview = useCurrentStudioPreview(nodeId, 'preview');
+  const resolve = kind === 'audio' ? resolveStudioAudioUrl : resolveStudioVideoUrl;
+  const shown =
+    !preview.hasAuthority || asStringArray(preview.value).some((item) => resolve(item, nodeId, 'preview') === source);
+  return shown ? (
+    <span className="block py-2 pl-2 pr-9 text-sm text-modiff-subtle-text">Drop to replace {kind}</span>
+  ) : (
+    children
+  );
 }
 
 export default function FileBrowserField(props: FieldProps) {
@@ -66,6 +96,15 @@ export default function FileBrowserField(props: FieldProps) {
     (isUrl(file) ? file : `${config.serverAddress}/preview?file=${encodeURIComponent(file)}`);
   const videoPreviewUrl = (file: string) => fileBackedMediaPreviewUrl(file, 'video');
   const audioPreviewUrl = (file: string) => fileBackedMediaPreviewUrl(file, 'audio');
+  function inlinePlayer(kind: 'audio' | 'video', file: string, player: ReactNode) {
+    return props.sourcePreview === kind ? (
+      <SharedSourcePlayer kind={kind} source={fileBackedMediaPreviewUrl(file, kind)} nodeId={props.nodeId}>
+        {player}
+      </SharedSourcePlayer>
+    ) : (
+      player
+    );
+  }
 
   // if none of the values is empty, add an empty string to allow adding more files
   const baseFieldValue =
@@ -272,33 +311,41 @@ export default function FileBrowserField(props: FieldProps) {
                   }}
                 />
               ) : isVideo(file) ? (
-                <video
-                  // Reserve the same bounded frame before and after metadata arrives.
-                  // Intrinsic video dimensions must not resize an already arranged node.
-                  className="pointer-events-auto mx-auto block aspect-video w-[360px] max-w-full object-contain"
-                  src={videoPreviewUrl(file)}
-                  //src={`${config.serverAddress}/cache/${props.nodeId}/${props.fieldKey}`}
-                  controls
-                  onClick={(e) => {
-                    e.stopPropagation();
-                  }}
-                  onLoadedData={(e) => {
-                    (e.currentTarget as HTMLVideoElement).poster = '';
-                    handleMediaLoad();
-                  }}
-                  onError={(e) => {
-                    (e.currentTarget as HTMLVideoElement).poster = MEDIA_PLACEHOLDER_DATA_URL;
-                  }}
-                />
+                inlinePlayer(
+                  'video',
+                  file,
+                  <SourceVideoPlayer
+                    // Reserve the same bounded frame before and after metadata arrives.
+                    // Intrinsic video dimensions must not resize an already arranged node.
+                    className="pointer-events-auto mx-auto block aspect-video w-[360px] max-w-full object-contain"
+                    src={videoPreviewUrl(file)}
+                    selectedFile={file}
+                    controls
+                    onClick={(e) => {
+                      e.stopPropagation();
+                    }}
+                    onLoadedData={(e) => {
+                      (e.currentTarget as HTMLVideoElement).poster = '';
+                      handleMediaLoad();
+                    }}
+                    onError={(e) => {
+                      (e.currentTarget as HTMLVideoElement).poster = MEDIA_PLACEHOLDER_DATA_URL;
+                    }}
+                  />,
+                )
               ) : isAudio(file) ? (
-                <audio
-                  className="pointer-events-auto mx-auto block min-w-64 max-w-full"
-                  src={audioPreviewUrl(file)}
-                  controls
-                  preload="metadata"
-                  onClick={(event) => event.stopPropagation()}
-                  onLoadedMetadata={handleMediaLoad}
-                />
+                inlinePlayer(
+                  'audio',
+                  file,
+                  <audio
+                    className="pointer-events-auto mx-auto block w-full min-w-0 max-w-80"
+                    src={audioPreviewUrl(file)}
+                    controls
+                    preload="metadata"
+                    onClick={(event) => event.stopPropagation()}
+                    onLoadedMetadata={handleMediaLoad}
+                  />,
+                )
               ) : null}
               <GraphIconButton
                 label="Remove media"

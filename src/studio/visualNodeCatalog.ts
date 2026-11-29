@@ -355,7 +355,9 @@ export function visualNodeTitle(catalog: VisualCatalog | null, node: NodeData, r
   if (!match) return original;
   if (node.label && node.label === savedStockTitles[match.mode.node]) return match.stage.label;
   if (!registered || (original !== nodeDisplayLabel(registered) && original !== registered.label)) return original;
-  return match.stage.label;
+  // Specialist modes such as quantization and execution settings can share a
+  // workflow. Their category groups them in discovery; the card names its job.
+  return match.stage.tier === 'advanced' ? match.mode.label : match.stage.label;
 }
 
 export const STAGE_DRAG_PREFIX = 'modiff-stage:';

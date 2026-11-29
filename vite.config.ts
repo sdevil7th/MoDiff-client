@@ -319,7 +319,7 @@ const baseConfig: UserConfig = {
               // The canvas loads media preview fields on demand. Keep their
               // shared dependencies separate from the viewer and export dialogs.
               name: 'node-media-previews',
-              test: /\/src\/(?:fields\/(?:UIImageField|UIImagecompareField|UIVideoField|UIAudioField|UITextField|PreviewHistoryStrip|PreviewHistoryStripContent)\.tsx|utils\/mediaDownload\.ts|studio\/outputText\.ts)$/,
+              test: /\/src\/(?:fields\/(?:FileBrowserField|UIImageField|UIImagecompareField|UIVideoField|UIAudioField|UITextField|PreviewHistoryStrip|PreviewHistoryStripContent)\.tsx|utils\/mediaDownload\.ts|studio\/outputText\.ts)$/,
               includeDependenciesRecursively: false,
               priority: 10,
             },

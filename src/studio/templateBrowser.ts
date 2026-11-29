@@ -75,6 +75,8 @@ export const TEMPLATE_BROWSER_CATEGORIES: Array<{ id: TemplateBrowserCategoryId;
 
 const TEMPLATE_DISPLAY_NAME_OVERRIDES: Partial<Record<StudioTemplate['id'], string>> = {
   low_vram: 'Quick Preview',
+  wan_22_ti2v_5b_seed_vault: 'Subway Musician · Compose the soundtrack',
+  wan_ti2v_subway_musician: 'Subway Musician · Platform performance',
 };
 
 export function templateModelDisplayName(template: Pick<StudioTemplate, 'modelType' | 'modelDisplayName'>) {
@@ -357,7 +359,11 @@ export function templateMediaSlots(template: StudioTemplate): TemplateMediaSlot[
   if (template.mediaSlots?.length) {
     return template.mediaSlots.map((slot) => ({
       id: slot.id,
-      label: slot.label,
+      // Earlier approved recipes used the image caption for generated media of other types.
+      label:
+        slot.label === 'Generated image' && (slot.kind === 'video' || slot.kind === 'audio')
+          ? `Generated ${slot.kind}`
+          : slot.label,
       kind:
         slot.kind === 'comparison_before'
           ? 'compare-before'

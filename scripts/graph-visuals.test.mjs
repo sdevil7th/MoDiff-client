@@ -905,6 +905,25 @@ test('custom node help uses authored purpose and port descriptions, and describe
   assert.match(render(), /Takes Foreground and produces Composite/);
 });
 
+test('saved ACE audio edit starters put the prompt ahead of lyrics and sampler controls', async () => {
+  const { savedStockControlOrder } = await server.ssrLoadModule('/src/workflow/gatedNodeControls.ts');
+  const keys = ['prompt', 'negative_prompt', 'lyrics', 'num_inference_steps'];
+  for (const kind of ['repaint', 'continuation', 'variation']) {
+    const graph = JSON.parse(
+      fs.readFileSync(
+        path.resolve(ROOT, '../MoDiff/data/graphs/studio/ace-step-audio-pipeline/audio-' + kind + '.json'),
+        'utf8',
+      ),
+    );
+    const { data } = graph.nodes.find((node) => node.data.action === 'Generate');
+    const old = structuredClone(graph);
+    const registry = Object.fromEntries(keys.filter((key) => data.params[key]).map((key) => [key, data.params[key]]));
+    const ordered = Object.keys(savedStockControlOrder(data, data.params, registry));
+    assert.ok(ordered.indexOf('prompt') < ordered.indexOf('lyrics'), kind);
+    assert.deepEqual(graph, old);
+  }
+});
+
 test('saved CogVideoX and Klein foreground the prompt and AudioLDM2 keeps both 16 kHz controls selectable', async () => {
   const { savedStockControlOrder } = await server.ssrLoadModule('/src/workflow/gatedNodeControls.ts');
   const { graphNodeControlParams } = await server.ssrLoadModule('/src/studio/graphNodeControls.ts');
@@ -1247,8 +1266,35 @@ test('saved image-only wires hide only unused Preview decoding controls on ordin
 });
 
 test('stock port help uses exact media and quantity meanings while custom roles remain author-defined', async () => {
+  const { nodeFieldDisplayLabel, nodeHelpDescription } = await server.ssrLoadModule(
+    '/src/workflow/nodePresentation.ts',
+  );
+  assert.match(nodeHelpDescription('modules.ModularDiffusers.DynamicBlockNode', null), /Preview Custom Block Contract/);
+  for (const action of ['modules.Audio.Export', 'modules.Primitive.ExportData']) {
+    assert.equal(nodeFieldDisplayLabel(action, 'filename', 'File'), 'Output filename');
+    assert.equal(nodeFieldDisplayLabel(action, 'file', 'File'), 'Saved file');
+    assert.equal(nodeFieldDisplayLabel(action, 'file', 'Master recording'), 'Master recording');
+  }
+  for (const action of [
+    'modules.HuggingFaceSpeech.LoadCTCSpeechRecognitionModel',
+    'modules.HuggingFaceTransformers.LoadImageTextToTextModel',
+    'modules.HuggingFaceTransformers.LoadDepthEstimationModel',
+  ]) {
+    assert.equal(nodeFieldDisplayLabel(action, 'model_id', 'Model'), 'Model checkpoint');
+    assert.equal(
+      nodeFieldDisplayLabel(action, action.endsWith('LoadDepthEstimationModel') ? 'pipeline' : 'model', 'Model'),
+      'Loaded model',
+    );
+  }
   const { builtinPortPurpose: purpose } = await server.ssrLoadModule('/src/workflow/nodePortHelp.ts');
   const id = 'modules.VideoConditioning.Normalize';
+  assert.match(purpose('modules.Audio.Export', 'file', 'audio', 'output'), /path.*exported WAV/i);
+  assert.match(purpose('modules.Audio.Preview', 'file', 'audio', 'output'), /path.*playback/i);
+  assert.match(purpose('modules.Video.Export', 'file', 'video', 'output'), /path.*encoded video/i);
+  assert.match(purpose('modules.Video.MuxAudioAsset', 'asset', 'video_asset', 'output'), /metadata/i);
+  assert.match(purpose('modules.Image.Save', 'output', 'str', 'output'), /saved image files/i);
+  assert.match(purpose('modules.Audio.Load', 'audio', 'audio', 'output'), /samples/i);
+  assert.equal(purpose('custom.Audio.Export', 'file', 'audio', 'output'), undefined);
   assert.match(purpose(id, 'mask', 'image', 'input'), /regions/);
   assert.match(purpose(id, 'control_video', ['video', 'str'], 'input'), /motion/);
   assert.match(purpose(id, 'height_out', 'int', 'output'), /height in pixels/);
@@ -1705,6 +1751,51 @@ test('text and nested file-path controls associate their labels with distinct in
   }
 });
 
+test('a standalone file editor keeps its own source player when the canvas has no matching dedicated preview', async () => {
+  const { default: FileBrowserField } = await server.ssrLoadModule('/src/fields/FileBrowserField.tsx');
+  for (const [kind, file] of [
+    ['audio', 'selected.wav'],
+    ['video', 'selected.mp4'],
+  ]) {
+    const render = (sourcePreview) =>
+      renderToStaticMarkup(
+        createElement(
+          ReactFlowProvider,
+          null,
+          createElement(FileBrowserField, {
+            nodeId: 'source',
+            module: 'custom.User',
+            action: 'Load',
+            fieldKey: 'file',
+            dataType: 'string',
+            value: file,
+            fieldOptions: { fileTypes: [kind] },
+            sourcePreview,
+            updateStore: () => {},
+          }),
+        ),
+      );
+    assert.match(render(undefined), new RegExp('<' + kind + '\\b'));
+    assert.match(render(kind), /Drop to replace/);
+    assert.doesNotMatch(render(kind), new RegExp('<' + kind + '\\b'));
+    // A different completed result must remain playable alongside the current selection.
+    const initial = studioStoreModule.useStudioStore.getInitialState();
+    const slot = studioStoreModule.studioPreviewSlotKey('source', 'preview', initial.activeWorkflowTabId);
+    const previousSlots = initial.previewSlots,
+      previousOutputs = initial.outputs;
+    try {
+      initial.previewSlots = { ...previousSlots, [slot]: { status: 'ready', currentOutputId: 'old-result' } };
+      initial.outputs = [{ id: 'old-result', displayType: kind, value: ['https://example.test/previous-' + file] }];
+      assert.match(render(kind), new RegExp('<' + kind + '\\b'), 'different retained result');
+      initial.previewSlots[slot] = { status: 'pending' };
+      assert.match(render(kind), new RegExp('<' + kind + '\\b'), 'no playable result yet');
+    } finally {
+      initial.previewSlots = previousSlots;
+      initial.outputs = previousOutputs;
+    }
+  }
+});
+
 test('measurement waiting distinguishes real late bounds from an incomplete timeout', async () => {
   const pending = node('late-controls', 0, 0);
   let reads = 0;
@@ -1816,6 +1907,36 @@ test('fresh layout waits for downloaded controls, stops on failure or a changed 
   }
 });
 
+test('fresh layout waits for the flow measurement to catch up with a mounted field', async () => {
+  const target = node('prompt-with-layout-editor', 0, 0);
+  target.measured = { width: 453, height: 479 };
+  const previousDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const previousFrame = window.requestAnimationFrame;
+  let frame = 0;
+  try {
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: {
+        getElementById: () => ({
+          querySelector: () => null,
+          closest: () => ({ offsetWidth: 656, offsetHeight: 789 }),
+        }),
+      },
+    });
+    window.requestAnimationFrame = (callback) => {
+      if (++frame === 5) target.measured = { width: 656, height: 789 };
+      queueMicrotask(() => callback(Date.now()));
+      return frame;
+    };
+    assert.equal(await graphLayout.waitForGraphNodeMeasurements(() => [target]), true);
+    assert.ok(frame >= 6, 'the older size can look stable on several frames after the editor mounts');
+  } finally {
+    window.requestAnimationFrame = previousFrame;
+    if (previousDocument) Object.defineProperty(globalThis, 'document', previousDocument);
+    else delete globalThis.document;
+  }
+});
+
 test('late fresh-workflow measurements preserve an intervening layout edit and leave a replacement tab alone', async () => {
   const { settleExampleWorkflowCanvas } = await server.ssrLoadModule('/src/studio/exampleWorkflow.ts');
   const studio = studioStoreModule.useStudioStore;
@@ -1840,6 +1961,19 @@ test('late fresh-workflow measurements preserve an intervening layout edit and l
     finishEditing();
     assert.equal(await editing, true);
     assert.deepEqual(flow.getState().nodes[1].position, { x: 831, y: 733 });
+    const dragging = settleExampleWorkflowCanvas();
+    const finishDragging = nextFrame;
+    nextFrame = null;
+    flow.getState().beginHistoryTransaction('Move node');
+    try {
+      finishDragging();
+      // An in-progress gesture must stop the measurement loop before it schedules another frame.
+      assert.equal(nextFrame, null);
+      assert.equal(await dragging, true);
+      assert.deepEqual(flow.getState().nodes[1].position, { x: 831, y: 733 });
+    } finally {
+      flow.getState().commitHistoryTransaction();
+    }
     const switching = settleExampleWorkflowCanvas();
     const finishSwitching = nextFrame;
     studio.getState().createWorkflowTab('Another document');

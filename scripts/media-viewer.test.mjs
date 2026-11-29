@@ -13,6 +13,7 @@ let outputText;
 let outputContracts;
 let previewHistory;
 let templateAssets;
+let templateInputPreview;
 let previewFrame;
 let audioField;
 let videoField;
@@ -44,6 +45,7 @@ before(async () => {
   outputContracts = await server.ssrLoadModule('/src/studio/outputContracts.ts');
   previewHistory = await server.ssrLoadModule('/src/fields/PreviewHistoryStripContent.tsx');
   templateAssets = await server.ssrLoadModule('/src/studio/templateAssets.ts');
+  templateInputPreview = await server.ssrLoadModule('/src/studio/templateInputPreview.ts');
   previewFrame = await server.ssrLoadModule('/src/ui/PreviewFrame.tsx');
   audioField = await server.ssrLoadModule('/src/fields/UIAudioField.tsx');
   videoField = await server.ssrLoadModule('/src/fields/UIVideoField.tsx');
@@ -347,6 +349,33 @@ test('template defaults preview from the configured asset source after upload or
   assert.equal(outputUtils.bundledPublicAssetUrl('/workspace/MoDiff/data/images/user.webp'), null);
 });
 
+test('reviewed video sources use their playable derivative and keep the original for download and execution', () => {
+  const file = '@data/videos/ltx_video_video_to_video.source_video.mp4';
+  const original = templateAssets.resolveTemplateAssetUrl(
+    '/template-gallery/runtime-inputs/assets/233d1b3a123fceb4f3b68d2d3a9f5b4129627073b8235fe7248ae6ebdeecb554.mp4',
+  );
+  const playable = templateAssets.resolveTemplateAssetUrl(
+    '/template-gallery/inputs/ltx_video_video_to_video.before.mp4',
+  );
+  assert.equal(outputUtils.fileBackedMediaPreviewUrl(file, 'video'), original);
+  const localPreview = (file) =>
+    'http://127.0.0.1:5191/media/preview?file=' + encodeURIComponent(file) + '&media_kind=video';
+  const upload = '@data/videos/ltx_video_video_to_video.source_video_aB6-22.mp4';
+  assert.deepEqual(templateInputPreview.videoPlaybackUrls(original, upload), [
+    playable,
+    original,
+    localPreview(upload),
+  ]);
+  assert.deepEqual(templateInputPreview.videoPlaybackUrls(original), [playable, original, localPreview(file)]);
+  const mask = '@data/videos/wan_vace_outpaint_reframe.mask_video.mp4';
+  const maskOriginal = outputUtils.fileBackedMediaPreviewUrl(mask, 'video');
+  assert.deepEqual(templateInputPreview.videoPlaybackUrls(maskOriginal), [maskOriginal, localPreview(mask)]);
+  const remote = 'https://example.com/ltx_video_video_to_video.source_video.mp4';
+  assert.deepEqual(templateInputPreview.videoPlaybackUrls(remote), [remote]);
+  assert.equal(outputUtils.fileBackedMediaPreviewUrl(remote, 'video'), remote);
+  assert.deepEqual(templateInputPreview.videoPlaybackUrls(original, remote), [playable, original, localPreview(file)]);
+});
+
 test('embedded media frames opt out of graph drag, pan, and wheel capture', () => {
   const markup = renderToStaticMarkup(
     createElement(previewFrame.PreviewMediaFrame, { kind: 'audio' }, createElement('audio', { controls: true })),
@@ -373,7 +402,7 @@ test('node audio controls retain a usable width and expose MoDiff-owned actions'
     }),
   );
 
-  assert.match(markup, /class="[^"]*min-w-80[^"]*"/);
+  assert.match(markup, /class="[^"]*w-full min-w-0 max-w-80[^"]*"/);
   assert.match(markup, /<audio[^>]*controlsList="nodownload noplaybackrate noremoteplayback"/);
   assert.match(markup, /aria-label="Audio actions"[^>]*class="[^"]*rounded-full[^"]*"/);
 });

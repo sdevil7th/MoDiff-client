@@ -416,6 +416,29 @@ test('Model Setup subsections name built-in runtime controls and preserve author
   assert.deepEqual(api(grouped), api(source));
 });
 
+test('older audio, image and video examples give the runtime subsection its own heading', () => {
+  const backend = path.resolve(process.env.MODIFF_BACKEND_DIR || '../MoDiff');
+  for (const name of [
+    'ace-step-audio-pipeline/audio-repaint',
+    'lumina2-pipeline/text-to-image',
+    'wan-vace-pipeline/control-to-video',
+  ]) {
+    const source = JSON.parse(readFileSync(path.join(backend, 'data/graphs/studio', name + '.json'), 'utf8'));
+    const graph = groups.groupNewOperationGraph(source);
+    const setup = graph.nodes.find((node) => groups.visualOperationGroup(node) === 'setup');
+    const instance = setup.data.blockInstanceV2;
+    const loader = instance.effectiveGraph.nodes.find((node) => node.data.action === 'LoadPipeline');
+    assert.ok(loader, name);
+    const controls = instance.effectiveInterface.controls.filter((control) => control.binding.nodeId === loader.nodeId);
+    assert.ok(controls.length, name);
+    assert.equal(
+      modelSetupControlGroupLabel(controls[0].group, controls, blockRuntime.blockOperationGraphV2(instance)),
+      'Runtime settings',
+      name,
+    );
+  }
+});
+
 test('direct image, audio, video and 3D setup shows effective recipe placement and restores saved loader fallbacks', () => {
   const backend = path.resolve(process.env.MODIFF_BACKEND_DIR || '../MoDiff');
   for (const pathToGraph of [
@@ -909,6 +932,14 @@ test('Model Setup scopes VAE precedence to each owner and distinguishes base mod
     'layerwise_storage_dtype',
     'layerwise_compute_dtype',
     'channels_last_components',
+    'compile_components',
+    'compile_backend',
+    'compile_mode',
+    'compile_fullgraph',
+    'compile_dynamic',
+    'cache_threshold',
+    'cache_options',
+    'device_map_overrides',
   ];
   const recipe = video.instance.effectiveGraph.nodes.find((node) => node.data.action === 'DiffusersExecutionRecipe');
   const inactiveRecipeIds = video.instance.effectiveInterface.controls
@@ -916,7 +947,7 @@ test('Model Setup scopes VAE precedence to each owner and distinguishes base mod
       (control) => control.binding.nodeId === recipe.nodeId && disabledRecipeFields.includes(control.binding.fieldId),
     )
     .map((control) => control.controlId);
-  assert.equal(inactiveRecipeIds.length, 4);
+  assert.equal(inactiveRecipeIds.length, disabledRecipeFields.length);
   const otherVideoControls = Object.fromEntries(
     Object.entries(video.controlParams).filter(
       ([id]) => !placementFallbackIds.includes(id) && !inactiveRecipeIds.includes(id),

@@ -2229,6 +2229,13 @@ Existing browser URLs and bundled public assets retain their normal handling.
 Both scalar and picker-array selections project without rewriting saved params;
 clearing the selection also clears stale output-backed input previews on reload.
 Audio references selected from AV files use the backend's soundtrack conversion.
+For a reviewed Gallery video input the player prefers its declared browser-playable
+derivative. If playback fails it tries the original and the managed preview of the
+local input. Downloads and execution continue to use the source recording.
+When a built-in loader includes a dedicated player for the selected file,
+the file field keeps its replace and remove actions. A distinct retained result
+and a newly selected source each keep their own player. File fields shown alone,
+including in the inspector, still display their source media.
 
 Video file-picker previews reserve a bounded landscape frame before metadata
 loads. Portrait clips remain fully visible inside that frame through

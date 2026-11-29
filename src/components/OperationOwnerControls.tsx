@@ -22,7 +22,7 @@ export default function OperationOwnerControls({ node }: { node: CustomNodeType 
   if (isFocusedStageNode(node.data.blockInstanceV2)) return null;
   if (visualOperationGroup(node))
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<span hidden data-node-layout-pending />}>
         <VisualStageControls node={node} />
       </Suspense>
     );
@@ -30,7 +30,13 @@ export default function OperationOwnerControls({ node }: { node: CustomNodeType 
   if (node.data.userBlockSnapshot || node.data.userBlockId)
     return (
       <ModiffDisclosure label="Change model / task" panelClassName="grid gap-2 py-2">
-        <Suspense fallback={<p role="status">Loading model/task controls…</p>}>
+        <Suspense
+          fallback={
+            <p data-node-layout-pending role="status">
+              Loading model/task controls…
+            </p>
+          }
+        >
           <LegacyOperationOwnerControls nodeId={node.id} />
         </Suspense>
       </ModiffDisclosure>
@@ -46,7 +52,7 @@ export default function OperationOwnerControls({ node }: { node: CustomNodeType 
     return null;
   return (
     <>
-      <Suspense fallback={null}>
+      <Suspense fallback={<span hidden data-node-layout-pending />}>
         <VisualStageControls node={node} />
       </Suspense>
       <OwnerChoices
@@ -78,7 +84,13 @@ export function BlockOwnerChoices({
   if (!loader || !hint?.operation.pipelineClass || !hint.operation.task)
     return node.data.blockInstanceV2!.effectiveGraph.nodes.some((n) => n.modularDiffusers) ||
       node.data.blockInstanceV2!.routeSelection?.routeSetId === 'diffusers.definition-switch:v1' ? (
-      <Suspense fallback={<p role="status">Loading model/task controls…</p>}>
+      <Suspense
+        fallback={
+          <p data-node-layout-pending role="status">
+            Loading model/task controls…
+          </p>
+        }
+      >
         <BlockModelTaskControls node={node} />
       </Suspense>
     ) : null;

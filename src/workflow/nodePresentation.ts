@@ -21,15 +21,15 @@ const PRESENTATIONS: Record<string, Presentation> = {
   },
   'modules.DiffusersImage.LoadPipeline': {
     label: 'Load Image Pipeline',
-    previous: ['Load Diffusers Image Pipeline', 'Load pipeline', 'Diffusers.LoadPipeline'],
+    previous: ['Load Diffusers Image Pipeline', 'Load pipeline', 'Load Models', 'Diffusers.LoadPipeline'],
   },
   'modules.DiffusersAudio.LoadPipeline': {
     label: 'Load Audio Pipeline',
-    previous: ['Load Diffusers Audio Pipeline', 'Load pipeline', 'Diffusers.LoadPipeline'],
+    previous: ['Load Diffusers Audio Pipeline', 'Load pipeline', 'Load Models', 'Diffusers.LoadPipeline'],
   },
   'modules.DiffusersVideo.LoadPipeline': {
     label: 'Load Video Pipeline',
-    previous: ['Load Diffusers Video Pipeline', 'Load pipeline', 'Diffusers.LoadPipeline'],
+    previous: ['Load Diffusers Video Pipeline', 'Load pipeline', 'Load Models', 'Diffusers.LoadPipeline'],
   },
   'modules.DiffusersThreeD.LoadPipeline': {
     label: 'Load 3D Pipeline',
@@ -164,8 +164,26 @@ export function mediaRoleCaption(identity: string, role: unknown) {
 }
 
 const MEDIA_DIMENSION_LABELS = { width: ['width', 'Width'], height: ['height', 'Height'] } as const;
+const MODEL_LOADER_LABELS = {
+  model_id: ['Model', 'Model checkpoint'],
+  model: ['Model', 'Loaded model'],
+  pipeline: ['Model', 'Loaded model'],
+} as const;
+const FILE_EXPORT_LABELS = { filename: ['File', 'Output filename'], file: ['File', 'Saved file'] } as const;
 
 const FIELD_PRESENTATIONS: Record<string, Record<string, readonly [string, string]>> = {
+  'modules.Audio.Export': FILE_EXPORT_LABELS,
+  'modules.Primitive.ExportData': FILE_EXPORT_LABELS,
+  'modules.HuggingFaceSpeech.LoadSpeechRecognitionModel': MODEL_LOADER_LABELS,
+  'modules.HuggingFaceSpeech.LoadCTCSpeechRecognitionModel': MODEL_LOADER_LABELS,
+  'modules.HuggingFaceTransformers.LoadTextGenerationModel': MODEL_LOADER_LABELS,
+  'modules.HuggingFaceTransformers.LoadImageTextToTextModel': MODEL_LOADER_LABELS,
+  'modules.HuggingFaceTransformers.LoadAnyToAnyModel': MODEL_LOADER_LABELS,
+  'modules.HuggingFaceTransformers.LoadDepthEstimationModel': MODEL_LOADER_LABELS,
+  'modules.ImageOperations.ImageChannels': { output: ['Selected Channel', 'Channel image'] },
+  'modules.Image.ImageGrid': { column_count: ['Columns', 'Actual columns'] },
+  'modules.WorkflowControl.FanOut': { count: ['Branches', 'Branch count'] },
+  'modules.Audio.TrimPad': { duration: ['Duration', 'Actual duration (s)'] },
   'modules.Image.Load': MEDIA_DIMENSION_LABELS,
   'modules.Video.Load': { ...MEDIA_DIMENSION_LABELS, frames: ['frames', 'Frames'] },
   'modules.Image.Merge': {
@@ -228,6 +246,7 @@ const FIELD_PRESENTATIONS: Record<string, Record<string, readonly [string, strin
     stable_audio_guidance: ['Stable Audio Guidance', 'Guidance'],
     sample_rate: ['Sample Rate', 'Requested sample rate'],
     sample_rate_out: ['Sample Rate', 'Actual sample rate'],
+    duration_seconds: ['Duration', 'Actual duration (s)'],
   },
   'modules.Audio.FitDuration': {
     target_sample_rate: ['Target SR', 'Target sample rate'],
@@ -287,6 +306,11 @@ const imagePreviewHelp = new Map<string | null, string>([
 ]);
 
 export function nodeHelpDescription(identity: string, key: string | null, saved?: string, current?: string) {
+  if (identity === 'modules.ModularDiffusers.DynamicBlockNode' && !saved && !current) {
+    if (key === null)
+      return 'Inspect the inputs and outputs of a reviewed Modular Diffusers block. Choose its repository and exact commit, then select Preview Custom Block Contract to load the interface. Run executes the configured graph.';
+    if (key === 'doc') return 'Documentation supplied by the configured pipeline block.';
+  }
   if (identity !== 'modules.Image.Preview') return saved || current;
   const old =
     key === null
@@ -305,6 +329,7 @@ export function nodeFieldDisplayLabel(identity: string, field: string, label: st
   if (MEASURED_DIMENSION_ACTIONS.has(identity)) {
     if (field === 'width_out' && label === 'Width') return 'Actual width';
     if (field === 'height_out' && label === 'Height') return 'Actual height';
+    if (field === 'frames_out' && label === 'Frames') return 'Actual frame count';
   }
   return label;
 }

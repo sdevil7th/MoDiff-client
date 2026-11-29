@@ -16,7 +16,6 @@ import { STAGE_DRAG_PREFIX, stageFromDrag } from '../studio/visualNodeCatalog';
 import { useFlowStore, type CustomNodeType } from '../stores/useFlowStore';
 import type { WorkflowTab, WorkflowTabSnapshot } from '../studio/types';
 import { enqueueSnackbar } from '../ui/snackbar';
-import { workflowSnapshotFromGraph } from '../studio/workflowInference';
 import { createNodeFromRegistry } from './nodeFactory';
 import {
   expandedUserBlockAtPosition,
@@ -25,7 +24,7 @@ import {
 } from '../studio/userBlocks';
 import { useUserBlockStore } from '../stores/useUserBlockStore';
 import { formatRequestError, requestJson, RequestError } from '../utils/requestJson';
-import { readWorkflowJson, workflowExampleDisplayName } from './readWorkflowJson';
+import { openImportedWorkflow, openWorkflowFile, workflowExampleDisplayName } from './readWorkflowJson';
 import { expandedHuggingFaceClusterAtPosition } from '../studio/huggingFaceClusterGraph';
 import { customizeHuggingFaceClusterInstance } from '../studio/huggingFaceClusterCustomization';
 import { useHuggingFaceNodeLibraryStore } from '../stores/useHuggingFaceNodeLibraryStore';
@@ -172,8 +171,7 @@ export function useWorkflowDrop({
         }
         if (!file || (file.type !== 'application/json' && !/\.json$/i.test(file.name))) return;
         try {
-          const { title, snapshot } = await readWorkflowJson(file, edgeType, useStudioStore.getState().form);
-          createWorkflowTab(title, snapshot, 'import', file.name);
+          if (!(await openWorkflowFile(file, edgeType, createWorkflowTab))) return;
           enqueueSnackbar('Workflow opened as a new tab', { variant: 'success', autoHideDuration: 2200 });
         } catch (error) {
           showGraphImportError(formatRequestError(error, 'Could not read the workflow JSON.'));
@@ -188,9 +186,8 @@ export function useWorkflowDrop({
 
       if (data.endsWith('.json')) {
         const url = `${config.serverAddress}/file?file=${encodeURIComponent(data)}&t=${Date.now()}`;
-        let graph: WorkflowGraphDrop;
-        try {
-          graph = await requestJson<WorkflowGraphDrop>(url, {
+        const read = () =>
+          requestJson<WorkflowGraphDrop>(url, {
             parse: (value) => {
               if (!value || typeof value !== 'object' || Array.isArray(value)) {
                 throw new Error('The workflow file is not a JSON object.');
@@ -202,17 +199,21 @@ export function useWorkflowDrop({
               return candidate;
             },
           });
+        try {
+          if (
+            !(await openImportedWorkflow(
+              read,
+              workflowExampleDisplayName(data) || 'Imported graph',
+              data,
+              edgeType,
+              createWorkflowTab,
+            ))
+          )
+            return;
         } catch (error) {
-          showGraphImportError(`Error fetching graph file: ${formatRequestError(error, 'Request failed.')}`);
+          showGraphImportError(formatRequestError(error, 'Could not open the workflow.'));
           return;
         }
-
-        createWorkflowTab(
-          workflowExampleDisplayName(data) || 'Imported graph',
-          workflowSnapshotFromGraph(graph, edgeType, useStudioStore.getState().form),
-          'import',
-          data,
-        );
         enqueueSnackbar('Workflow opened as a new tab', { variant: 'success', autoHideDuration: 2200 });
         return;
       }

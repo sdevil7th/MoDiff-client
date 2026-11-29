@@ -5,18 +5,18 @@ import { enqueueSnackbar } from '../ui/snackbar';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { useStudioStore } from '../stores/useStudioStore';
 import { formatRequestError } from '../utils/requestJson';
-import { readWorkflowJson } from '../workflow/readWorkflowJson';
+import { openWorkflowFile } from '../workflow/readWorkflowJson';
 
 export default function WorkflowFileImportButton({ onImported }: { onImported?: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   async function openFile(file: File) {
     try {
-      const { title, snapshot } = await readWorkflowJson(
+      const opened = await openWorkflowFile(
         file,
         useSettingsStore.getState().edgeType,
-        useStudioStore.getState().form,
+        useStudioStore.getState().createWorkflowTab,
       );
-      useStudioStore.getState().createWorkflowTab(title, snapshot, 'import', file.name);
+      if (!opened) return;
       onImported?.();
       useSettingsStore.getState().setRightPanelTab('studio');
       enqueueSnackbar('Workflow opened as a new tab', { variant: 'success' });

@@ -444,7 +444,7 @@ export const BlockNodeV2 = memo((node: NodeProps<CustomNodeType>) => {
         }
         controls={
           <>
-            <Suspense fallback={null}>
+            <Suspense fallback={<span hidden data-node-layout-pending />}>
               <OperationOwnerControls node={{ ...node, position: view.position }} />
             </Suspense>
             {registeredRouteSet ? (

@@ -3,7 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createServer } from 'vite';
-import { canonicalJsonHash, stableJsonValue as stable } from './canonical-json.mjs';
+import { canonicalJsonHash } from './canonical-json.mjs';
+import { GENERATED_LAYOUT_ALGORITHM, graphLayoutSignature } from '../src/workflow/generatedWorkflowLayout.ts';
 import {
   workflowNodeAttentionBackendError,
   hasMachineSpecificWorkflowState,
@@ -17,7 +18,6 @@ import { canonicalExecutableWorkflowGraph, loadCanonicalWorkflowExpander } from 
 
 const ROOT = process.cwd();
 const BACKEND_ROOT = resolve(process.env.MODIFF_BACKEND_DIR || join(ROOT, '..', 'MoDiff'));
-const LAYOUT_ALGORITHM = 'modiff-layered-v1';
 const LAYOUT_HORIZONTAL_GAP = 140;
 const LAYOUT_VERTICAL_GAP = 72;
 const LAYOUT_EPSILON = 0.01;
@@ -46,45 +46,25 @@ let authoritativeAuxiliarySources = new Map();
 let unpackCanonicalGraph;
 let expandCanonicalBlocks;
 
-function graphLayoutSignature(graph) {
-  return stable(
-    [...(graph?.nodes ?? [])]
-      .map((node) => ({
-        id: node.id,
-        parentId: node.parentId ?? null,
-        position: node.position,
-        width: node.width ?? null,
-        height: node.height ?? null,
-        measured: node.measured ?? null,
-      }))
-      .sort((left, right) => String(left.id).localeCompare(String(right.id))),
-  );
-}
-
 function graphLayoutHash(graph) {
-  return createHash('sha256')
-    .update(JSON.stringify(graphLayoutSignature(graph)))
-    .digest('hex');
+  return createHash('sha256').update(graphLayoutSignature(graph)).digest('hex');
 }
 
 function verifyCanonicalLayout(workflow, graph, graphLayout) {
   const metadata = graph.layout;
   if (
-    metadata?.algorithm !== LAYOUT_ALGORITHM ||
+    metadata?.algorithm !== GENERATED_LAYOUT_ALGORITHM ||
     metadata?.horizontalGap !== LAYOUT_HORIZONTAL_GAP ||
     metadata?.verticalGap !== LAYOUT_VERTICAL_GAP
   ) {
-    throw new Error(`${workflow.id} is missing canonical ${LAYOUT_ALGORITHM} layout metadata.`);
+    throw new Error(`${workflow.id} is missing canonical ${GENERATED_LAYOUT_ALGORITHM} layout metadata.`);
   }
   if (metadata.positionHash !== graphLayoutHash(graph)) {
     throw new Error(`${workflow.id} canonical layout position hash does not match its nodes.`);
   }
 
   const rearranged = graphLayout.arrangeGraphNodes(graph.nodes ?? [], graph.edges ?? []);
-  if (
-    JSON.stringify(graphLayoutSignature({ nodes: rearranged })) !==
-    JSON.stringify(graphLayoutSignature({ nodes: graph.nodes ?? [] }))
-  ) {
+  if (graphLayoutSignature({ nodes: rearranged }) !== graphLayoutSignature(graph)) {
     throw new Error(`${workflow.id} does not equal a deterministic re-layout of its persisted nodes.`);
   }
 
@@ -479,7 +459,7 @@ function verifyWorkflow(workflow, expectedTier, graphLayout, imageStageContracts
           !workflow.requiredArtifacts.includes(base.value) ||
           JSON.stringify(quantizationParams.components?.value) !== '[]' ||
           recipeParams.offload_mode?.value !== 'sequential_cpu' ||
-          recipeParams.attention_backend?.value !== '_native_math' ||
+          recipeParams.attention_backend?.value !== 'auto' ||
           recipeParams.attention_components?.value !== '' ||
           recipeParams.vae_slicing?.value !== true ||
           recipeParams.vae_tiling?.value !== false ||
@@ -537,7 +517,7 @@ function verifyWorkflow(workflow, expectedTier, graphLayout, imageStageContracts
           !workflow.requiredArtifacts.includes(base.value) ||
           JSON.stringify(quantizationParams.components?.value) !== '[]' ||
           recipeParams.offload_mode?.value !== 'sequential_cpu' ||
-          recipeParams.attention_backend?.value !== '_native_math' ||
+          recipeParams.attention_backend?.value !== 'auto' ||
           recipeParams.attention_components?.value !== '' ||
           recipeParams.vae_slicing?.value !== true ||
           recipeParams.vae_tiling?.value !== false ||
@@ -574,7 +554,7 @@ function verifyWorkflow(workflow, expectedTier, graphLayout, imageStageContracts
           !workflow.requiredArtifacts.includes(base.value) ||
           JSON.stringify(quantizationParams.components?.value) !== '[]' ||
           recipeParams.offload_mode?.value !== 'sequential_cpu' ||
-          recipeParams.attention_backend?.value !== (imageConditioned ? '_native_math' : 'auto') ||
+          recipeParams.attention_backend?.value !== 'auto' ||
           recipeParams.attention_components?.value !== '' ||
           recipeParams.vae_slicing?.value !== true ||
           recipeParams.vae_tiling?.value !== false ||

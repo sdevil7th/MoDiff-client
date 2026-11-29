@@ -417,7 +417,14 @@ export async function waitForGraphNodeMeasurements(
       else geometryStartedAt ??= now;
       const measured =
         !loadingControls &&
-        candidates.every((node) => finiteDimension(node.measured?.width) && finiteDimension(node.measured?.height));
+        candidates.every((node, index) => {
+          const { width, height } = node.measured ?? {};
+          if (!finiteDimension(width) || !finiteDimension(height)) return false;
+          // A lazy editor can mount between the last ResizeObserver publication
+          // and this frame. Two equal stale store sizes would otherwise pass.
+          const card = roots[index]?.closest?.<HTMLElement>('.react-flow__node');
+          return !card || (width === card.offsetWidth && height === card.offsetHeight);
+        });
       if (measured) {
         const signature = candidates
           .map((node) => `${node.id}:${node.measured!.width}x${node.measured!.height}`)

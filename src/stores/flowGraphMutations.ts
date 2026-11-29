@@ -2,6 +2,7 @@ import type { Edge, NodeChange, Viewport } from '@xyflow/react';
 
 import { deleteNodeCache } from '../utils/serverActions';
 import { decorateConnectionEdges } from '../theme/connectionTypes';
+import { deepEqual } from '../utils/deepEqual';
 import { parseBlockCrossingHandleV2 } from '../studio/blockCrossingConnectionsV2';
 import {
   blockProjectionNodeIdV2,
@@ -48,6 +49,8 @@ function withLiveFieldContracts(nodes: CustomNodeType[]) {
     const definition = registry[`${node.data.module}.${node.data.action}`];
     const liveParams = definition?.params;
     const storedParams = node.data.params;
+    const builtIn =
+      node.data.module.startsWith('modules.') && !node.data.blockInstanceV2 && !node.data.blockProjectionOwnerId;
     const operation = operationAuthoring(node)?.operation;
     // These actions share registry fields across several pipelines. The
     // stored fields belong to the selected pipeline, even on an ordinary card.
@@ -69,6 +72,20 @@ function withLiveFieldContracts(nodes: CustomNodeType[]) {
         // Snapshots discard runtime signal payloads. A fixed capability comes
         // from the installed node, including when the saved schema predates it.
         if (liveParam?.signal?.fixed) mergedParam.signal = liveParam.signal;
+        // Old model loaders predate typed component roles. Restore the exact
+        // registered output's role before a refreshed consumer checks its wire.
+        // Its saved signal origin and selected pipeline still belong to this graph.
+        if (
+          builtIn &&
+          storedParam.display === 'output' &&
+          liveParam?.display === 'output' &&
+          deepEqual(storedParam.type, liveParam.type) &&
+          !hasOwn(storedParam, 'connectionRole') &&
+          !hasOwn(storedParam, 'connectionRoleSelector')
+        ) {
+          if (liveParam.connectionRoleSelector) mergedParam.connectionRoleSelector = liveParam.connectionRoleSelector;
+          else if (liveParam.connectionRole) mergedParam.connectionRole = liveParam.connectionRole;
+        }
         for (const behaviorKey of ['onChange', 'onSignal'] as const) {
           if (liveParam && hasOwn(liveParam, behaviorKey)) mergedParam[behaviorKey] = liveParam[behaviorKey];
           else delete mergedParam[behaviorKey];

@@ -262,6 +262,35 @@ export function runtimeOptionValues(options: unknown, { includeDisabled = false 
     .map((entry) => entry.value);
 }
 
+const ATTENTION_BACKEND_LABELS: Readonly<Record<string, string>> = {
+  inherit: 'Use pipeline setting',
+  auto: 'Automatic',
+  native: 'PyTorch native',
+  _native_math: 'PyTorch math fallback',
+  _native_flash: 'PyTorch flash SDPA',
+  _native_efficient: 'PyTorch memory-efficient SDPA',
+  _native_cudnn: 'PyTorch cuDNN SDPA',
+  flex: 'PyTorch FlexAttention',
+  flash: 'FlashAttention 2',
+  flash_hub: 'FlashAttention 2 (Hub)',
+  flash_varlen: 'FlashAttention 2 (variable length)',
+  flash_varlen_hub: 'FlashAttention 2 (Hub, variable length)',
+  _flash_3: 'FlashAttention 3',
+  _flash_varlen_3: 'FlashAttention 3 (variable length)',
+  _flash_3_hub: 'FlashAttention 3 (Hub)',
+  _flash_3_varlen_hub: 'FlashAttention 3 (Hub, variable length)',
+  flash_4_hub: 'FlashAttention 4 (Hub)',
+  sage: 'SageAttention',
+  sage_hub: 'SageAttention (Hub)',
+  sage_varlen: 'SageAttention (variable length)',
+  xformers: 'xFormers',
+};
+
+export function attentionBackendLabel(value: string, fallback: string) {
+  const label = ATTENTION_BACKEND_LABELS[value];
+  return fallback === value && typeof label === 'string' ? label : fallback;
+}
+
 /** Keep the PyTorch device ID intact on disk while naming the physical device in the picker. */
 export function workflowDeviceLabel(value: string, fallback: string, torch: RuntimePackageStatus | undefined) {
   if (value === 'cpu') return 'CPU';
