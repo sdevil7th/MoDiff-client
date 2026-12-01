@@ -11,6 +11,7 @@ import { basename, dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Linter } from 'eslint';
 import globals from 'globals';
+import { loadTemplateRuntime } from './template-gallery-harness.mjs';
 import {
   applyGalleryTemplate,
   argsForTemplateInputs,
@@ -1449,19 +1450,43 @@ test('gallery runner binds both expanded canvas and boundary mask for image outp
   });
 });
 
-test('gallery runner lets the direct Qwen outpaint graph derive its own canvas and mask', () => {
-  const result = formOverridesForTemplate(
-    { mode: 'outpaint', modelType: 'QwenImageEditModularPipeline' },
-    {
+test('control edits preserve the separate source, guide and optional inpainting mask on every shipped route', async () => {
+  const { templates } = await loadTemplateRuntime(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
+  const routes = templates.filter((t) => ['control_edit_image', 'control_inpaint'].includes(t.mode));
+  assert.ok(routes.some((t) => t.id === 'sdxl_control_golden_boathouse'));
+  for (const t of routes) {
+    const masked = t.inputBindings.some((b) => b.field === 'maskImage' && b.requiredAt === 'workflow_start');
+    const files = {
       referenceImages: ['source.png'],
-    },
-  );
+      controlImage: 'edges.png',
+      ...(masked && { maskImage: 'mask.png' }),
+    };
+    assert.deepEqual(formOverridesForTemplate(t, files).overrides, files, t.id);
+    assert.ok(formOverridesForTemplate(t, { ...files, referenceImages: [] }).skipReason);
+    assert.ok(formOverridesForTemplate(t, { ...files, controlImage: undefined }).skipReason);
+    if (masked) assert.ok(formOverridesForTemplate(t, { ...files, maskImage: undefined }).skipReason);
+  }
+});
 
-  assert.deepEqual(result, {
-    overrides: {
-      referenceImages: ['source.png'],
-    },
-  });
+test('Gallery outpaint capture follows each shipped recipe’s actual source and mask boundary', async () => {
+  const { templates } = await loadTemplateRuntime(resolve(dirname(fileURLToPath(import.meta.url)), '..'));
+  const outpaint = templates.filter((t) => t.mode === 'outpaint');
+  assert.ok(outpaint.some((t) => t.id === 'chroma_copper_medallion_outpaint'));
+  assert.ok(outpaint.some((t) => t.id === 'flux_fill_outpaint'));
+  for (const t of outpaint) {
+    const summary = { id: t.id, mode: t.mode, modelType: t.modelType };
+    const source = { referenceImages: ['source.png'] };
+    if (t.inputBindings.some((b) => b.field === 'maskImage' && b.requiredAt === 'workflow_start')) {
+      assert.match(formOverridesForTemplate(summary, source, t).skipReason, /mask-image/);
+      assert.equal(
+        formOverridesForTemplate(summary, { ...source, maskImage: 'mask.png' }, t).overrides.maskImage,
+        'mask.png',
+      );
+    } else {
+      assert.deepEqual(formOverridesForTemplate(summary, source, t), { overrides: source }, t.id);
+      assert.match(formOverridesForTemplate(summary, { referenceImages: [] }, t).skipReason, /reference-image/);
+    }
+  }
 });
 
 test('gallery runner fails the process when any selected template is skipped', () => {

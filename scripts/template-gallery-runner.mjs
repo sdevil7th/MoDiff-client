@@ -1668,7 +1668,7 @@ export function templateQualificationArgs(args) {
   ];
 }
 
-export function formOverridesForTemplate(template, args) {
+export function formOverridesForTemplate(template, args, definition = template) {
   if (template.exampleStatus === 'blocked' && !args.allowBlockedProbe) {
     return { skipReason: `Template is ${template.exampleStatus}.` };
   }
@@ -1703,6 +1703,7 @@ export function formOverridesForTemplate(template, args) {
     [
       'edit_image',
       'multi_image_reference_edit',
+      'control_edit_image',
       'layer_decomposition',
       'image_to_video',
       'reference_to_video',
@@ -1713,18 +1714,26 @@ export function formOverridesForTemplate(template, args) {
     }
     overrides.referenceImages = args.referenceImages;
   }
-  if (template.mode === 'control_image') {
-    if (!args.controlImage && args.referenceImages.length === 0) {
-      return { skipReason: 'Template requires --control-image or --reference-image.' };
-    }
-    overrides.controlImage = args.controlImage || args.referenceImages[0];
+  if (['control_image', 'control_edit_image', 'control_inpaint'].includes(template.mode)) {
+    // A source-only guide alias is meaningful for generation. In an edit the
+    // reference already owns a separate typed input and cannot replace the guide.
+    const guide = args.controlImage || (template.mode === 'control_image' && args.referenceImages[0]);
+    if (!guide) return { skipReason: 'Template requires a guide via --control-image.' };
+    overrides.controlImage = guide;
   }
-  if (template.mode === 'outpaint' && template.modelType === 'QwenImageEditModularPipeline') {
+  const bindings = definition.inputBindings ?? [];
+  const preparesOutpaintMask =
+    template.mode === 'outpaint' &&
+    !definition.inputRequirements?.maskImage &&
+    !bindings.some((b) => b.field === 'maskImage' && b.requiredAt === 'workflow_start') &&
+    (definition.requiredBackendCapabilities?.includes('modules.DiffusersImage.OutpaintCanvas') ||
+      bindings.some((b) => b.origin === 'graph' && b.requiredAt === 'downstream' && b.producer?.output === 'mask'));
+  if (preparesOutpaintMask) {
     if (args.referenceImages.length === 0) {
       return { skipReason: 'Template requires --reference-image.' };
     }
     overrides.referenceImages = args.referenceImages;
-  } else if (template.mode === 'inpaint' || template.mode === 'outpaint') {
+  } else if (['inpaint', 'outpaint', 'control_inpaint'].includes(template.mode)) {
     if (args.referenceImages.length === 0 || !args.maskImage) {
       return { skipReason: 'Template requires --reference-image and --mask-image.' };
     }
@@ -1878,7 +1887,9 @@ function comparisonBeforeMediaForTemplate(template, args) {
 }
 
 async function runTemplate(page, template, args, mediaDir, websocketEvents, templateRuntime, backendSource) {
-  const { overrides, skipReason } = formOverridesForTemplate(template, args);
+  const runtimeTemplate = templateRuntime.templates.find((item) => item.id === template.id);
+  if (!runtimeTemplate) throw new Error(`Template runtime is missing ${template.id}.`);
+  const { overrides, skipReason } = formOverridesForTemplate(template, args, runtimeTemplate);
   if (skipReason) {
     return { templateId: template.id, skipped: true, reason: skipReason };
   }
@@ -1888,8 +1899,6 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
   let resumedPreparedGraph = null;
   const inputArtifacts = inputArtifactsForOverrides(overrides);
   let generatedComparisonBeforeMedia = '';
-  const runtimeTemplate = templateRuntime.templates.find((item) => item.id === template.id);
-  if (!runtimeTemplate) throw new Error(`Template runtime is missing ${template.id}.`);
   let retainedBaseline;
   let resourceSnapshotInventory;
   if (args.recordResourceQualification) {
