@@ -7667,10 +7667,19 @@ test('Auto canvas renders the exact workflow graph instead of a projected facade
   assert.doesNotMatch(workflowSource, /buildManagedWorkflowPresentation|managedAutoCanvas|ManagedWorkflowStageNode/);
   assert.match(workflowSource, /nodes=\{exactVisibleNodes\}/);
   assert.match(workflowSource, /edges=\{exactVisibleEdges\}/);
-  assert.match(
-    workflowSource,
-    /onlyRenderVisibleElements=\{\s*nodes.length > 100 && !canvasSuspended && !workflowFocusRequest && !requiresCompleteCompositeMount\s*\}/,
-  );
+  // Large ordinary graphs may cull off-screen nodes. Each of the four active
+  // states below requires the whole graph to mount for measurement or handles.
+  const viewportConditions = workflowSource
+    .match(/onlyRenderVisibleElements=\{([^}]+)\}/)?.[1]
+    .split('&&')
+    .map((condition) => condition.trim());
+  assert.deepEqual(viewportConditions?.sort(), [
+    '!arranging',
+    '!canvasSuspended',
+    '!requiresCompleteCompositeMount',
+    '!workflowFocusRequest',
+    'nodes.length > 100',
+  ]);
   assert.match(workflowSource, /isUserBlockExpandedInstance\(\{ nodes, edges \}, node\.id\)/);
   assert.match(workflowSource, /huggingFaceClusterInstance\?\.presentation\.expanded === true/);
   assert.match(workflowSource, /duration: 240 \}\)\.finally\(clearCurrentFocus\)/);
