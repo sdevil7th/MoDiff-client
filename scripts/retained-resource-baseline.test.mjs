@@ -281,6 +281,69 @@ test('single-image comparison refuses a multi-reference edit before reading its 
   );
 });
 
+test('the historical FLUX.2-dev full-run selection compares every immutable file across a new cache install', () => {
+  const a = selections.find((row) => row.repoId === 'black-forest-labs/FLUX.2-dev');
+  const { originalInstall, templateId, taskId, proofLockHash } = a.v2Baseline;
+  const revision = a.revision;
+  const model = {
+    repoId: a.repoId,
+    selectedRevision: revision,
+    modelRevision: a.repoId + '@' + revision,
+    fingerprint: originalInstall.fingerprint,
+    revisions: [{ hash: revision, size: originalInstall.size, lastModified: 1795615377 }],
+  };
+  const newer = structuredClone(model);
+  newer.revisions[0].lastModified++;
+  const baseline = {
+    format: 'modiff.live-proof.provenance.v2',
+    models: modelSetIdentity([model]),
+    template: { id: templateId },
+    taskId,
+    proofLockHash,
+  };
+  const proof = {
+    models: modelSetIdentity([newer]),
+    resourceNativeModularSession: {},
+    resourceInstall: structuredClone(originalInstall),
+    resourceSnapshotInventory: {
+      repoId: a.repoId,
+      revision,
+      files: a.files.map(([name, size, sha256]) => ({ name, size, sha256 })),
+    },
+  };
+  assert.equal(a.files.length, 35);
+  assert.equal(originalInstall.size, 112823045100);
+  assert.ok(sameRetainedInstalledSnapshot(baseline, proof));
+  for (const mutate of [
+    (b) => {
+      b.template.id += '-other';
+    },
+    (b) => {
+      b.taskId += '-other';
+    },
+    (b) => {
+      b.proofLockHash += 'a';
+    },
+    (_b, p) => {
+      delete p.resourceNativeModularSession;
+    },
+    (_b, p) => {
+      p.resourceSnapshotInventory.files.pop();
+    },
+    (_b, p) => {
+      p.resourceSnapshotInventory.files[0].sha256 = '0'.repeat(64);
+    },
+    (_b, p) => {
+      p.resourceInstall.classes.pop();
+    },
+  ]) {
+    const b = structuredClone(baseline),
+      p = structuredClone(proof);
+    mutate(b, p);
+    assert.equal(sameRetainedInstalledSnapshot(b, p), false);
+  }
+});
+
 const backendRoot = resolve(process.env.MODIFF_BACKEND_DIR ?? '../MoDiff');
 const releasePath = resolve(backendRoot, 'data/release-contract.v1.json');
 const receiptsPath = resolve(backendRoot, 'data/qualification/release/canonical-workflow-run-receipts.v1.json');

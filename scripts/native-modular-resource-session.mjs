@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { canonicalGraphIdentity } from './live-proof-provenance.mjs';
+import { checkNativeResourceSession } from './native-resource-session.mjs';
+
+// Resource comparisons use the original locked graph. The native /graph API
+// stores the visual graph on its output, but a browser usually supplies the
+// apiGraphSnapshot. Join the actual POST to its native ack and executed rows
+// here; never add this derived field to the original backend output.
+export function checkedModularResourceOutput(observation, baseline) {
+  const { request, events, raw } = observation;
+  assert.equal(baseline.format, 'modiff.live-proof.provenance.v2');
+  const { id } = baseline.template;
+  const layered = id === 'qwen_layered_portrait';
+  assert.ok(layered || id === 'flux2_dev_text_to_image');
+  const type = layered ? 'QwenImageLayeredModularPipeline' : 'Flux2ModularPipeline';
+  const { task, output } = checkNativeResourceSession(observation, {
+    originalTaskId: baseline.taskId,
+    type,
+    displayType: layered ? 'image_collection' : 'image',
+    expectedMediaCount: baseline.output.count,
+  });
+  const form = request.runtimeHints.workflowSnapshot.studioForm;
+  assert.equal(request.runtimeHints.workflowSnapshot.activeTemplateId, id);
+  assert.equal(output.templateId, id);
+  assert.deepEqual(output.formSnapshot, form);
+  assert.deepEqual(
+    output.graphSnapshot,
+    Object.fromEntries(['nodes', 'edges', 'viewport'].map((k) => [k, request.runtimeHints.workflowSnapshot[k]])),
+  );
+  assert.equal(
+    request.runtimeHints.runInputHash,
+    'run_' + createHash('sha256').update(JSON.stringify(request.nodes)).digest('hex').slice(0, 8),
+  );
+  if (output.apiGraphSnapshot !== undefined) assert.deepEqual(output.apiGraphSnapshot, request);
+  const canonical = structuredClone(canonicalGraphIdentity(request).canonicalGraph);
+  const orig = baseline.graph.canonicalGraph;
+  const owner = (g) => {
+    const rows = g.nodes.filter((n) => n.module === 'modules.ModularDiffusers' && n.action === 'ModelsLoader');
+    assert.equal(rows.length, 1);
+    return rows[0];
+  };
+  const a = owner(canonical),
+    b = owner(orig);
+  const mode = a.params.offload_mode.value;
+  assert.ok((layered ? ['none'] : ['model_cpu', 'group_disk']).includes(mode));
+  assert.equal(a.params.model_type.value, type);
+  assert.deepEqual(a.params.auto_offload, { value: mode !== 'none' });
+  assert.equal(form.resourceMode, 'expert');
+  assert.equal(form.offloadMode, mode);
+  assert.equal(form.autoOffload, mode !== 'none');
+  assert.notEqual(mode, b.params.offload_mode.value);
+  for (const key of ['auto_offload', 'offload_mode']) a.params[key] = b.params[key];
+  assert.deepEqual(canonical, orig);
+  const end = events.find((event) => event.type === 'graph_completed');
+  const rows = output.resolvedExecutionInputs;
+  assert.equal(rows.source, 'backend-execution');
+  assert.equal(rows.taskId, task.task_id);
+  assert.equal(rows.truncated, false);
+  assert.deepEqual(rows.uncapturedNodeIds, []);
+  const fullIds = Object.keys(request.nodes).sort();
+  assert.deepEqual(rows.nodes.map((n) => n.nodeId).sort(), fullIds);
+  const executed = events.filter((e) => e.type === 'executed');
+  assert.deepEqual(executed.map((e) => e.node).sort(), fullIds);
+  for (const row of rows.nodes) {
+    const node = request.nodes[row.nodeId],
+      event = executed.find((e) => e.node === row.nodeId);
+    assert.equal(row.module, node.module);
+    assert.equal(row.action, node.action);
+    assert.equal(event.name, node.module + '.' + node.action);
+    assert.equal(event.status, 'succeeded');
+    assert.equal(event.attempt_index, 0);
+    assert.equal(event.client_run_id, task.client_run_id);
+    assert.equal(event.run_input_hash, task.run_input_hash);
+    assert.equal(event.workflow_tab_id, task.workflow_tab_id);
+    if (['ModelsLoader', 'EncodePrompt', 'ImageEncode', 'Denoise', 'DecodeLatents'].includes(node.action)) {
+      assert.equal(event.hasChanged, true);
+      assert.ok(event.executionTime.last > 0);
+    }
+    if (node.action === 'Denoise') {
+      const steps = node.params.num_inference_steps.value;
+      assert.deepEqual(row.fields.num_inference_steps, { source: 'literal', value: steps });
+      assert.ok(
+        events.some(
+          (e) => e.node === row.nodeId && e.type === 'progress' && e.current_step === steps && e.total_steps === steps,
+        ),
+      );
+    }
+    if (node.action === 'ModelsLoader') {
+      for (const k of ['dtype', 'device', 'offload_mode', 'auto_offload', 'revision', 'model_type']) {
+        assert.deepEqual(row.fields[k], { source: 'literal', value: node.params[k].value });
+      }
+    }
+  }
+  assert.ok(task.runtimeMeasurement.elapsedSeconds > 0 && task.runtimeMeasurement.peakAllocatedBytes > 0);
+  assert.equal(end.runtimeMeasurement.peakAllocatedBytes, task.runtimeMeasurement.peakAllocatedBytes);
+  return { ...output, apiGraphSnapshot: request };
+}
+
+export function verifyNativeModularResourceProof(proof, baseline) {
+  const session = proof.resourceNativeModularSession;
+  const output = checkedModularResourceOutput(session, baseline);
+  const task = session.raw.task;
+  assert.equal(proof.taskId, task.task_id);
+  assert.equal(proof.graphHash, canonicalGraphIdentity(session.request).hash);
+  assert.equal(proof.graph.executionPlan.offloadMode, output.formSnapshot.offloadMode);
+  assert.equal(proof.backendReportedRuntimeFingerprint, task.runtimeFingerprint.fingerprint);
+  assert.equal(proof.backendSourceFingerprint, task.runtimeFingerprint.backendSource.fingerprint);
+  assert.equal(proof.execution.peakMemoryBytes, task.runtimeMeasurement.peakAllocatedBytes);
+  assert.equal(proof.execution.elapsedSeconds, task.runtimeMeasurement.elapsedSeconds);
+  assert.equal(proof.output.items.length, output.mediaItems.length);
+  for (const [i, item] of output.mediaItems.entries()) {
+    const measured = proof.output.items[i];
+    assert.deepEqual(
+      [measured.backendMediaHash, measured.byteSize, measured.width, measured.height],
+      [item.mediaHash, item.byteSize, item.width, item.height],
+    );
+    assert.equal(item.mediaHash, measured.encodedSha256.replace('sha256:', 'sha256:bytes:'));
+  }
+}

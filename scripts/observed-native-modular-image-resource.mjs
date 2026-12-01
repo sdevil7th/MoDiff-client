@@ -50,7 +50,7 @@ function project(entries, paths, form, artifacts, freshExpertEdit = false) {
     multi = form.mode === 'multi_image_reference_edit';
   const pipeline = layered ? 'QwenImageLayeredModularPipeline' : 'FluxKontextModularPipeline';
   same(form.modelType, layered ? pipeline : 'FluxKontextPipeline');
-  same(form.resourceMode, layered ? 'auto' : 'expert');
+  assert(layered ? ['auto', 'expert'].includes(form.resourceMode) : form.resourceMode === 'expert');
   same(form.dtype, 'bfloat16');
   same(form.device, 'cuda:0');
   same(form.quantizationMode, 'none');
@@ -60,6 +60,9 @@ function project(entries, paths, form, artifacts, freshExpertEdit = false) {
     same(form.mode, 'edit_image');
     assert(['none', 'model_cpu', 'group_cpu', 'group_disk'].includes(form.offloadMode));
     same(form.autoOffload, form.offloadMode !== 'none');
+  } else if (layered && form.resourceMode === 'expert') {
+    same(form.autoOffload, false);
+    same(form.offloadMode, 'none');
   } else {
     same(form.autoOffload, true);
     same(form.offloadMode, layered ? 'model_cpu' : 'group_cpu');
@@ -446,7 +449,7 @@ export function deriveObservedNativeModularImagePlan(api, context) {
   same(prep.performed, false);
   same(prep.cleanup, null);
   assert(typeof prep.residentRecipeReusable === 'boolean');
-  if (p.layered) {
+  if (p.layered && form.resourceMode === 'auto') {
     same(hints.resourceMode, 'auto');
     same(hints.workflowAutoPlan.schemaVersion, 1);
     same(hints.workflowAutoPlan.graphHash, workerGraphHash(api));

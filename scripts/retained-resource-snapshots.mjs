@@ -29,7 +29,7 @@ export function checkedResourceInstall(payload, repoId) {
 
 export function sameRetainedInstalledSnapshot(baseline, candidate) {
   try {
-    if (baseline.format !== 'modiff.reviewed-resource-workload.v1' || candidate.routeBinding) return false;
+    if (candidate.routeBinding) return false;
     const { resourceSnapshotInventory: inventory, resourceInstall: install } = candidate;
     const old = baseline.models,
       now = candidate.models;
@@ -43,8 +43,17 @@ export function sameRetainedInstalledSnapshot(baseline, candidate) {
       (r) => r.originalModelSetHash === old.hash && r.repoId === a.repoId && r.revision === a.selectedRevision,
     );
     assert.ok(reviewed && inventory.repoId === a.repoId && inventory.revision === a.selectedRevision);
-    assert.ok(baseline.resourceInstall && install);
-    assert.deepEqual(install, baseline.resourceInstall);
+    const retained = baseline.format === 'modiff.reviewed-resource-workload.v1';
+    if (!retained) {
+      assert.equal(baseline.format, 'modiff.live-proof.provenance.v2');
+      assert.equal(baseline.taskId, reviewed.v2Baseline.taskId);
+      assert.equal(baseline.template.id, reviewed.v2Baseline.templateId);
+      assert.equal(baseline.proofLockHash, reviewed.v2Baseline.proofLockHash);
+      assert.ok(candidate.resourceNativeModularSession);
+    }
+    const originalInstall = retained ? baseline.resourceInstall : reviewed.v2Baseline.originalInstall;
+    assert.ok(originalInstall && install);
+    assert.deepEqual(install, originalInstall);
     assert.equal(install.repoId, a.repoId);
     assert.equal(install.revision, a.selectedRevision);
     assert.equal(install.fingerprint, a.fingerprint);

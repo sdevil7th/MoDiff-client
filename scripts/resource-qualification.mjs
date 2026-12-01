@@ -14,6 +14,7 @@ import {
 import { sameResourceComponentSnapshots } from './resource-component-snapshots.mjs';
 import { sameRetainedInstalledSnapshot } from './retained-resource-snapshots.mjs';
 import { sameResourceFileInputWorkload } from './resource-file-inputs.mjs';
+import { verifyNativeModularResourceProof } from './native-modular-resource-session.mjs';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const SCRIPT_DIR = dirname(SCRIPT_PATH);
@@ -197,6 +198,7 @@ function assertNonEmpty(value, label) {
 }
 
 export function validateResourceQualificationEvidence({ provenance, baseline, contractTemplate }) {
+  if (provenance?.resourceNativeModularSession !== undefined) verifyNativeModularResourceProof(provenance, baseline);
   if (provenance?.resourceReferenceSha256 && provenance.taskId === baseline?.taskId) {
     throw new Error('A registered reference and subsequent resource test require distinct completed tasks.');
   }

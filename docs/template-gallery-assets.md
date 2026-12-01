@@ -1284,6 +1284,24 @@ the frame count; the sampler's unused form literal is not reported as consumed.
 Its captured source length and dimensions must match the connected normalization
 stage, and active strength must be captured. Source pixel hashes and unrecorded
 normalization details still require separate media verification.
+
+For private resource comparisons of the registered FLUX.2-dev image and Qwen
+layered portrait, keep the submitted graph, native acknowledgment, execution
+events, terminal task and original output together. The resource reader joins
+the submitted graph to that output for proof construction. It repeats the join
+when reading the saved evidence. Every original executable field and wire must
+match after restoring the two loader offload fields. Each model stage must have
+recomputed and the denoiser must have reported its final step. The report also
+binds peak accelerator allocation, elapsed time and every exported image to the
+completed task. A completed configuration shows that the loader consumed the
+specified policy. Physical residency and per-layer hook measurements require
+their own runtime observations.
+
+Cross-machine FLUX.2-dev comparison uses the original app's complete install and
+35-file selection, the immutable Hub revision, and verified bodies of the current
+files. The Qwen portrait instead has a digest covering every original file body.
+Both comparisons retain the original and current cache identities.
+
 Release artifact declarations split an executed multi-model revision lock into
 its individual immutable repository pins. A generator/upscaler pair must never
 be emitted as one repository name; existing pins are retained and deduplicated,

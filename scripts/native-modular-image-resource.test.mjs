@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import {
   backendContractIdentity,
@@ -8,6 +9,7 @@ import {
   sha256Value,
 } from './live-proof-provenance.mjs';
 import { canonicalJsonHash } from './canonical-json.mjs';
+import { checkedModularResourceOutput } from './native-modular-resource-session.mjs';
 import { workerGraphHash } from './observed-workflow-auto-resource.mjs';
 import {
   observedNativeModularImageProofMatches,
@@ -330,6 +332,104 @@ export function nativeImageWitness(mode = 'edit_image') {
     },
   };
 }
+
+function residentLayerSession() {
+  const { apiGraph: request, context } = nativeImageWitness('layer_decomposition');
+  const baseline = {
+    format: 'modiff.live-proof.provenance.v2',
+    taskId: 'original',
+    template: { id: 'qwen_layered_portrait' },
+    output: { count: 3 },
+    graph: { canonicalGraph: canonicalizeApiGraph(request) },
+  };
+  const { executedOutput: output, executionReceipt: task } = context;
+  const hints = request.runtimeHints,
+    form = hints.workflowSnapshot.studioForm;
+  const captured = output.resolvedExecutionInputs.nodes.find((r) => r.nodeId === 'models');
+  form.resourceMode = hints.resourceMode = task.runtimePreparation.resourceMode = 'expert';
+  hints.workflowSnapshot.activeTemplateId = output.templateId = baseline.template.id;
+  form.offloadMode = request.nodes.models.params.offload_mode.value = captured.fields.offload_mode.value = 'none';
+  form.autoOffload = request.nodes.models.params.auto_offload.value = captured.fields.auto_offload.value = false;
+  delete hints.workflowAutoPlan;
+  delete task.runtimePreparation.workflowAuto;
+  delete output.apiGraphSnapshot;
+  task.run_input_hash =
+    output.runInputHash =
+    hints.runInputHash =
+      'run_' + createHash('sha256').update(JSON.stringify(request.nodes)).digest('hex').slice(0, 8);
+  task.runtimePreparation.incomingModelFamily = output.modelType = form.modelType;
+  task.runtimeMeasurement.peakAllocatedBytes = 10000;
+  task.current_node = output.nodeId;
+  output.displayType = 'image_collection';
+  output.backendProvenance = { backendExecutionId: task.task_id };
+  hints.workflowSnapshot.viewport = { x: 0, y: 0, zoom: 1 };
+  output.graphSnapshot = Object.fromEntries(['nodes', 'edges', 'viewport'].map((k) => [k, hints.workflowSnapshot[k]]));
+  const events = Object.entries(request.nodes).map(([node, n]) => ({
+    type: 'executed',
+    task_id: task.task_id,
+    node,
+    name: n.module + '.' + n.action,
+    status: 'succeeded',
+    attempt_index: 0,
+    hasChanged: true,
+    executionTime: { last: 0.123 },
+    client_run_id: task.client_run_id,
+    workflow_tab_id: task.workflow_tab_id,
+    run_input_hash: task.run_input_hash,
+  }));
+  events.push({
+    type: 'progress',
+    task_id: task.task_id,
+    node: 'denoise',
+    current_step: form.steps,
+    total_steps: form.steps,
+  });
+  events.push({ ...task, type: 'graph_completed', runtimeHints: hints, resourceRetryHistory: [] });
+  const ack = { error: false, sid: task.sid, task_id: task.task_id };
+  return { request, context, baseline, session: { request, ack, events, raw: { task, outputs: [output] } } };
+}
+
+test('joins the actual native session to the distinct retained portrait and verifies resident layer sampling', () => {
+  const { baseline, request, context, session } = residentLayerSession();
+  const output = checkedModularResourceOutput(session, baseline);
+  assert.equal(session.raw.outputs[0].apiGraphSnapshot, undefined);
+  const plan = executionPlanIdentity(request, { ...context, executedOutput: output }).plan;
+  assert.equal(plan.source, SOURCE);
+  assert.equal(plan.offloadMode, 'none');
+  assert.equal(plan.autoOffload, false);
+  for (const change of [
+    (s) => {
+      s.ack.task_id = 'elsewhere';
+    },
+    (s) => {
+      s.raw.outputs[0].apiGraphSnapshot = {};
+    },
+    (s) => {
+      s.events.find((e) => e.type === 'executed' && e.node === 'denoise').hasChanged = false;
+    },
+    (s) => {
+      s.events.find((e) => e.type === 'progress').current_step -= 1;
+    },
+    (s) => {
+      s.raw.outputs[0].mediaItems.pop();
+    },
+    (s) => {
+      s.raw.outputs[0].resolvedExecutionInputs.nodes.find(
+        (n) => n.action === 'ModelsLoader',
+      ).fields.offload_mode.value = 'group_disk';
+    },
+    (s) => {
+      s.request.nodes.encode.params.prompt.value += ' another scene';
+    },
+    (s) => {
+      s.raw.outputs[0].graphSnapshot.nodes = [{ id: 'different' }];
+    },
+  ]) {
+    const invalid = structuredClone(session);
+    change(invalid);
+    assert.throws(() => checkedModularResourceOutput(invalid, baseline));
+  }
+});
 
 function freshExpertEditWitness() {
   const w = nativeImageWitness();
