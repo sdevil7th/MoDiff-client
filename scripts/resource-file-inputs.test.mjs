@@ -150,7 +150,7 @@ test('an integrated video generator must use the exact normalized source on one 
   }
 });
 
-test('relocated modular mask and reference must supply both inputs to the same executed image sampler', () => {
+test('relocated mask and reference must supply both inputs to the same executed image sampler', () => {
   function captured(folder) {
     const socket = (sourceId, sourceKey) => ({ sourceId, sourceKey });
     const items = [
@@ -197,6 +197,42 @@ test('relocated modular mask and reference must supply both inputs to the same e
     return sameResourceFileInputWorkload(l.proof, r.proof, l.workload, r.workload);
   };
   assert.equal(check(), true);
+  const native = (graph) => {
+    const [encoder, sampler] = graph.nodes.slice(2);
+    const pipeline = { sourceId: 'pipeline', sourceKey: 'pipeline' };
+    graph.nodes.push({ key: 'pipeline', module: 'modules.DiffusersImage', action: 'LoadPipeline', params: {} });
+    encoder.module = sampler.module = 'modules.DiffusersImage';
+    encoder.action = 'EncodeInputs';
+    encoder.params.pipeline = pipeline;
+    sampler.params = { pipeline, encoded_inputs: { sourceId: encoder.key, sourceKey: 'encoded_inputs' } };
+    graph.paths[0].unshift('pipeline');
+  };
+  assert.equal(check(native), true, 'generic Diffusers mask and image feed one sampler with the same pipeline');
+  for (const mutate of [
+    (g) => {
+      g.nodes[2].params.mask_image.sourceId = 'source';
+    },
+    (g) => {
+      g.nodes[3].params.encoded_inputs.sourceKey = 'thumbnail';
+    },
+    (g) => {
+      g.nodes[3].params.pipeline = { sourceId: 'other', sourceKey: 'pipeline' };
+    },
+    (g) => {
+      g.paths = [['pipeline', 'source', 'vae', 'sample'], ['mask']];
+    },
+    (g) => {
+      g.nodes.push({ ...g.nodes[3], key: 'second-sample' });
+    },
+  ]) {
+    assert.equal(
+      check((g) => {
+        native(g);
+        mutate(g);
+      }),
+      false,
+    );
+  }
   for (const edit of [
     (g) => {
       g.nodes[2].params.mask_image.sourceId = 'source';

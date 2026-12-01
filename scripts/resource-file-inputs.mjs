@@ -97,21 +97,35 @@ function normalizedMaskedImageGraph(graph, items) {
   const result = structuredClone(graph);
   const imageLoaders = result?.nodes?.filter((n) => n.module === 'modules.Image' && n.action === 'Load');
   if (imageLoaders?.length !== 2) return null;
-  const findAction = (action) =>
-    result.nodes.filter((n) => n.module === 'modules.ModularDiffusers' && n.action === action);
-  const encoders = findAction('ImageEncode'),
-    samplers = findAction('Denoise');
+  const encoders = result.nodes.filter(
+    (n) =>
+      (n.module === 'modules.ModularDiffusers' && n.action === 'ImageEncode') ||
+      (n.module === 'modules.DiffusersImage' && n.action === 'EncodeInputs'),
+  );
+  const samplers = result.nodes.filter(
+    (n) => ['modules.ModularDiffusers', 'modules.DiffusersImage'].includes(n.module) && n.action === 'Denoise',
+  );
   if (encoders.length !== 1 || samplers.length !== 1) return null;
   const [encoder] = encoders,
     [sampler] = samplers;
+  if (encoder.module !== sampler.module) return null;
   const from = (node, input, output) =>
     node.params?.[input]?.sourceKey === output ? node.params[input].sourceId : undefined;
   const sourceLoad = imageLoaders.find((n) => n.key === from(encoder, 'image', 'image'));
   const maskLoad = imageLoaders.find((n) => n.key === from(encoder, 'mask_image', 'image'));
-  if (
-    !sourceLoad ||
-    !maskLoad ||
-    sourceLoad === maskLoad ||
+  if (!sourceLoad || !maskLoad || sourceLoad === maskLoad) return null;
+  const dependencies = [sourceLoad, maskLoad];
+  if (encoder.module === 'modules.DiffusersImage') {
+    const pipelines = result.nodes.filter((n) => n.module === encoder.module && n.action === 'LoadPipeline');
+    if (
+      pipelines.length !== 1 ||
+      from(encoder, 'pipeline', 'pipeline') !== pipelines[0].key ||
+      from(sampler, 'pipeline', 'pipeline') !== pipelines[0].key ||
+      from(sampler, 'encoded_inputs', 'encoded_inputs') !== encoder.key
+    )
+      return null;
+    dependencies.push(pipelines[0]);
+  } else if (
     from(sampler, 'image_latents', 'image_latents') !== encoder.key ||
     from(sampler, 'route_state_in', 'route_state_out') !== encoder.key
   )
@@ -119,7 +133,7 @@ function normalizedMaskedImageGraph(graph, items) {
   const ordered = result.paths?.some((path) => {
     const encodeAt = path.indexOf(encoder.key);
     return (
-      [sourceLoad, maskLoad].every((n) => path.includes(n.key) && path.indexOf(n.key) < encodeAt) &&
+      dependencies.every((n) => path.includes(n.key) && path.indexOf(n.key) < encodeAt) &&
       encodeAt < path.indexOf(sampler.key)
     );
   });

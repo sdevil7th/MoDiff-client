@@ -482,11 +482,13 @@ carrying that media through its encoder to the sampler. The rest of the
 workload must agree on both sides. Each receipt keeps its original path and
 workload hash. Exact Auto route bindings still require their original workload.
 
-For a modular masked edit, both the source and mask may move. Each file must
-match its original bytes and feed its own input on the same image encoder.
-The sampler must consume that encoder's image latents and mask-bearing route
-state on the executed path. Swapping the files or detaching either wire fails
-the comparison.
+For a masked edit, the source and mask may move. Each file must match its
+original bytes and feed its designated input on the same image encoder.
+A modular sampler consumes that encoder's image latents and mask-bearing
+route state. The generic Diffusers sampler consumes its encoded inputs and
+shares the same loaded pipeline. Both files and their consumers must occur
+on the executed path. Swapping the files or detaching either wire fails the
+comparison.
 
 For the retained DDIM, DDPM, Consistency and PixArt Sigma PAG image templates,
 the family report can also replay the original canonical execution evidence.
