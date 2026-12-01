@@ -13,6 +13,7 @@ import { readRetainedDirectResourceCoverage } from './retained-direct-resource-c
 import { readRetainedLoaderResourceCoverage } from './retained-loader-resource-coverage.mjs';
 import { readUpscalerResourceObservations } from './upscaler-resource-observations.mjs';
 import { readNativeVideoResourceObservations } from './native-video-resource-observations.mjs';
+import { readNativeMusicResourceObservations } from './native-music-resource-observations.mjs';
 import { readRetainedSpeechFamilyEvidence } from './retained-speech-resource-coverage.mjs';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -243,6 +244,7 @@ if (existsSync(canonicalRegistry)) {
     readRetainedSpeechFamilyEvidence,
     readUpscalerResourceObservations,
     readNativeVideoResourceObservations,
+    readNativeMusicResourceObservations,
   ]) {
     for (const { recipe, evidence } of await readEvidence(inputs)) {
       const key = recipeKey(recipe);

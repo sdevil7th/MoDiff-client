@@ -244,6 +244,16 @@ The verifier accepts only its enumerated visual findings. Full playback,
 card-size inspection, source comparison, duration, frame counts and execution
 evidence still require their own records. Keep the actual findings in the review.
 
+MiniMax Music 3 resource comparisons use the registered Chamber Pop graph and
+check all five completed stages. The model loader records which components
+actually have group hooks and which are resident. The language model and RVQ
+decoder use leaf hooks, the transformer and condition encoder use block hooks,
+and the vocoder stays on the GPU. The cloud worker must identify the exact
+checkpoint files and report those placements. The semantic generator treats
+the duration setting as an upper bound and can finish the song earlier.
+Each private measurement keeps the decoded duration, sample rate and waveform
+checks alongside the peak memory and elapsed time for that run.
+
 Fresh image-conditioned LTX evidence uses the existing native video reader.
 It binds the ordered `Image.Load` byte hashes, reference wires and consumed
 conditioning strength, alongside generator and upscaler ownership. Fresh modular

@@ -290,6 +290,10 @@ export function inheritedMotionDiagnostics(errors, receipt, encodedHash, decoded
 // attestation to it, including its timestamp and process-start claim.
 export function checkVideoWorkerSource(inventory, task, before, after) {
   const { worker } = workloadContract(task.runtimePreparation.incomingModelFamily);
+  checkNativeWorkerSource(inventory, task, before, after, worker);
+}
+
+export function checkNativeWorkerSource(inventory, task, before, after, worker) {
   const sourceFingerprint = task.runtimeFingerprint.backendSource.fingerprint;
   assertWorkerFingerprint(worker, sourceFingerprint);
   assert.equal(inventory.gitCommit, worker.commit);
