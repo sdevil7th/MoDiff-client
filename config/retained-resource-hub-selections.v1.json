@@ -2233,5 +2233,215 @@
         "f5b59a26851551b67ae1fe58d32e76486e1e812def4696a4bea97f16604d40a3"
       ]
     ]
+  },
+  {
+    "repoId": "Qwen/Qwen-Image-Edit",
+    "revision": "ac7f9318f633fc4b5778c59367c8128225f1e3de",
+    "source": "https://huggingface.co/Qwen/Qwen-Image-Edit/tree/ac7f9318f633fc4b5778c59367c8128225f1e3de",
+    "originalModelSetHash": "sha256:model-set-v1:cd66b00328613364e435d714899942201a2f270afee675312d82931af3a88b6a",
+    "files": [
+      [".gitattributes", 1580, "2159b96f67a348657f1224be06c151b4a3202ad865cbb4723a61f1f49baa736f"],
+      ["README.md", 11747, "a6ff443f680a02fec00b6511ec7c38d72569de86658849f9957c302ca3b2088b"],
+      ["model_index.json", 512, "d41bd16f816a0b78c773bf2dce6feeff08aa1438065fa83fc3ccc4f6087c86c0"],
+      ["processor/added_tokens.json", 605, "58b54bbe36fc752f79a24a271ef66a0a0830054b4dfad94bde757d851968060b"],
+      ["processor/chat_template.jinja", 1017, "a0bc6f6fc7a29a80017a433e8f03a1cc1236e838a944a2d034295a60c4f2fddb"],
+      ["processor/merges.txt", 1671853, "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"],
+      ["processor/preprocessor_config.json", 788, "9ff8a240516e4ef986717597bb2c5fff3e4d4c0951d02b7dee949ceb369b5b03"],
+      ["processor/special_tokens_map.json", 613, "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd"],
+      ["processor/tokenizer.json", 11421896, "9c5ae00e602b8860cbd784ba82a8aa14e8feecec692e7076590d014d7b7fdafa"],
+      ["processor/tokenizer_config.json", 4727, "1b20115c83f30580a8c0fc330f47fad9222dccd4f739fe2d48e62ee93d28ac19"],
+      [
+        "processor/video_preprocessor_config.json",
+        904,
+        "d4397fb8765d3fb56db022e5a14ce58dbcc144093c49ea1ab96787fb7951facb"
+      ],
+      ["processor/vocab.json", 2776833, "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"],
+      ["scheduler/scheduler_config.json", 485, "42e69429b12cb418527feba57b8d8458aeeb35098f55d247d4c44dc4e4e7bf39"],
+      ["text_encoder/config.json", 3217, "f807e3d717d5455f8f4a1f66bcf05f32fa7d0511fef2e7e7c63e7ed4163bf147"],
+      ["text_encoder/generation_config.json", 244, "ab516dcf219b00258020a368515f66e04c5f512af93c0d8077f3c6b1021d1c71"],
+      [
+        "text_encoder/model-00001-of-00004.safetensors",
+        4968243304,
+        "d725335e4ea2399be706469e4b8807716a8fa64bd03468252e9f7acf2415fee4"
+      ],
+      [
+        "text_encoder/model-00002-of-00004.safetensors",
+        4991495816,
+        "b1830db6908dcc76df3a71492acbcf2b8cac130114cf1f3c2d9edae8de8c6de3"
+      ],
+      [
+        "text_encoder/model-00003-of-00004.safetensors",
+        4932751040,
+        "09c1807c6d00d7cab94f7db39d4c02ebb8537225ccde383861ac48db97945aa6"
+      ],
+      [
+        "text_encoder/model-00004-of-00004.safetensors",
+        1691924384,
+        "5dd068336d14d45ffb43cef374d286cc6ba9d8741b028f90a7d040d847961f4a"
+      ],
+      [
+        "text_encoder/model.safetensors.index.json",
+        57655,
+        "4be35310ddc165e46e88de4c3fec8c1210014b0b8717f4544d82cc740814ae0c"
+      ],
+      ["tokenizer/added_tokens.json", 605, "58b54bbe36fc752f79a24a271ef66a0a0830054b4dfad94bde757d851968060b"],
+      ["tokenizer/chat_template.jinja", 2427, "44d5f08f3f72b837eaad09f13a54c1f9f4eb58d75240334548b7fd52a5437fa5"],
+      ["tokenizer/merges.txt", 1671853, "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"],
+      ["tokenizer/special_tokens_map.json", 613, "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd"],
+      ["tokenizer/tokenizer_config.json", 4686, "0a04a9d7d4a62b28482bdfe726c122756de85714fb64166ace92ae75b8f57614"],
+      ["tokenizer/vocab.json", 3383407, "87a257b04b17642a0688c98cd1df89c398bda4fee532d6f88b38a659ecb4ac8d"],
+      ["transformer/config.json", 339, "249d908c3ec1ecef0998c6aca3571224ebeb5f504236e2752e1c3d651e4f0a09"],
+      [
+        "transformer/diffusion_pytorch_model-00001-of-00009.safetensors",
+        4989364312,
+        "2003cdd961d3a94897f70a49c4cda975e9f92dd938adfeeba4f335f695570310"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00002-of-00009.safetensors",
+        4984214160,
+        "d20abf545941bbffe26e201276226332e6ad6a2d3d7a7a18fb45ec7006fcdc8a"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00003-of-00009.safetensors",
+        4946470000,
+        "1e4d15c80d388b630a97347694914cbc58ea9dc40e472305add52981ca02e856"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00004-of-00009.safetensors",
+        4984213736,
+        "e5baa4c61fbce2011ea179122a8dc4bfaefb5387feeee5eff765fb237977cbd1"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00005-of-00009.safetensors",
+        4946471896,
+        "c08a2489c7e11f09c9fd4aae929085a31199699f1fa4a2dd95fc65d1ab5c223c"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00006-of-00009.safetensors",
+        4946451560,
+        "901dfafc0de496f358e27b81af4155b889080aebd4417909303c70a260885fff"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00007-of-00009.safetensors",
+        4908690520,
+        "e8d9a14e343d841e425bb4f68c4be44b96d94730d328a175f4549bdde9114c96"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00008-of-00009.safetensors",
+        4984232856,
+        "f57b82e08f23a33af5a2a6dbf586180b4f5c9e69487d49112544ca5e8fe0d94e"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00009-of-00009.safetensors",
+        1170918840,
+        "b068de3d8644da55bc75f156ba50cd374f397f2fc49c8e8e00c0392db7cd3a70"
+      ],
+      [
+        "transformer/diffusion_pytorch_model.safetensors.index.json",
+        198887,
+        "adeb4aa7230a3940cdfb4f6d7be4131a13cd5275d612fb9f8be90ede8d965b29"
+      ],
+      ["vae/config.json", 730, "4bcfd1c616b09ff99fbb2d759646d904d47e596ace2a0fa3bb9d258b321485e5"],
+      [
+        "vae/diffusion_pytorch_model.safetensors",
+        253806966,
+        "0c8bc8b758c649abef9ea407b95408389a3b2f610d0d10fcb054fe171d0a8344"
+      ]
+    ]
+  },
+  {
+    "repoId": "Qwen/Qwen-Image-Edit-2511",
+    "revision": "6f3ccc0b56e431dc6a0c2b2039706d7d26f22cb9",
+    "source": "https://huggingface.co/Qwen/Qwen-Image-Edit-2511/tree/6f3ccc0b56e431dc6a0c2b2039706d7d26f22cb9",
+    "originalModelSetHash": "sha256:model-set-v1:a3070856709b822f672250ecc269849d1b2218f2de5c2b95f96dc122f831b910",
+    "files": [
+      [".gitattributes", 1580, "2159b96f67a348657f1224be06c151b4a3202ad865cbb4723a61f1f49baa736f"],
+      ["README.md", 7179, "9724c194bef2a6d821090f0cd65774962e8f77e3acbfb2a7cbbdd58c92049902"],
+      ["model_index.json", 516, "5ba11ceee68457ad6a48b899b8c9493e347f4685e11e5eeca952a13f16549e35"],
+      ["processor/added_tokens.json", 605, "58b54bbe36fc752f79a24a271ef66a0a0830054b4dfad94bde757d851968060b"],
+      ["processor/chat_template.jinja", 1017, "a0bc6f6fc7a29a80017a433e8f03a1cc1236e838a944a2d034295a60c4f2fddb"],
+      ["processor/merges.txt", 1671853, "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"],
+      ["processor/preprocessor_config.json", 826, "e98b81513c5d03209ac71194b3cd5303b90956097ffdb9e2aa64d6d1a13ae74e"],
+      ["processor/special_tokens_map.json", 613, "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd"],
+      ["processor/tokenizer.json", 11421896, "9c5ae00e602b8860cbd784ba82a8aa14e8feecec692e7076590d014d7b7fdafa"],
+      ["processor/tokenizer_config.json", 4727, "1b20115c83f30580a8c0fc330f47fad9222dccd4f739fe2d48e62ee93d28ac19"],
+      [
+        "processor/video_preprocessor_config.json",
+        910,
+        "6763a66890170c801051d721ac1679339c2f1a4f4e31076bc58661756670c32f"
+      ],
+      ["processor/vocab.json", 2776833, "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"],
+      ["scheduler/scheduler_config.json", 485, "7ee767e37bae4af31d4eb935e125bb20a2237eeecafd22af6610093865c6f587"],
+      ["text_encoder/config.json", 3146, "4a49f14a1594fd988ab301e491ac522cd9b0e8fd1c9232b806c54568f348c1fb"],
+      ["text_encoder/generation_config.json", 244, "50867494bddf9ddc8e289e6214be5a2263e68f16c127a3652c6eb9f17990e5d9"],
+      [
+        "text_encoder/model-00001-of-00004.safetensors",
+        4968243304,
+        "d725335e4ea2399be706469e4b8807716a8fa64bd03468252e9f7acf2415fee4"
+      ],
+      [
+        "text_encoder/model-00002-of-00004.safetensors",
+        4991495816,
+        "b1830db6908dcc76df3a71492acbcf2b8cac130114cf1f3c2d9edae8de8c6de3"
+      ],
+      [
+        "text_encoder/model-00003-of-00004.safetensors",
+        4932751040,
+        "09c1807c6d00d7cab94f7db39d4c02ebb8537225ccde383861ac48db97945aa6"
+      ],
+      [
+        "text_encoder/model-00004-of-00004.safetensors",
+        1691924384,
+        "5dd068336d14d45ffb43cef374d286cc6ba9d8741b028f90a7d040d847961f4a"
+      ],
+      [
+        "text_encoder/model.safetensors.index.json",
+        57655,
+        "4be35310ddc165e46e88de4c3fec8c1210014b0b8717f4544d82cc740814ae0c"
+      ],
+      ["tokenizer/added_tokens.json", 605, "58b54bbe36fc752f79a24a271ef66a0a0830054b4dfad94bde757d851968060b"],
+      ["tokenizer/chat_template.jinja", 2427, "44d5f08f3f72b837eaad09f13a54c1f9f4eb58d75240334548b7fd52a5437fa5"],
+      ["tokenizer/merges.txt", 1671853, "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"],
+      ["tokenizer/special_tokens_map.json", 613, "76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd"],
+      ["tokenizer/tokenizer_config.json", 4686, "0a04a9d7d4a62b28482bdfe726c122756de85714fb64166ace92ae75b8f57614"],
+      ["tokenizer/vocab.json", 3383407, "87a257b04b17642a0688c98cd1df89c398bda4fee532d6f88b38a659ecb4ac8d"],
+      ["transformer/config.json", 362, "43c02875ed3e0d4c1b3a1007b34505d0bd2c1607fc90b2107c5e39c53d187113"],
+      [
+        "transformer/diffusion_pytorch_model-00001-of-00005.safetensors",
+        9973578592,
+        "2a0c30c9ba44a5f11c21ca139e37951430bbde814ff4e0b5b1a68b80530e7a1a"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00002-of-00005.safetensors",
+        9987326072,
+        "54ec249b07b4376e19cf16b764054f03ca03ae2cfbd9939453e2085f4e9bd259"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00003-of-00005.safetensors",
+        9987307440,
+        "c55157843525653161e8f6af5acc670ba3aceff04284f7cf657199d24d065e16"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00004-of-00005.safetensors",
+        9930685712,
+        "ffcfb5a4895702635890a67bad183591e0ae515d794bdcb26e217b27a7f6d12d"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00005-of-00005.safetensors",
+        982130472,
+        "2b2556b736629e10a5a0dfa14606f2057f4f81c2ba53f94103682c7ac42d4940"
+      ],
+      [
+        "transformer/diffusion_pytorch_model.safetensors.index.json",
+        198887,
+        "034f003b74493730e1c595b2e23232e99d9e28bcef3b4c10c56d1b53eee4b435"
+      ],
+      ["vae/config.json", 730, "c448160dba5ce79c965cb075ee02e18d1c42eb6424f787e5869790d577b56a65"],
+      [
+        "vae/diffusion_pytorch_model.safetensors",
+        253806966,
+        "0c8bc8b758c649abef9ea407b95408389a3b2f610d0d10fcb054fe171d0a8344"
+      ]
+    ]
   }
 ]

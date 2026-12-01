@@ -429,3 +429,63 @@ test(
     assert.throws(() => assertRetainedResourceGraph(baseline, wrong, baseline.inputs.items), /directly consume/);
   },
 );
+
+test('the Qwen edit snapshot retains repeated processor/tokenizer bodies at every original pathname', () => {
+  const repoId = 'Qwen/Qwen-Image-Edit';
+  const revision = 'ac7f9318f633fc4b5778c59367c8128225f1e3de';
+  const selected = selections.find((item) => item.repoId === repoId && item.revision === revision);
+  const size = 57718794542;
+  const fingerprint = 'sha256:796b9ead56326e9eeb667ed9c2508a70d8ba472f3f68e24fbe6967a26c1bd0a4';
+  const model = {
+    repoId,
+    fingerprint,
+    selectedRevision: revision,
+    modelRevision: repoId + '@' + revision,
+    revisions: [{ hash: revision, size, lastModified: 1794250751 }],
+  };
+  const resourceInstall = { repoId, fingerprint, revision, size, classes: ['QwenImageEditPipeline'] };
+  const baseline = {
+    format: 'modiff.reviewed-resource-workload.v1',
+    models: modelSetIdentity([model]),
+    resourceInstall,
+  };
+  const newModel = structuredClone(model);
+  newModel.revisions[0].lastModified++;
+  const candidate = {
+    models: modelSetIdentity([newModel]),
+    resourceInstall,
+    resourceSnapshotInventory: {
+      repoId,
+      revision,
+      files: selected.files.map(([name, size, sha256]) => ({ name, size, sha256 })),
+    },
+  };
+  assert.equal(baseline.models.hash, selected.originalModelSetHash);
+  const files = candidate.resourceSnapshotInventory.files;
+  assert.equal(files.length, 39);
+  assert.equal(
+    files.reduce((total, f) => total + f.size, 0),
+    57720467613,
+  );
+  assert.ok(sameRetainedInstalledSnapshot(baseline, candidate));
+  const a = files.find((f) => f.name === 'processor/merges.txt');
+  const b = files.find((f) => f.name === 'tokenizer/merges.txt');
+  assert.equal(a.sha256, b.sha256);
+  candidate.resourceSnapshotInventory.files = files.filter((f) => f !== a);
+  assert.equal(sameRetainedInstalledSnapshot(baseline, candidate), false);
+});
+
+test('the Qwen 2511 edit inventory is a separate 35-file checkpoint', () => {
+  const selection = selections.find((row) => row.repoId === 'Qwen/Qwen-Image-Edit-2511');
+  assert.equal(selection.revision, '6f3ccc0b56e431dc6a0c2b2039706d7d26f22cb9');
+  assert.equal(
+    selection.originalModelSetHash,
+    'sha256:model-set-v1:a3070856709b822f672250ecc269849d1b2218f2de5c2b95f96dc122f831b910',
+  );
+  const unique = new Map(selection.files.map(([, size, hash]) => [hash, size]));
+  assert.equal(selection.files.length, 35);
+  assert.equal(
+    [...unique.values()].reduce((n, v) => n + v, 0),
+    57718790382,
+  );
+});
