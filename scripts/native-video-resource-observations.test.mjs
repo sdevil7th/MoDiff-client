@@ -9,6 +9,7 @@ import {
   readNativeVideoResourceObservations,
 } from './native-video-resource-observations.mjs';
 import { readResourceWorkloadBaseline } from './retained-resource-baseline.mjs';
+import { projectWanVideoStages } from './retained-wan-video-stages.mjs';
 import { readCanonicalEvidenceFile } from './release-contract-core.mjs';
 import { reviewedVideoUpscaler, verifiedVideoUpscalerModelSet } from './retained-video-upscaler-dependency.mjs';
 import {
@@ -222,6 +223,43 @@ const release = join(backendRoot, 'data/qualification/release');
 const index = join(release, 'native-video-resource-observations.v1.json');
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
 const available = existsSync(index);
+
+const wanDirectory = join(release, 'native-video-resource-observations/wan21-native-resident');
+test(
+  'split Wan keeps the family in the resource plan and the concrete class in the delivered video',
+  { skip: !existsSync(join(wanDirectory, 'observation.json')) },
+  async () => {
+    const desc = read(join(wanDirectory, 'observation.json'));
+    const get = (key) => JSON.parse(readCanonicalEvidenceFile(wanDirectory, desc[key]).bytes);
+    const template = read(join(backendRoot, 'data/release-contract.v1.json')).templates.find(
+      (t) => t.id === desc.templateId,
+    );
+    const original = await readResourceWorkloadBaseline({
+      clientRoot,
+      backendRoot,
+      template,
+      allowVideoUpscaler: true,
+    });
+    const baseline = projectWanVideoStages(original, get('originalInstall'), get('originalUpscalerInstall'));
+    const {
+      task,
+      outputs: [output],
+    } = get('run');
+    const payload = { graph: get('request'), acknowledgment: get('ack'), events: get('events'), task, output };
+    assert.equal(template.modelType, 'WanVideoPipeline');
+    assert.equal(output.modelType, 'WanPipeline');
+    assert.equal(checkVideoResourceExecution(payload, baseline, template.modelType).offloadMode, 'none');
+    for (const wrong of ['WanVideoPipeline', 'WanVACEPipeline']) {
+      assert.throws(() =>
+        checkVideoResourceExecution(
+          { ...payload, output: { ...output, modelType: wrong } },
+          baseline,
+          template.modelType,
+        ),
+      );
+    }
+  },
+);
 
 test(
   'both independent worker health observations and all execution owners bind to the measured native run',

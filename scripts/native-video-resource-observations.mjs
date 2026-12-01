@@ -144,6 +144,9 @@ export function checkVideoResourceExecution(
   inputs = [],
 ) {
   const contract = workloadContract(modelType);
+  // The split Wan route is advertised as WanVideoPipeline, but its pinned
+  // loader and its delivered output identify the concrete WanPipeline class.
+  const pipelineClass = baseline.splitWan ? 'WanPipeline' : modelType;
   const loaders = Object.values(graph.nodes).filter((n) => n.module === contract.module && n.action === 'LoadPipeline');
   assert.equal(loaders.length, 1);
   const mode = loaders[0].params.offload_mode?.value;
@@ -194,7 +197,7 @@ export function checkVideoResourceExecution(
   assert.equal(output.attemptIndex, 0);
   assert.equal(output.nodeId, task.current_node);
   assert.equal(output.backendProvenance.backendExecutionId, task.task_id);
-  assert.equal(output.modelType, modelType);
+  assert.equal(output.modelType, pipelineClass);
   assert.equal(output.displayType, contract.media ?? 'video');
   assert.equal(output.mediaItems.length, 1);
   const observed = output.resolvedExecutionInputs;
@@ -284,7 +287,7 @@ export function checkVideoResourceExecution(
   for (const [key, value] of Object.entries({
     model_id: model.repoId,
     revision: model.selectedRevision,
-    pipeline_class: baseline.splitWan ? 'WanPipeline' : modelType,
+    pipeline_class: pipelineClass,
     dtype: plan.dtype,
     device: measured.device,
     offload_mode: mode,
