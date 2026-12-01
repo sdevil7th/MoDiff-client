@@ -140,6 +140,22 @@ function RunResources({ run }: { run: SessionRun }) {
   );
 }
 
+const phaseLabels = new Map([
+  ['component_loading', 'Loading components'],
+  ['shard_loading', 'Loading shards'],
+  ['component_placement', 'Placing components'],
+  ['denoising', 'Sampling'],
+]);
+
+function RunPhaseTimings({ run }: { run: SessionRun }) {
+  return Object.entries(run.phase_timings ?? {}).map(([phase, seconds]) => (
+    <span className="break-words" key={phase}>
+      {phaseLabels.get(phase) ?? phase.replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase())} ·{' '}
+      {seconds.toFixed(1)} s
+    </span>
+  ));
+}
+
 function ComparisonResult({ label, run, output }: { label: string; run: SessionRun; output: StudioOutput }) {
   const candidate =
     output.displayType === 'image' || output.displayType === 'image_collection'
@@ -168,11 +184,7 @@ function ComparisonResult({ label, run, output }: { label: string; run: SessionR
         {typeof run.durationMs === 'number' ? (run.durationMs / 1000).toFixed(1) + ' s elapsed' : 'Elapsed unavailable'}
       </span>
       <RunResources run={run} />
-      {Object.entries(run.phase_timings ?? {}).map(([phase, seconds]) => (
-        <span className="break-words" key={phase}>
-          {phase} · {seconds.toFixed(1)} s
-        </span>
-      ))}
+      <RunPhaseTimings run={run} />
     </figure>
   );
 }
@@ -258,11 +270,7 @@ function AttentionLastRun({ nodeId }: { nodeId: string }) {
           {typeof run.durationMs === 'number' && <span>Elapsed {(run.durationMs / 1000).toFixed(1)} s</span>}
           {run.measuredDevice && <span>Execution device {run.measuredDevice}</span>}
           <RunResources run={run} />
-          {Object.entries(run.phase_timings ?? {}).map(([phase, seconds]) => (
-            <span key={phase}>
-              {phase} · {seconds.toFixed(1)} s
-            </span>
-          ))}
+          <RunPhaseTimings run={run} />
           {!rows?.length && <span>Exact kernel unverified.</span>}
           {rows?.map((row, i) => (
             <div key={row.nodeId + row.component + i} className="min-w-0 break-words">

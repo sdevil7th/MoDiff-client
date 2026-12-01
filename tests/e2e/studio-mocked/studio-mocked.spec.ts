@@ -38531,7 +38531,7 @@ test('Model Setup keeps model actions, runtime controls and long values legible 
       completedAtMs: 2 - i,
       durationMs: 5000 + i * 2000,
       peakAcceleratorBytes: (i + 1) * 1024 ** 3,
-      phase_timings: { denoising: 2 + i },
+      phase_timings: { component_loading: 1, shard_loading: 0.1, denoising: 2 + i, custom_stage: 0.4 },
       hostResources: { processReadBytesDelta: 3 * 1024 ** 3 },
       attentionObservations: [
         {
@@ -38565,7 +38565,10 @@ test('Model Setup keeps model actions, runtime controls and long values legible 
   await expect(previous.getByText('7.0 s elapsed')).toBeVisible();
   await expect(previous.getByText('Peak device allocation 2.00 GiB')).toBeVisible();
   await expect(previous.getByText('Process I/O read 3.00 GiB')).toBeVisible();
-  await expect(previous.getByText('denoising · 3.0 s')).toBeVisible();
+  await expect(previous.getByText('Sampling · 3.0 s')).toBeVisible();
+  await expect(previous.getByText('Loading components · 1.0 s')).toBeVisible();
+  await expect(previous.getByText('Loading shards · 0.1 s')).toBeVisible();
+  await expect(previous.getByText('Custom stage · 0.4 s')).toBeVisible();
 });
 
 test('optional Model Setup and Image Output preserve native stages, task review, separate, Undo and reusable save', async ({
