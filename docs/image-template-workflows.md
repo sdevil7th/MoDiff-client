@@ -6,6 +6,13 @@ submits. It uses the same ordinary nodes, validation, Automatic/Custom memory
 selection, model readiness and output handling as a workflow authored by hand.
 Opening an existing saved workflow preserves its graph.
 
+When a modular model declares an Expert 4-bit policy, selecting that policy
+adds its component quantization settings inside Model Setup and connects the
+configuration to the loader. The saved workflow keeps the exact repository,
+quantizer, components and compute precision. Automatic and unquantized runs
+leave this optional input available. Hardware qualification still requires a
+completed run with the selected settings.
+
 ## Current template inventory
 
 The current inventory contains 66 image templates. The historical 54 converted

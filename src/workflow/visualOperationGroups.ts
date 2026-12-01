@@ -84,6 +84,7 @@ function stageKind(node: CustomNodeType): VisualOperationGroup | null {
 
 const nodeKey = (node: CustomNodeType) => `${node.data.module}.${node.data.action}`;
 const SETUP_UTILITIES = new Set([
+  'modules.ModularDiffusers.QuantizationConfigNode',
   'modules.ModularDiffusers.Lora',
   'modules.DiffusersImage.LoadAdapter',
   'modules.DiffusersAudio.LoadAdapter',

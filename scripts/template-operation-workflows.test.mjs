@@ -636,6 +636,76 @@ function selectedForm(template) {
   };
 }
 
+test('modular Expert quantization survives template creation, Model Setup grouping and saved export', async () => {
+  const quantizer = 'modules.ModularDiffusers.QuantizationConfigNode';
+  const { parseStudioModelCapabilities } = await server.ssrLoadModule('/src/stores/useNodeStore.ts');
+  const { capabilities } = parseStudioModelCapabilities(fixture.publicPayload);
+  for (const id of ['qwen_text_rendering', 'qwen_edit_strength_sweep', 'character_edit', 'qwen_layered_portrait']) {
+    const template = templates.find((item) => item.id === id);
+    const row = fixture.recipes.find((item) => item.id === id);
+    const capability = capabilities.find((item) => item.modelType === row.spec.modelType);
+    const build = (patch, registry = fixture.registry, model = capability) =>
+      builder.createTemplateOperationGraph(
+        template,
+        { ...selectedForm(template), ...patch },
+        row.starter,
+        registry,
+        row.spec,
+        model,
+      );
+    const expert = {
+      resourceMode: 'expert',
+      quantizationMode: 'bnb_4bit',
+      offloadMode: 'model_cpu',
+      dtype: 'bfloat16',
+    };
+    const exportSaved = (graph) =>
+      Object.values(
+        flowStore.getState().exportGraph('quantization-roundtrip', undefined, {
+          sourceGraph: JSON.parse(JSON.stringify(graph)),
+          randomizeSeeds: false,
+        }).nodes,
+      );
+    const graph = build(expert);
+    const setup = graph.nodes.find((node) =>
+      node.data.blockInstanceV2?.effectiveGraph.nodes.some((member) => member.data.action === 'QuantizationConfigNode'),
+    );
+    assert.ok(
+      setup?.data.blockInstanceV2.effectiveGraph.nodes.some((member) => member.data.action === 'ModelsLoader'),
+      id,
+    );
+    const saved = exportSaved(graph);
+    const suppliers = saved.filter((node) => node.action === 'QuantizationConfigNode');
+    assert.equal(suppliers.length, 1);
+    const supplier = suppliers[0];
+    const loader = saved.find((node) => node.action === 'ModelsLoader');
+    assert.deepEqual(supplier.params.model_id.value, loader.params.repo_id.value);
+    assert.equal(loader.params.quant_config.sourceKey, 'quantization_config');
+    assert.ok(loader.params.quant_config.sourceId);
+    assert.deepEqual(
+      ['component', 'quant_type', 'bnb_4bit_quant_type', 'bnb_4bit_compute_dtype', 'bnb_4bit_use_double_quant'].map(
+        (key) => supplier.params[key].value,
+      ),
+      ['qwen_low_vram', 'bnb_4bit', 'nf4', 'bfloat16', true],
+    );
+    for (const patch of [
+      { ...expert, resourceMode: 'auto' },
+      { ...expert, quantizationMode: 'none' },
+    ]) {
+      assert.equal(
+        exportSaved(build(patch)).some((node) => node.action === 'QuantizationConfigNode'),
+        false,
+      );
+    }
+    assert.throws(() => build(expert, { ...fixture.registry, [quantizer]: undefined }), /registry is missing/);
+    const unpinned = structuredClone(capability);
+    unpinned.executionProfiles.find(
+      (profile) => profile.id === template.executionSelection.executionProfileId,
+    ).repository_revisions = [];
+    assert.throws(() => build(expert, fixture.registry, unpinned), /model artifact|model and revision/);
+  }
+});
+
 test('fresh encoding presets share one JSON supplier inside Encode Inputs and preserve existing source declarations', () => {
   const source = templates.find((t) => t.id === 'flux_redux_multi_reference');
   const template = structuredClone(source);

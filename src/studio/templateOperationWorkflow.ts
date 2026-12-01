@@ -33,6 +33,7 @@ import {
 import { resolveStudioResourceForm } from './resourcePlanner';
 import { orderedAdapterChainLinks } from './adapterChainLinks';
 import { resolveStudioExecutionSpecValues } from './executionSpecValues';
+import { modularQuantizationControls, selectedModularQuantizationPolicy } from './executionSpecs';
 import { selectedNodeWeightFormatArtifact } from './weightFormat';
 import { resolveTemplateModelSelection, templateHasAudioPrimary } from './templateModelSelection';
 import type {
@@ -448,6 +449,30 @@ export function createTemplateOperationGraph(
     graph.nodes.push(node);
     return node;
   };
+  const profile = capability.executionProfiles?.find((item) => item.id === selection.executionProfileId);
+  const quantization = selectedModularQuantizationPolicy(form, profile);
+  if (quantization) {
+    const field = owner.data.params.repo_id ?? owner.data.params.model_id;
+    const repository = field?.value ?? field?.default;
+    if (
+      ownerRole !== 'models' ||
+      !profile ||
+      !repository ||
+      typeof repository !== 'object' ||
+      !('source' in repository) ||
+      repository.source !== 'hub' ||
+      !('value' in repository) ||
+      !profile.repository_revisions?.some((pin) => pin.repo === repository.value && pin.revision === revision)
+    )
+      throw new Error('Expert quantization needs the matching reviewed modular model and revision.');
+    const supplier = utility(quantization.modular_node, 0);
+    supplier.data.studioRole = 'qwenQuantization';
+    set(supplier, ['model_id'], repository);
+    for (const [field, value] of Object.entries(modularQuantizationControls(quantization))) {
+      set(supplier, [field], value);
+    }
+    connect(supplier, ['quantization_config'], owner, ['quant_config']);
+  }
   let encodingPresentation: ((current: OperationGraph) => OperationGraph) | undefined;
   const encodingInputs = template.workflowBlockSettings?.encodingInputs;
   if (encodingInputs) {

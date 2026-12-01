@@ -10,6 +10,7 @@ import type {
   StudioMode,
   StudioModelType,
 } from './types';
+import type { StudioExpertQuantizationPolicy } from './optionalRuntimes';
 
 const SPEC_ID = /^[a-z\d][a-z\d._:-]{0,127}$/;
 const FIELD_ID = /^[A-Za-z_][A-Za-z\d_]{0,63}$/;
@@ -97,6 +98,29 @@ export function exactStudioExecutionProfileForForm(
         (profile) => profile.id === spec.executionProfileId && profile.modes.includes(form.mode),
       ) ?? [];
   return matches.length === 1 ? matches[0] : null;
+}
+
+export function selectedModularQuantizationPolicy(
+  form: Pick<StudioFormState, 'resourceMode' | 'quantizationMode'>,
+  profile: StudioExecutionProfile | null | undefined,
+) {
+  const policy = profile?.expert_quantization_policy;
+  return form.resourceMode === 'expert' &&
+    profile?.execution_path === 'modular-diffusers' &&
+    policy?.quantization_mode === form.quantizationMode
+    ? policy
+    : undefined;
+}
+
+export function modularQuantizationControls(policy: StudioExpertQuantizationPolicy) {
+  return {
+    subfolder: policy.subfolder,
+    component: policy.component,
+    quant_type: policy.quantization_mode,
+    bnb_4bit_quant_type: policy.four_bit_quant_type,
+    bnb_4bit_compute_dtype: policy.compute_dtype,
+    bnb_4bit_use_double_quant: policy.double_quant,
+  };
 }
 
 export function parseStudioExecutionSpecs(

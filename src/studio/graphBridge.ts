@@ -43,6 +43,8 @@ import {
   exactStudioExecutionProfileForForm,
   exactStudioExecutionSpecForBinding,
   exactStudioExecutionSpecForForm,
+  modularQuantizationControls,
+  selectedModularQuantizationPolicy,
 } from './executionSpecs';
 import { resolveStudioExecutionSpecValues } from './executionSpecValues';
 import {
@@ -440,12 +442,7 @@ function usesStaticExecutionSpecGraph(
 }
 
 function usesExpertProfileQuantization(form: StudioFormState) {
-  const policy = expertQuantizationPolicyForForm(form);
-  return (
-    form.resourceMode === 'expert' &&
-    form.quantizationMode === policy?.quantization_mode &&
-    exactExecutionProfileForForm(form)?.execution_path === 'modular-diffusers'
-  );
+  return Boolean(selectedModularQuantizationPolicy(form, exactExecutionProfileForForm(form)));
 }
 
 function requiredRolesForForm(form: StudioFormState): StudioGraphRole[] {
@@ -3321,12 +3318,9 @@ function applyExpertQuantizationConfig(binding: StudioGraphBinding, form: Studio
   if (!quantizationNode || !profile || !policy) return;
 
   setModelRepo(quantizationNode, profile.default_repo);
-  setParamIfPresent(quantizationNode, ['subfolder'], policy.subfolder);
-  setParamIfPresent(quantizationNode, ['component'], policy.component);
-  setParamIfPresent(quantizationNode, ['quant_type'], policy.quantization_mode);
-  setParamIfPresent(quantizationNode, ['bnb_4bit_quant_type'], policy.four_bit_quant_type);
-  setParamIfPresent(quantizationNode, ['bnb_4bit_compute_dtype'], policy.compute_dtype);
-  setParamIfPresent(quantizationNode, ['bnb_4bit_use_double_quant'], policy.double_quant);
+  for (const [name, value] of Object.entries(modularQuantizationControls(policy))) {
+    setParamIfPresent(quantizationNode, [name], value);
+  }
 }
 
 function connectBaseGraph(binding: StudioGraphBinding) {

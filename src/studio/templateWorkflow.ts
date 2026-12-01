@@ -25,7 +25,7 @@ import {
 import { getTemplateLockedSettings } from './templateExactness';
 import { isPlanningOnlyTemplate } from './templateCreationPolicy';
 import { normalizeStudioRuntimeDevice } from './runReadiness';
-import { exactStudioExecutionSpecForForm } from './executionSpecs';
+import { exactStudioExecutionSpecForForm, selectedModularQuantizationPolicy } from './executionSpecs';
 import { materializeTemplateDefaultInputs } from './templateInputs';
 import { FRESH_STAGE_CONTROL_LOAD_TIMEOUT_MS, waitForGraphNodeMeasurements } from '../workflow/graphLayout';
 import {
@@ -244,8 +244,13 @@ export async function createTemplateOperationWorkflow(
     selected?.repository,
   );
   assertWorkflowOperationContext(context);
+  const quantization = selectedModularQuantizationPolicy(
+    form,
+    capability.executionProfiles?.find((item) => item.id === selection.executionProfileId),
+  );
   const registryKeys = [
     ...(starter.authoring ?? spec).roles.map(([, key]) => key),
+    ...(quantization ? [quantization.modular_node] : []),
     ...(template.workflowBlocks?.includes('lora')
       ? ['modules.ModularDiffusers.Lora', 'modules.DiffusersImage.LoadAdapter', 'modules.DiffusersAudio.LoadAdapter']
       : []),
