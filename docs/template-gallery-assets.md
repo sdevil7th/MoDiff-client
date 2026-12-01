@@ -1320,6 +1320,14 @@ double-quantized four-bit layers in both the transformer and text encoder, and i
 the live model CPU offload hook on each component. A provider probe or a selected
 quantization option alone cannot qualify this configuration.
 
+For a text-only comparison, retain the original graph and its empty input list.
+For an edit, preserve each input file with its role and verify its hash through
+the actual source or mask connection on the image encoder. For a layered result,
+verify the backend's ordered collection, each exported file and each decoded
+layer against the original geometry. Preserve the ordered pixel hashes. When the
+old run recorded a revision fingerprint, also check every filename, size and
+content hash against the reviewed file selection for that original model set.
+
 For private resource comparisons of the registered FLUX.2-dev image and Qwen
 layered portrait, keep the submitted graph, native acknowledgment, execution
 events, terminal task and original output together. The resource reader joins

@@ -4,9 +4,71 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { checkModularNf4Placement } from './modular-nf4-resource.mjs';
 import { checkedModularResourceOutput } from './native-modular-resource-session.mjs';
-import { verifyNativeNf4ResourceObservation } from './native-nf4-resource-observations.mjs';
+import {
+  checkNf4ArtifactBodies,
+  checkNf4Media,
+  checkNf4SourceFiles,
+  verifyNativeNf4ResourceObservation,
+} from './native-nf4-resource-observations.mjs';
+import selections from '../config/retained-resource-hub-selections.v1.json' with { type: 'json' };
 import { readCanonicalEvidenceFile } from './release-contract-core.mjs';
 import { readResourceWorkloadBaseline } from './retained-resource-baseline.mjs';
+
+test('a two-input NF4 edit binds both uploaded bodies to the original source and mask roles', () => {
+  const mask = { sha256: 'a'.repeat(64), bytes: 5 };
+  const source = { sha256: 'b'.repeat(64), bytes: 8 };
+  const inputs = [
+    { role: 'maskImage', contentHash: 'sha256:bytes:' + mask.sha256, byteSize: mask.bytes },
+    { role: 'referenceImages[0]', contentHash: 'sha256:bytes:' + source.sha256, byteSize: source.bytes },
+  ];
+  const refs = [
+    { role: inputs[0].role, file: mask },
+    { role: inputs[1].role, file: source },
+  ];
+  const read = (ref) => ({ bytes: Buffer.alloc(ref.bytes) });
+  checkNf4SourceFiles(inputs, { inputs: refs }, read);
+  assert.throws(() => checkNf4SourceFiles(inputs, { inputs: refs.slice(1) }, read));
+  assert.throws(() => checkNf4SourceFiles(inputs, { inputs: refs.toReversed() }, read));
+  assert.throws(() =>
+    checkNf4SourceFiles(inputs, { inputs: refs.map((r, i) => ({ ...r, file: refs[1 - i].file })) }, read),
+  );
+  assert.throws(() => checkNf4SourceFiles(inputs, { input: source, inputs: refs }, read));
+});
+
+test('layered results need an ordered native collection and the matching preview stage', async () => {
+  const baseline = { template: { id: 'qwen_layered_portrait' }, output: { items: [{}, {}, {}] } };
+  const output = { displayType: 'image_collection', nodeId: 'preview', resolvedExecutionInputs: { nodes: [] } };
+  const read = () => assert.fail('An invalid output reached decoding');
+  await assert.rejects(checkNf4Media(baseline, output, { image: {} }, read));
+  await assert.rejects(checkNf4Media(baseline, output, { images: [] }, read));
+  await assert.rejects(
+    checkNf4Media(baseline, { ...output, displayType: 'image', mediaItems: [{}] }, { image: {} }, read),
+  );
+});
+
+test('a native revision fingerprint needs every file from the exact original model set', () => {
+  const source = selections.find((item) => item.repoId === 'Qwen/Qwen-Image-2512');
+  const baseline = {
+    model: { repoId: source.repoId, selectedRevision: source.revision, fingerprint: 'sha256:checkpoint' },
+    models: { hash: source.originalModelSetHash },
+  };
+  const bodies = source.files.map(([path, bytes, sha256]) => ({ path, bytes, sha256 }));
+  checkNf4ArtifactBodies(baseline, baseline.model, bodies);
+  assert.throws(() =>
+    checkNf4ArtifactBodies({ ...baseline, models: { hash: 'different-install' } }, baseline.model, bodies),
+  );
+  assert.throws(() =>
+    checkNf4ArtifactBodies(baseline, { ...baseline.model, fingerprint: 'different-fingerprint' }, bodies),
+  );
+  assert.throws(() => checkNf4ArtifactBodies(baseline, baseline.model, bodies.slice(1)));
+  assert.throws(() =>
+    checkNf4ArtifactBodies(
+      baseline,
+      baseline.model,
+      bodies.map((file, i) => (i === 0 ? { ...file, sha256: '0'.repeat(64) } : file)),
+    ),
+  );
+});
 
 test('modular NF4 comparisons require the two materialized models and attached model CPU hooks', () => {
   const packed = (quantizerClass, count) => ({
@@ -70,7 +132,7 @@ test(
       const find = (p, action) => p.raw.outputs[0].resolvedExecutionInputs.nodes.find((n) => n.action === action);
       for (const mutate of [
         (p) => (find(p, 'ModelsLoader').inferencePlacement.quantizedComponents.transformer.modelCpuOffloadTargets = []),
-        (p) => (find(p, 'Load').fields.source_hashes.value = ['0'.repeat(64)]),
+        ...(base.inputs.items.length ? [(p) => (find(p, 'Load').fields.source_hashes.value = ['0'.repeat(64)])] : []),
         (p) => (p.request.nodes[find(p, 'ModelsLoader').nodeId].params.quant_config.sourceKey = 'other'),
         (p) => p.request.nodes[find(p, 'Denoise').nodeId].params.num_inference_steps.value++,
         (p) => (p.events = p.events.filter((e) => e.type !== 'progress')),

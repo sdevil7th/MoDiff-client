@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 
 // Studio inserts one typed quantization supplier. The original inputs, sampler,
 // tensor connections and operation sequence still have to describe the same job.
-export function checkModularNf4Graph(candidate, baseline, output, form, layers) {
+export function checkModularNf4Graph(candidate, baseline, output, form, layers, request) {
   const graph = structuredClone(candidate);
   const original = baseline.graph.canonicalGraph;
   assert.equal(form.quantizationMode, 'bnb_4bit');
@@ -54,21 +54,36 @@ export function checkModularNf4Graph(candidate, baseline, output, form, layers) 
 
   const sources = baseline.inputs.items;
   if (sources.length) {
-    assert.equal(sources.length, 1);
-    const [file] = sources;
-    assert.equal(file.role, 'referenceImages[0]');
-    const image = owner(graph, 'modules.Image', 'Load');
-    assert.deepEqual(image.params.file.value, form.referenceImages);
+    const encoder = owner(graph, modular, 'ImageEncode');
+    const rows = output.resolvedExecutionInputs.nodes;
+    const rawEncoders = rows.filter((n) => n.module === modular && n.action === 'ImageEncode');
+    assert.equal(rawEncoders.length, 1);
+    const rawEncoder = request.nodes[rawEncoders[0].nodeId];
+    const loads = graph.nodes.filter((n) => n.module === 'modules.Image' && n.action === 'Load');
+    assert.equal(loads.length, sources.length);
     assert.equal(form.referenceImages.length, 1);
-    const capture = output.resolvedExecutionInputs.nodes.filter(
-      (node) => node.module === 'modules.Image' && node.action === 'Load',
-    );
-    assert.equal(capture.length, 1);
-    assert.deepEqual(capture[0].fields.source_hashes, {
-      source: 'literal',
-      value: [file.contentHash.replace(/^sha256:bytes:/u, '')],
-    });
-    image.params.file.value = [file.path];
+    const used = new Set();
+    for (const file of sources) {
+      const mask = file.role === 'maskImage';
+      assert.ok(mask || file.role === 'referenceImages[0]');
+      const port = mask ? 'mask_image' : 'image';
+      const binding = encoder.params[port];
+      const load = loads.find((n) => n.key === binding.sourceId);
+      assert.ok(load && !used.has(load.key));
+      used.add(load.key);
+      assert.equal(binding.sourceKey, 'image');
+      assert.deepEqual(load.params.file.value, mask ? form.maskImage : form.referenceImages);
+      const rawBinding = rawEncoder.params[port];
+      assert.equal(rawBinding.sourceKey, 'image');
+      const row = rows.find((n) => n.nodeId === rawBinding.sourceId);
+      assert.equal(row.module, 'modules.Image');
+      assert.equal(row.action, 'Load');
+      assert.deepEqual(row.fields.source_hashes, {
+        source: 'literal',
+        value: [file.contentHash.replace(/^sha256:bytes:/u, '')],
+      });
+      load.params.file.value = mask ? file.path : [file.path];
+    }
   }
   // Preview receives already decoded images; its device cannot change the sampler.
   const preview = owner(graph, 'modules.Image', 'Preview'),

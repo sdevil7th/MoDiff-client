@@ -5,19 +5,37 @@ import { canonicalGraphIdentity } from './live-proof-provenance.mjs';
 import { checkNativeResourceSession } from './native-resource-session.mjs';
 import { checkModularNf4Graph } from './modular-nf4-resource.mjs';
 
+// These image families share the 60-block transformer and text encoder. The
+// receipt must observe every packed layer separately on both components.
+const qwenNf4Layers = { transformer: 846, text_encoder: 358 };
+
 const comparisons = new Map([
   [
     'qwen_edit_plus_single_image',
     {
       type: 'QwenImageEditPlusModularPipeline',
       display: 'image',
-      modes: ['model_cpu'],
-      nf4Layers: { transformer: 846, text_encoder: 358 },
+      modes: [],
+      nf4Layers: qwenNf4Layers,
     },
   ],
-  ['qwen_layered_portrait', { type: 'QwenImageLayeredModularPipeline', display: 'image_collection', modes: ['none'] }],
-  ['high_quality', { type: 'QwenImageModularPipeline', display: 'image', modes: ['none'] }],
-  ['qwen_inpaint_object_replace', { type: 'QwenImageEditModularPipeline', display: 'image', modes: ['none'] }],
+  [
+    'qwen_layered_portrait',
+    { type: 'QwenImageLayeredModularPipeline', display: 'image_collection', modes: ['none'], nf4Layers: qwenNf4Layers },
+  ],
+  [
+    'high_quality',
+    {
+      type: 'QwenImageModularPipeline',
+      display: 'image',
+      modes: ['none'],
+      nf4Layers: qwenNf4Layers,
+    },
+  ],
+  [
+    'qwen_inpaint_object_replace',
+    { type: 'QwenImageEditModularPipeline', display: 'image', modes: ['none'], nf4Layers: qwenNf4Layers },
+  ],
   ['flux2_dev_text_to_image', { type: 'Flux2ModularPipeline', display: 'image', modes: ['model_cpu', 'group_disk'] }],
 ]);
 
@@ -61,6 +79,9 @@ export function checkedModularResourceOutput(observation, baseline) {
     expectedMediaCount: baseline.output.count,
   });
   const form = request.runtimeHints.workflowSnapshot.studioForm;
+  const nf4 = form.quantizationMode === 'bnb_4bit';
+  if (nf4) assert.ok(profile.nf4Layers, 'No measured NF4 component contract for this template');
+  else assert.equal(form.quantizationMode, 'none');
   assert.equal(request.runtimeHints.workflowSnapshot.activeTemplateId, id);
   assert.equal(output.templateId, id);
   assert.deepEqual(output.formSnapshot, form);
@@ -70,7 +91,7 @@ export function checkedModularResourceOutput(observation, baseline) {
   );
   // A Studio submission hashes the form and graph together. Native scripted
   // resource sessions use their recorded graph-only correlation instead.
-  const correlation = profile.nf4Layers
+  const correlation = nf4
     ? hashString(
         stableStringify({
           form,
@@ -100,15 +121,15 @@ export function checkedModularResourceOutput(observation, baseline) {
   const a = owner(canonical),
     b = owner(orig);
   const mode = a.params.offload_mode.value;
-  assert.ok(profile.modes.includes(mode));
+  assert.ok(nf4 ? mode === 'model_cpu' : profile.modes.includes(mode));
   assert.equal(a.params.model_type.value, type);
   assert.deepEqual(a.params.auto_offload, { value: mode !== 'none' });
   assert.equal(form.resourceMode, 'expert');
   assert.equal(form.offloadMode, mode);
   assert.equal(form.autoOffload, mode !== 'none');
-  if (profile.nf4Layers) {
+  if (nf4) {
     assert.equal(task.runtimeMeasurement.backend, 'cuda');
-    checkModularNf4Graph(canonical, baseline, output, form, profile.nf4Layers);
+    checkModularNf4Graph(canonical, baseline, output, form, profile.nf4Layers, request);
   } else {
     assert.notEqual(mode, b.params.offload_mode.value);
     for (const key of ['auto_offload', 'offload_mode']) a.params[key] = b.params[key];

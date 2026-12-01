@@ -257,7 +257,7 @@ export async function readLayerDecompositionEvidence({
   };
 }
 
-export async function verifyLayerCollection(output, refs, layers, read) {
+export async function verifyLayerCollection(output, refs, layers, read, checkDecoded) {
   assert.equal(refs.length, layers.length);
   assert.equal(output.mediaItems.length, layers.length);
   const hashes = output.mediaItems.map(({ mediaHash }) => mediaHash);
@@ -299,9 +299,11 @@ export async function verifyLayerCollection(output, refs, layers, read) {
     assert.equal(item.contentType, 'image/webp');
     const { bytes, file } = read(ref.file);
     assert.equal(item.byteSize, bytes.length);
-    const { hash, width, height } = await decodedMediaHash(file, 'image');
+    const decodedLayer = await decodedMediaHash(file, 'image');
+    const { hash, width, height } = decodedLayer;
     same([width, height], [layer.width, layer.height], 'Delivered layer geometry differs.');
     same([width, height], [item.width, item.height], 'Saved layer geometry differs.');
+    checkDecoded?.(decodedLayer, index);
     decoded.push({ hash, width, height, encodedSha256: ref.file.sha256 });
   }
   return decoded;
