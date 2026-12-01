@@ -13,8 +13,24 @@ import { useRunIssueStore } from './useRunIssueStore';
 import { useStudioStore } from './useStudioStore';
 import { runtimeProgressTarget } from '../studio/userBlocks';
 import { executionProgressFrom } from '../studio/executionProgress';
+import { readAttentionObservations, type AttentionObservation } from '../studio/attentionEvidence';
+import { useAttentionVerificationStore } from './useAttentionVerificationStore';
 
 export type Task = {
+  attentionObservations?: AttentionObservation[];
+  peakAcceleratorBytes?: number;
+  peakReservedBytes?: number;
+  hostResources?: Partial<
+    Record<
+      | 'physicalAvailableStartBytes'
+      | 'physicalAvailableEndBytes'
+      | 'commitAvailableStartBytes'
+      | 'commitAvailableEndBytes'
+      | 'processReadBytesDelta',
+      number
+    >
+  >;
+  measuredDevice?: string;
   name: string;
   queue_position?: number;
   queued_at?: number;
@@ -117,6 +133,34 @@ export function coerceTask(value: unknown): Task | undefined {
       : {};
   return {
     name: optionalString(value.name) ?? optionalString(value.task_id) ?? optionalString(value.sid) ?? 'Task',
+    attentionObservations: readAttentionObservations(value.attentionObservations),
+    peakAcceleratorBytes:
+      isRecord(value.runtimeMeasurement) && !value.runtimeMeasurement.acceleratorMeasurementError
+        ? optionalNumber(value.runtimeMeasurement.peakAllocatedBytes)
+        : undefined,
+    peakReservedBytes:
+      isRecord(value.runtimeMeasurement) && !value.runtimeMeasurement.acceleratorMeasurementError
+        ? optionalNumber(value.runtimeMeasurement.peakReservedBytes)
+        : undefined,
+    hostResources:
+      isRecord(value.runtimeMeasurement) && isRecord(value.runtimeMeasurement.hostResources)
+        ? Object.fromEntries(
+            Object.entries(value.runtimeMeasurement.hostResources).filter(
+              ([key, n]) =>
+                [
+                  'physicalAvailableStartBytes',
+                  'physicalAvailableEndBytes',
+                  'commitAvailableStartBytes',
+                  'commitAvailableEndBytes',
+                  'processReadBytesDelta',
+                ].includes(key) &&
+                typeof n === 'number' &&
+                Number.isFinite(n) &&
+                n >= 0,
+            ),
+          )
+        : undefined,
+    measuredDevice: isRecord(value.runtimeMeasurement) ? optionalString(value.runtimeMeasurement.device) : undefined,
     queue_position: optionalNumber(value.queue_position),
     queued_at: optionalNumber(value.queued_at),
     started_at: optionalNumber(value.started_at),
@@ -478,6 +522,10 @@ export const useTaskStore = create<TaskState & TaskActions>((set, get) => ({
     let recoveredFailureToOpen: string | null = null;
     recent.forEach((task) => {
       if (!task.task_id || !isTerminalTaskStatus(task.status)) return;
+      // A reconnect can miss graph_completed. The terminal worker receipt
+      // still tells us whether the armed run actually reached a sampler.
+      if (task.attentionObservations || task.status === 'failed' || task.status === 'cancelled')
+        useAttentionVerificationStore.getState().finish(task.client_run_id, task.attentionObservations);
       useFlowStore.getState().resetExecutionProgress(task.task_id);
       useStudioStore.getState().markRunContextStatus(task.task_id, task.client_run_id, task.status!);
       const failureAlreadyKnown = Boolean(useRunIssueStore.getState().failuresByTaskId[task.task_id]);
@@ -554,6 +602,7 @@ export const useTaskStore = create<TaskState & TaskActions>((set, get) => ({
     }));
   },
   markTaskFailed: (task) => {
+    useAttentionVerificationStore.getState().finish(task.client_run_id);
     const taskId = task.task_id || `failed-${Date.now()}`;
     set((state) => ({
       currentTask: state.currentTask?.task_id === taskId ? undefined : state.currentTask,

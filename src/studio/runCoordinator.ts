@@ -14,6 +14,7 @@ import {
   type WorkflowOperationContext,
 } from '../stores/useStudioStore';
 import { useTaskStore } from '../stores/useTaskStore';
+import { useAttentionVerificationStore } from '../stores/useAttentionVerificationStore';
 import { useRunIssueStore } from '../stores/useRunIssueStore';
 import { useUserBlockStore } from '../stores/useUserBlockStore';
 import { runGraph, type RunGraphResponse } from '../utils/runGraph';
@@ -360,7 +361,24 @@ export async function coordinateGraphRun({
     form: exactRunForm,
   });
   if (workflowContext) assertWorkflowOperationContext(workflowContext);
-  const response = await runGraph(sid, executionTargetNodeId, submittedGraph, executionScope);
+  // Diagnostic intent belongs to this submission only. Replaying an old graph
+  // must never re-enable a trace or change its cache/recipe identity.
+  const runtimeHints = { ...submittedGraph.runtimeHints };
+  delete runtimeHints.verifyAttention;
+  if (
+    context.workflowTabId &&
+    useAttentionVerificationStore.getState().claim(context.workflowTabId, identity.clientRunId)
+  )
+    runtimeHints.verifyAttention = true;
+  submittedGraph.runtimeHints = runtimeHints;
+  let response: RunGraphResponse;
+  try {
+    response = await runGraph(sid, executionTargetNodeId, submittedGraph, executionScope);
+    if (response.error || !response.task_id) useAttentionVerificationStore.getState().finish(identity.clientRunId);
+  } catch (error) {
+    useAttentionVerificationStore.getState().finish(identity.clientRunId);
+    throw error;
+  }
   useStudioStore.getState().attachRunResponse(response, identity.clientRunId);
   const taskId = typeof response.task_id === 'string' && response.task_id.trim() ? response.task_id : undefined;
   if (taskId) {
@@ -382,7 +400,7 @@ export async function coordinateGraphRun({
         // unresponsive. Keep the immutable submission snapshot in the local
         // activity entry so clicking a running notification can open its graph
         // immediately without depending on a /runs lookup.
-        workflow_snapshot: workflowTab?.snapshot,
+        workflow_snapshot: submittedGraph.runtimeHints?.workflowSnapshot ?? workflowTab?.snapshot,
         node_id: executionTargetNodeId,
       },
       response.error ? 'failed' : 'queued',

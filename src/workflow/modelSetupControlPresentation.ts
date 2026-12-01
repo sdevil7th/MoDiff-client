@@ -97,6 +97,8 @@ export function modelSetupControlPresentation(
   });
   let visible = { ...params };
   const activePlacementIds = new Set<string>();
+  const attentionAfterDevice = new Map<string, string>();
+  const modularPrimary: string[] = [];
   for (const control of controls) {
     const { nodeId, fieldId } = control.binding;
     const owner = leaf(nodeId);
@@ -131,12 +133,60 @@ export function modelSetupControlPresentation(
         continue;
       }
       if (
-        ['revision', 'trust_remote_code', 'attention_backend'].includes(fieldId) &&
+        ['revision', 'trust_remote_code'].includes(fieldId) &&
         control.label === declared?.label &&
         !field.fieldOptions?.controlTier
       ) {
         visible[control.controlId] = { ...field, fieldOptions: { ...field.fieldOptions, controlTier: 'advanced' } };
       }
+    }
+    if (
+      fieldId === 'attention_backend' &&
+      control.label === declared?.label &&
+      !control.mirrorBindings?.length &&
+      (nodeControlGate(nodeKey) === 'auto_offload' || nodeKey === EXECUTION_RECIPE_NODE)
+    ) {
+      const device = controls.find(
+        (candidate) =>
+          candidate.binding.nodeId === nodeId &&
+          candidate.binding.fieldId === 'device' &&
+          candidate.group === control.group,
+      );
+      const deviceValue = owner.data.params.device;
+      const suppliedDevice = hasControlSupplier(instance, owner, ['device'], graph.edges, workflowEdges);
+      const directConsumers =
+        nodeKey === EXECUTION_RECIPE_NODE
+          ? graph.edges
+              .filter(
+                (edge) =>
+                  edge.source === owner.id &&
+                  edge.sourceHandle === RECIPE_SOCKET &&
+                  edge.targetHandle === RECIPE_SOCKET,
+              )
+              .map((edge) => nodes.get(edge.target)?.data.blockProjectionNodeId)
+          : [];
+      const suppliers = workflowEdges.filter((edge) =>
+        directConsumers.some(
+          (id) => id && blockMemberHasExternalWireV2(instance, id, [RECIPE_SOCKET], 'input', [edge]),
+        ),
+      );
+      const sourceId = suppliers.length === 1 && directConsumers.length === 1 ? suppliers[0]?.source : undefined;
+      if (device) {
+        attentionAfterDevice.set(device.controlId, control.controlId);
+        if (nodeControlGate(nodeKey) === 'auto_offload' && device.group === owner.data.label?.trim())
+          modularPrimary.push(device.controlId, control.controlId);
+      }
+      visible[control.controlId] = {
+        ...field,
+        label: 'Attention',
+        fieldOptions: {
+          ...field.fieldOptions,
+          controlTier: 'main',
+          attentionControl: true,
+          attentionDevice: suppliedDevice ? undefined : (deviceValue?.value ?? deviceValue?.default),
+          attentionSourceId: sourceId,
+        },
+      };
     }
     // Portable graphs can retain the unfiltered loader schema. Use an exact,
     // unconnected selector as evidence instead of resolving a supplier or reseeding a value.
@@ -242,9 +292,13 @@ export function modelSetupControlPresentation(
         )
         .map((control) => [control.binding.fieldId, control.controlId]),
     );
-    const placement = ['offload_mode', 'device']
+    const placement = ['device', 'offload_mode']
       .map((key) => localControls.get(key))
       .filter((id): id is string => id !== undefined && activePlacementIds.has(id));
+    const device = localControls.get('device');
+    const attention = localControls.get('attention_backend');
+    if (device && attention && placement[0] === device && visible[attention]?.fieldOptions?.attentionControl)
+      placement.splice(1, 0, attention);
     if (placement.length) placementByRecipe.push(placement);
     visible = visibleGatedNodeControls(
       recipeSwitches,
@@ -266,6 +320,16 @@ export function modelSetupControlPresentation(
   }
   // A single placement section must never combine different recipes' controls.
   const placementIds = new Set(placementByRecipe.length === 1 ? placementByRecipe[0] : []);
-  const primary = Object.fromEntries([...placementIds].map((id) => [id, visible[id]!]));
-  return { params: { ...primary, ...visible }, placementIds };
+  const primary = Object.fromEntries(
+    [...placementIds, ...modularPrimary].filter((id) => visible[id]).map((id) => [id, visible[id]!]),
+  );
+  const following = new Set(attentionAfterDevice.values());
+  const ordered: Record<string, NodeParams> = { ...primary };
+  for (const [id, field] of Object.entries(visible)) {
+    if (following.has(id)) continue;
+    ordered[id] = field;
+    const attention = attentionAfterDevice.get(id);
+    if (attention && visible[attention]) ordered[attention] = visible[attention];
+  }
+  return { params: ordered, placementIds };
 }

@@ -10,6 +10,8 @@ import { coordinateGraphRun } from '../studio/runCoordinator';
 import { ensureStudioAutoPlanReadyForRun } from '../studio/useStudioRunActions';
 import { blockPreviewTargetV2, collapsedUserBlockPreviewTarget, runtimeProgressTarget } from '../studio/userBlocks';
 import { executionProgressFrom } from '../studio/executionProgress';
+import { readAttentionObservations } from '../studio/attentionEvidence';
+import { useAttentionVerificationStore } from './useAttentionVerificationStore';
 import {
   backendWorkflowTab,
   forgetBackendWorkflow,
@@ -623,6 +625,29 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
     case 'graph_completed': {
       console.info('Graph completed in', message.executionTime, 'ms');
       const completedRunContext = findStudioRunContext(message.task_id, message.client_run_id);
+      const observations = readAttentionObservations(message.attentionObservations);
+      useAttentionVerificationStore
+        .getState()
+        .finish(message.client_run_id ?? completedRunContext?.clientRunId, observations);
+      if (message.task_id && observations) {
+        const tasks = useTaskStore.getState();
+        const existing = tasks.sessionRuns.find((task) => task.task_id === message.task_id);
+        const measurement = coerceTask({ runtimeMeasurement: message.runtimeMeasurement });
+        tasks.recordTaskSnapshot(
+          {
+            name: existing?.name ?? 'Graph execution',
+            task_id: message.task_id,
+            workflow_tab_id: completedRunContext?.workflowTabId ?? existing?.workflow_tab_id,
+            client_run_id: message.client_run_id,
+            peakAcceleratorBytes: measurement?.peakAcceleratorBytes,
+            peakReservedBytes: measurement?.peakReservedBytes,
+            hostResources: measurement?.hostResources,
+            measuredDevice: measurement?.measuredDevice,
+            attentionObservations: observations,
+          },
+          'completed',
+        );
+      }
       markNodeProgressTaskTerminal(message.task_id);
       useStudioStore.getState().markRunContextStatus(message.task_id, message.client_run_id, 'completed');
       // A collapsed User/Cluster Node executes backend-owned synthetic preview
@@ -949,6 +974,7 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
           taskStore.markTaskCompleted(completedTask);
         }
       } else if (message.type === 'task_cancelled') {
+        useAttentionVerificationStore.getState().finish(eventTask?.client_run_id ?? originatingRun?.clientRunId);
         const cancelledTask =
           eventTask ??
           (message.task_id

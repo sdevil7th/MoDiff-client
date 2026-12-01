@@ -71,14 +71,18 @@ export default function StageNodeControls({
       presentation?.placementIds.has(control.controlId) ? null : (control.group ?? 'Settings');
     const groups = [...new Set(controls.map(section))].map((group) => {
       const groupControls = controls.filter((control) => section(control) === group);
+      const caption =
+        group === null
+          ? 'Runtime settings'
+          : setup
+            ? modelSetupControlGroupLabel(group, groupControls, graph, catalog, registry)
+            : group;
       return {
         key: group === null ? 'placement' : `section:${group}`,
         label:
-          group === null
-            ? 'Device and offload'
-            : setup
-              ? modelSetupControlGroupLabel(group, groupControls, graph, catalog, registry)
-              : group,
+          group !== null && presentation?.placementIds.size && caption === 'Runtime settings'
+            ? 'Loader options'
+            : caption,
         params: Object.fromEntries(
           groupControls.map((control) => [control.controlId, controlParams[control.controlId]!]),
         ),

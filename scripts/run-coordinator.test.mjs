@@ -638,6 +638,160 @@ test('out-of-order graph responses attach to their immutable submission contexts
   assert.equal(state.runContextsByClientRunId[secondClientRunId].run.taskId, 'task-second');
 });
 
+test('attention verification is transient, survives an exact cache hit and consumes only the matching fresh run', async () => {
+  const { useAttentionVerificationStore: store } = await server.ssrLoadModule(
+    '/src/stores/useAttentionVerificationStore.ts',
+  );
+  const { attentionSummary, readAttentionObservations } = await server.ssrLoadModule(
+    '/src/studio/attentionEvidence.ts',
+  );
+  const requests = [];
+  globalThis.fetch = async (_url, init) => {
+    if (!init?.body) return jsonResponse({});
+    requests.push(JSON.parse(init.body));
+    return jsonResponse({ task_id: 'attention-' + requests.length, sid: 'session-1' });
+  };
+  const tab = 'workflow-origin';
+  store.setState({ armed: {} });
+  const input = graph();
+  input.runtimeHints = { verifyAttention: true };
+  const submit = () => coordinatorModule.coordinateGraphRun({ sid: 'session-1', preparedGraph: input });
+  const first = await submit();
+  assert.equal(
+    first.submittedGraph.runtimeHints.verifyAttention,
+    undefined,
+    'reopening a saved graph cannot arm diagnostics',
+  );
+  store.getState().toggle(tab);
+  const cached = await submit();
+  assert.equal(cached.submittedGraph.runtimeHints.verifyAttention, true);
+  assert.equal(first.context.runInputHash, cached.context.runInputHash);
+  const finish = (result, attentionObservations) =>
+    websocketModule.handleWebsocketMessage(
+      {
+        type: 'graph_completed',
+        task_id: result.response.task_id,
+        client_run_id: result.context.clientRunId,
+        attentionObservations,
+        executionTime: 23,
+      },
+      { sid: 'session-1', ws: {}, getSid: () => 'session-1', setSid: () => {}, setLoopTimer: () => {} },
+    );
+  const row = {
+    nodeId: 'generate',
+    stage: 'denoiser',
+    component: 'unet',
+    status: 'cached',
+    requested: 'auto',
+    providers: [],
+    coverage: 'none',
+    sourceTaskId: 'source-id',
+  };
+  finish(cached, [row]);
+  assert.deepEqual(store.getState().armed[tab], {});
+  assert.equal(attentionSummary([row]), 'Reused output · no fresh sampling');
+  const verified = await submit();
+  const observed = {
+    ...row,
+    status: 'observed',
+    coverage: 'first_forward',
+    providers: ['_native_flash', '_native_math'],
+  };
+  finish(first, [observed]);
+  assert.equal(
+    store.getState().armed[tab].clientRunId,
+    verified.context.clientRunId,
+    'late or unrelated events cannot disarm',
+  );
+  finish(verified, [observed]);
+  assert.equal(store.getState().armed[tab], undefined);
+  const tasks = taskStoreModule.useTaskStore.getState().sessionRuns;
+  assert.deepEqual(tasks.find((task) => task.task_id === verified.response.task_id).attentionObservations, [observed]);
+  assert.equal(readAttentionObservations(null), undefined);
+  assert.deepEqual(readAttentionObservations([{ ...observed, providers: 'invalid' }]), []);
+});
+
+test('an observation stays historical after a model or device change, an outside wire or a second branch', async () => {
+  const { singleAttentionOwnerMatches } = await server.ssrLoadModule('/src/studio/attentionEvidence.ts');
+  const model = {
+    id: 'a',
+    data: {
+      module: 'modules.ModularDiffusers',
+      action: 'ModelsLoader',
+      params: { device: { value: 'cuda:0' }, repo_id: { value: 'A' } },
+    },
+  };
+  const edge = { source: 'a', target: 'sample' };
+  const saved = { nodes: [model], edges: [edge] };
+  const check = (nodes, edges = [edge], samplers = ['sample']) =>
+    singleAttentionOwnerMatches('a', saved, nodes, edges, samplers);
+  assert.equal(check([model]), true);
+  for (const key of ['device', 'repo_id']) {
+    const changed = structuredClone(model);
+    changed.data.params[key].value = 'changed';
+    assert.equal(check([changed]), false);
+  }
+  assert.equal(check([model, { ...model, id: 'b' }]), false);
+  assert.equal(check([model], [{ source: 'recipe', target: 'a' }, edge]), false);
+  assert.equal(check([model], [edge], ['other-sampler']), false);
+});
+
+test('attention comparison requires matching media bytes and sampling for both runs', async () => {
+  const { previousAttentionRun } = await server.ssrLoadModule('/src/studio/attentionEvidence.ts');
+  const row = { status: 'observed', coverage: 'first_forward' };
+  const a = {
+    id: 'A',
+    task_id: 'A',
+    workflow_tab_id: 't',
+    status: 'completed',
+    completedAtMs: 1,
+    attentionObservations: [row],
+  };
+  const b = { ...a, id: 'B', task_id: 'B', completedAtMs: 2 };
+  const image = '@data/sample.png';
+  const output = (run, attention, sha) => ({
+    taskId: run.id,
+    workflowTabId: 't',
+    repo: 'test/pinned',
+    seed: 42,
+    fieldKey: 'image',
+    nodeId: 'generate',
+    referenceImages: [image],
+    backendProvenance: { runtimeFingerprint: 'same-worker' },
+    apiGraphSnapshot: {
+      paths: [['setup', 'sample']],
+      nodes: {
+        setup: {
+          module: 'modules.ModularDiffusers',
+          action: 'ModelsLoader',
+          params: { attention_backend: { value: attention } },
+        },
+      },
+    },
+    resolvedExecutionInputs: {
+      nodes: [{ mediaEvidence: { status: 'complete', files: { file: [{ sourceValue: image, sha256: sha }] } } }],
+    },
+  });
+  const aOut = output(a, 'auto', 'a'.repeat(64));
+  const bOut = output(b, '_native_cudnn', 'a'.repeat(64));
+  assert.deepEqual(previousAttentionRun(b, [b, a], [bOut, aOut]), {
+    priorRun: a,
+    priorOutput: aOut,
+    currentOutput: bOut,
+  });
+  assert.equal(previousAttentionRun(b, [b, a], [{ ...bOut, backendProvenance: {} }, aOut]), undefined);
+  assert.equal(previousAttentionRun(b, [b, a], [output(b, 'auto', 'b'.repeat(64)), aOut]), undefined);
+  assert.equal(previousAttentionRun(b, [b, a], [{ ...bOut, resolvedExecutionInputs: undefined }, aOut]), undefined);
+  assert.equal(
+    previousAttentionRun(
+      { ...b, attentionObservations: [{ coverage: 'none', status: 'cached' }] },
+      [b, a],
+      [bOut, aOut],
+    ),
+    undefined,
+  );
+});
+
 test('Studio submission sends the same correlation identity that the store captures', async () => {
   let submittedGraph;
   globalThis.fetch = async (_url, init) => {

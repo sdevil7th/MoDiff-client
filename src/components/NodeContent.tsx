@@ -281,6 +281,10 @@ const NodeContent = memo(function NodeContent({
   const fields = activeControls.flatMap(([key, data]: [string, NodeParams]) => {
     if (decoderVisibility.get(key) === false && !data.isConnected) return [];
     const declaredLabel = data.label ?? key.charAt(0).toUpperCase() + key.slice(1);
+    const rawAttention =
+      key === 'attention_backend' &&
+      (identity === EXECUTION_RECIPE_NODE || identity === 'modules.ModularDiffusers.ModelsLoader') &&
+      (declaredLabel === 'Attention Backend' || declaredLabel === 'Attention backend');
     const bound = boundStageField(data, graphNode?.data.blockInstanceV2 ?? blockOwner?.data.blockInstanceV2);
     const label =
       utilityOperation?.continuation && key === 'reference' && declaredLabel === 'Reference Audio'
@@ -370,6 +374,15 @@ const NodeContent = memo(function NodeContent({
       step: data.step,
       fieldOptions: {
         ...data.fieldOptions,
+        ...(rawAttention
+          ? {
+              attentionControl: true,
+              attentionDevice:
+                fullParams.device?.isConnected || fullParams.device?.signal || fullParams.device?.dataSource
+                  ? undefined
+                  : (fullParams.device?.value ?? fullParams.device?.default),
+            }
+          : {}),
         ...(label !== declaredLabel ? { wrapConnectionLabel: true } : {}),
         ...(inactiveUtilityField && isConnected ? { connectionDescription: 'Unused by this operation' } : {}),
         ...(connectionNotes[key] ? { connectedControlNote: connectionNotes[key] } : {}),

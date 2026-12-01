@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { attentionSummary } from '../studio/attentionEvidence';
 import type { ReactNode } from 'react';
 import { enqueueSnackbar } from '../ui/snackbar';
 import { CheckCircle2, Clock3, RefreshCw, Square, Trash2, XCircle } from 'lucide-react';
@@ -304,6 +305,11 @@ export default function RunQueuePanel() {
                     <span className="block truncate text-xs text-modiff-subtle-text">
                       {runActivityDetailForTask(run, run.status ?? 'completed')}
                     </span>
+                    {!!run.attentionObservations?.length && (
+                      <span className="block break-words text-xs text-modiff-subtle-text">
+                        {attentionSummary(run.attentionObservations)}
+                      </span>
+                    )}
                   </span>
                   <span className="flex-none text-xs font-semibold text-modiff-subtle-text">
                     {formatRunDuration(sessionRunDuration(run))}

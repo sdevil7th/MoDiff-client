@@ -401,6 +401,20 @@ test('Model Setup subsections name built-in runtime controls and preserve author
     .nodes.find((node) => groups.visualOperationGroup(node) === 'setup').data.blockInstanceV2;
   const modularControls = modular.effectiveInterface.controls.filter((control) => control.group === 'Load Models');
   assert.ok(modularControls.some((control) => control.binding.fieldId === 'device'));
+  const modularFields = modelSetupControlParams(
+    modular,
+    blockRuntime.blockOperationGraphV2(modular),
+    blockRuntime.blockViewModelV2(modular).controlParams,
+  );
+  const runtimeFields = Object.keys(modularFields)
+    .map((id) => modularControls.find((control) => control.controlId === id)?.binding.fieldId)
+    .filter(Boolean);
+  assert.equal(runtimeFields[runtimeFields.indexOf('device') + 1], 'attention_backend');
+  const attention =
+    modularFields[modularControls.find((control) => control.binding.fieldId === 'attention_backend').controlId];
+  assert.equal(attention.label, 'Attention');
+  assert.equal(attention.fieldOptions.attentionControl, true);
+  assert.notEqual(attention.fieldOptions.controlTier, 'advanced');
   assert.equal(
     modelSetupControlGroupLabel('Load Models', modularControls, blockRuntime.blockOperationGraphV2(modular)),
     'Runtime settings',
@@ -480,20 +494,30 @@ test('direct image, audio, video and 3D setup shows effective recipe placement a
       ),
     };
     const inspector = graphNodeControlParams(setup);
-    const placementIds = ['offload_mode', 'device'].map((key) => control(recipe, key));
+    const placementIds = ['device', 'attention_backend', 'offload_mode'].map((key) => control(recipe, key));
     for (const surface of [visible(graph), inspector]) {
       assert.deepEqual(
-        Object.keys(surface).slice(0, 2),
+        Object.keys(surface).slice(0, 3),
         placementIds,
         `${pathToGraph}: effective placement comes first`,
       );
     }
+    const outsideRecipe = {
+      id: 'other-recipe',
+      source: 'upstream',
+      sourceHandle: 'execution_recipe',
+      target: setup.id,
+      targetHandle:
+        'block-crossing:input:' + encodeURIComponent(loader.data.blockProjectionNodeId) + ':execution_recipe',
+    };
+    assert.equal(visible(graph, [outsideRecipe])[placementIds[1]].fieldOptions.attentionSourceId, 'upstream');
+    assert.equal(visible(graph)[placementIds[1]].fieldOptions.attentionSourceId, undefined);
     assert.deepEqual([...modelSetupControlPresentation(instance, graph, params).placementIds], placementIds);
     assert.equal(modelSetupControlPresentation(instance, unplugged, params).placementIds.size, 0);
     assert.equal(modelSetupControlPresentation(instance, unknown, params).placementIds.size, 0);
     const custom = structuredClone(instance);
     custom.effectiveInterface.controls.find((entry) => entry.controlId === placementIds[0]).group = 'My settings';
-    assert.deepEqual([...modelSetupControlPresentation(custom, graph, params).placementIds], [placementIds[1]]);
+    assert.deepEqual([...modelSetupControlPresentation(custom, graph, params).placementIds], [placementIds[2]]);
     for (const [raw, effective] of [
       ['auto_offload', 'offload_mode'],
       ['offload_mode', 'offload_mode'],
@@ -953,7 +977,17 @@ test('Model Setup scopes VAE precedence to each owner and distinguishes base mod
       ([id]) => !placementFallbackIds.includes(id) && !inactiveRecipeIds.includes(id),
     ),
   );
-  assert.deepEqual(video.visible, otherVideoControls);
+  // Attention's caption and controls are presentation metadata. All other exposed fields stay exact.
+  const attentionId = video.instance.effectiveInterface.controls.find(
+    ({ binding }) => binding.nodeId === recipe.nodeId && binding.fieldId === 'attention_backend',
+  ).controlId;
+  const attention = video.visible[attentionId];
+  assert.equal(attention.label, 'Attention');
+  assert.equal(attention.fieldOptions.attentionControl, true);
+  assert.deepEqual(video.visible, {
+    ...otherVideoControls,
+    [attentionId]: { ...otherVideoControls[attentionId], label: 'Attention', fieldOptions: attention.fieldOptions },
+  });
 
   const [adapterExample] = stageControls('studio/flux-dev-pipeline/text-to-image--flux-lora-ghibli-story.json');
   const revisionControls = adapterExample.instance.effectiveInterface.controls.filter(

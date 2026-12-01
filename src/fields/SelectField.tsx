@@ -1,6 +1,7 @@
 // Derived from cubiq/Mellon-client and modified by the MoDiff project.
 
 import { FieldProps } from '../components/NodeContent';
+import { lazy, Suspense } from 'react';
 
 import fieldAction from '../utils/fieldAction';
 import { LoaderCircle } from 'lucide-react';
@@ -13,6 +14,8 @@ import {
   workflowDeviceLabel,
   type RuntimeOptionEntry,
 } from '../studio/runtimeOptions';
+
+const AttentionField = lazy(() => import('./AttentionField'));
 
 const OFFLOAD_LABELS: Record<string, string> = {
   none: 'Off',
@@ -136,6 +139,35 @@ export default function SelectField(props: FieldProps) {
   };
 
   useInitialFieldAction(props);
+
+  if (!multiple && fieldKey === 'attention_backend' && props.fieldOptions?.attentionControl === true) {
+    return (
+      <Suspense
+        fallback={
+          <FieldFrame dataKey={props.fieldKey} hidden={props.hidden}>
+            Loading attention settings…
+          </FieldFrame>
+        }
+      >
+        <AttentionField
+          nodeId={props.nodeId}
+          id={props.inputId ?? props.nodeId + '-' + props.fieldKey}
+          fieldKey={props.fieldKey}
+          value={String(fieldValue)}
+          choices={selectOptions}
+          onChange={handleOnChange}
+          disabled={props.disabled}
+          device={
+            typeof props.fieldOptions.attentionDevice === 'string' ? props.fieldOptions.attentionDevice : undefined
+          }
+          sourceId={
+            typeof props.fieldOptions.attentionSourceId === 'string' ? props.fieldOptions.attentionSourceId : undefined
+          }
+          hidden={props.hidden}
+        />
+      </Suspense>
+    );
+  }
 
   return (
     <FieldFrame

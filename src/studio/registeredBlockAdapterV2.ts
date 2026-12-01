@@ -281,6 +281,20 @@ function semanticNodeData(node: CustomNodeType, admission: HuggingFaceNodeLibrar
       .sort(([left], [right]) => lexicalCompare(left, right))
       .map(([fieldId, param]) => {
         const semantic = semanticParam(param, `node ${node.id}.${fieldId}`);
+        // These stock modular admissions hash their original provider list.
+        // The worker advertises additional choices at render time; adding
+        // them to the definition would break saved, already-admitted Blocks.
+        if (
+          node.data.module === 'modules.ModularDiffusers' &&
+          node.data.action === 'ModelsLoader' &&
+          fieldId === 'attention_backend' &&
+          param.runtimeOptions === 'choices' &&
+          Array.isArray(semantic.options)
+        ) {
+          semantic.options = semantic.options.filter(
+            (option) => !['_native_flash', '_native_cudnn'].includes(String(isRecord(option) ? option.value : option)),
+          );
+        }
         if (param.onSignal !== undefined)
           semantic.onSignal = jsonValue(
             sealedSignalOptions(node, fieldId, param, admission),

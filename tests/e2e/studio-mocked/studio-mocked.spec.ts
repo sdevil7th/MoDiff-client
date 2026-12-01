@@ -38378,6 +38378,8 @@ test('Model Setup keeps model actions, runtime controls and long values legible 
   await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
   const card = page.getByTestId('setup-node-' + id);
   const before = await optionalStageApi(page);
+  // The lazy stage editor must be rendered before measuring its body.
+  await card.getByRole('button', { name: 'Verify on next run' }).waitFor({ timeout: 90000 });
   await expect
     .poll(() => card.locator('[data-node-body]').evaluate((el) => el.scrollHeight - el.clientHeight))
     .toBeLessThanOrEqual(4);
@@ -38397,6 +38399,52 @@ test('Model Setup keeps model actions, runtime controls and long values legible 
   const menu = row.getByRole('button', { name: 'Connections and grouping', exact: true });
   await expect(card.getByRole('button', { name: 'Runtime settings', exact: true })).toBeVisible();
   await expect(row.getByRole('button')).toHaveCount(3);
+  const attention = card.getByRole('button', { name: 'Attention', exact: true });
+  await expect(attention).toBeVisible();
+  await expect(card.getByText('Exact kernel unverified', { exact: true })).toBeVisible();
+  await attention.click();
+  await expect(page.getByRole('option', { name: 'Use pipeline setting' })).toBeVisible();
+  await page.getByRole('option', { name: 'Choose exact provider…' }).click();
+  const exactProvider = card.getByRole('button', { name: 'Exact attention provider' });
+  await exactProvider.click();
+  await page.getByRole('option', { name: 'PyTorch math fallback' }).click();
+  await expect(card.getByRole('button', { name: 'Use Automatic' })).toBeVisible();
+  await card.getByRole('button', { name: 'Use Automatic' }).click();
+  await attention.click();
+  await page.getByRole('option', { name: 'Use pipeline setting' }).click();
+  expect((await optionalStageApi(page))['modules.ModularDiffusers.ModelsLoader'].params.attention_backend.value).toBe(
+    'inherit',
+  );
+  await attention.click();
+  await page.getByRole('option', { name: 'Automatic', exact: true }).click();
+  await card.getByRole('button', { name: 'Verify on next run' }).click();
+  await expect(inspector.getByRole('button', { name: 'Verification armed' })).toHaveAttribute('aria-pressed', 'true');
+  await inspector.getByRole('button', { name: 'Verification armed' }).click();
+  await page.route('**/runtime/attention-check', (route) =>
+    route.fulfill({
+      json: {
+        scope: 'device_probe',
+        device: 'cuda:0',
+        deviceName: 'Test GPU',
+        dtype: 'float16',
+        cases: [
+          {
+            requested: 'auto',
+            masked: false,
+            status: 'passed',
+            providers: ['_native_efficient'],
+            matchesMath: true,
+            reason: '',
+          },
+        ],
+      },
+    }),
+  );
+  await card.getByRole('button', { name: 'Check this device' }).click();
+  await expect(card.getByText('PyTorch memory-efficient SDPA · matches math reference')).toBeVisible();
+  await expect(card.getByText('Exact kernel unverified', { exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'Test GPU · device check' }).click();
+  await testInfo.attach('Attention at normal width', { body: await card.screenshot(), contentType: 'image/png' });
   await menu.click();
   await expect(page.getByRole('menu')).toBeVisible();
   await page.keyboard.press('Escape');
@@ -38445,6 +38493,74 @@ test('Model Setup keeps model actions, runtime controls and long values legible 
   );
   await testInfo.attach('Model Setup at minimum width', { body: await card.screenshot(), contentType: 'image/png' });
   expect(await optionalStageApi(page)).toEqual(before);
+  await page.evaluate(async () => {
+    const { useTaskStore } = await import('/src/stores/useTaskStore.ts');
+    const { useStudioStore } = await import('/src/stores/useStudioStore.ts');
+    const tab = useStudioStore.getState().activeWorkflowTabId!;
+    const output = (id: string, provider: string) => ({
+      id,
+      taskId: id,
+      workflowTabId: tab,
+      nodeId: 'preview',
+      fieldKey: 'image',
+      displayType: 'image',
+      url: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWEAAAAASUVORK5CYII=',
+      prompt: 'Diagnostic swatch',
+      repo: 'test/pinned',
+      seed: 32,
+      referenceImages: [],
+      backendProvenance: { runtimeFingerprint: 'same-worker' },
+      apiGraphSnapshot: {
+        nodes: {
+          setup: {
+            module: 'modules.ModularDiffusers',
+            action: 'ModelsLoader',
+            params: { attention_backend: { value: provider } },
+          },
+        },
+        paths: [['setup', 'sample']],
+      },
+    });
+    const runs = ['current', 'previous'].map((id, i) => ({
+      id,
+      task_id: id,
+      name: 'Attention comparison',
+      workflow_tab_id: tab,
+      status: 'completed' as const,
+      createdAtMs: 2 - i,
+      completedAtMs: 2 - i,
+      durationMs: 5000 + i * 2000,
+      peakAcceleratorBytes: (i + 1) * 1024 ** 3,
+      phase_timings: { denoising: 2 + i },
+      hostResources: { processReadBytesDelta: 3 * 1024 ** 3 },
+      attentionObservations: [
+        {
+          nodeId: 'sample',
+          stage: 'denoiser' as const,
+          component: 'transformer',
+          status: 'observed' as const,
+          coverage: 'first_forward' as const,
+          requested: 'auto',
+          providers: [i ? '_native_math' : '_native_cudnn'],
+        },
+      ],
+    }));
+    useTaskStore.setState({ sessionRuns: runs });
+    useStudioStore.setState({
+      outputs: [output('current', '_native_cudnn'), output('previous', 'auto')] as unknown as ReturnType<
+        typeof useStudioStore.getState
+      >['outputs'],
+    });
+  });
+  await card.getByRole('button', { name: 'Run details', exact: true }).click();
+  await card.getByRole('button', { name: 'Compare with previous run', exact: true }).click();
+  await expect(card.getByRole('button', { name: 'Open previous output image' })).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Open current output image' })).toBeVisible();
+  const previous = card.getByRole('figure').filter({ hasText: 'Previous output' });
+  await expect(previous.getByText('7.0 s elapsed')).toBeVisible();
+  await expect(previous.getByText('Peak device allocation 2.00 GiB')).toBeVisible();
+  await expect(previous.getByText('Process I/O read 3.00 GiB')).toBeVisible();
+  await expect(previous.getByText('denoising · 3.0 s')).toBeVisible();
 });
 
 test('optional Model Setup and Image Output preserve native stages, task review, separate, Undo and reusable save', async ({

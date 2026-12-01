@@ -16,6 +16,14 @@ The normal local addresses are:
 
 The launcher prints the actual client URL. A different Vite port is normal when `5173` is occupied.
 
+## Check Attention In A Workflow
+
+Open **Model Setup → Runtime settings → Attention** on a supported Diffusers workflow. **Automatic** lets the runtime select a provider. **Use pipeline setting** preserves a saved loader's inherited behavior. **Require PyTorch FlashAttention** selects that exact backend when the route declares it. **Choose exact provider** shows the alternatives declared for this field, including NVIDIA cuDNN where available. A connected recipe owns its settings. Use **Edit connected recipe** to change them.
+
+**Check this device** runs small masked and unmasked operations in the execution worker. Results show which providers it observed and whether the output matched a math reference. **Verify on next run** instead traces the first denoiser forward in an actual workflow. An output-cache hit keeps verification armed for fresh sampling. Open **Run details** to see the requested provider, the operators observed per denoiser, the source of a cached result and available timings. Older records can show **Exact kernel unverified**. **Compare with previous run** looks for a traced run with matching submitted inputs in the same workflow's session history.
+
+For a matched pair, compare the two recorded images, sampling phases, elapsed time and available memory readings. File-backed inputs need matching content hashes. The comparison requires the same recorded worker and submitted settings except for attention. The process read counter measures operating-system I/O and can include cached reads. Earlier runs can omit these measurements.
+
 ## Choose How To Start
 
 When the canvas is empty, the task launcher offers common guided entry points:

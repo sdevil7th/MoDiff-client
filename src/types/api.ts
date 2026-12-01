@@ -41,6 +41,7 @@ export type ApiGraphLoopExport = {
 };
 
 export type ApiGraphRuntimeHints = {
+  verifyAttention?: boolean;
   executionPurpose?: AncillaryExecutionPurpose;
   /**
    * Correlation and workflow fields are attached to every graph submission.
@@ -292,6 +293,8 @@ export type NotificationWebsocketMessage = BaseWebsocketMessage<'notification'> 
 };
 
 export type GraphCompletedWebsocketMessage = BaseWebsocketMessage<'graph_completed'> & {
+  attentionObservations?: unknown;
+  runtimeMeasurement?: unknown;
   task_id?: string | null;
   client_run_id?: string;
   run_input_hash?: string;
