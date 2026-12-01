@@ -59,19 +59,30 @@ export type AppliedAdapters =
       stateSha256: string;
     }
   | { schemaVersion: 1; status: 'unavailable' | 'truncated'; reason: string };
-type InferencePlacement = {
+type ModularPlacement = {
   schemaVersion: 1;
-  source: 'upscaler-inference';
-  modelClass: string;
-  floatingDtypes: string[];
-  devices: string[];
-  parameterCount: number;
-  nonFloatingParameters: number;
-  quantizedTensors: number;
-  hookedModules: number;
-  autocastEnabled: boolean;
-  batches: number;
+  source: 'modular-loader';
+  device: string;
+  components: Record<
+    string,
+    'resident' | 'group_cpu_leaf' | 'group_cpu_block' | 'group_disk_leaf' | 'group_disk_block'
+  >;
 };
+type InferencePlacement =
+  | ModularPlacement
+  | {
+      schemaVersion: 1;
+      source: 'upscaler-inference';
+      modelClass: string;
+      floatingDtypes: string[];
+      devices: string[];
+      parameterCount: number;
+      nonFloatingParameters: number;
+      quantizedTensors: number;
+      hookedModules: number;
+      autocastEnabled: boolean;
+      batches: number;
+    };
 
 export type ResolvedExecutionInputs = {
   schemaVersion: 1;
@@ -669,6 +680,29 @@ function textGenerationInputValue(key: string, value: InputValue): boolean {
 }
 
 function isInferencePlacement(value: unknown, scope: string): value is InferencePlacement {
+  if (scope === 'ModularDiffusers.ModelsLoader') {
+    if (
+      !record(value) ||
+      !exactKeys(value, ['schemaVersion', 'source', 'device', 'components']) ||
+      value.schemaVersion !== 1 ||
+      value.source !== 'modular-loader' ||
+      typeof value.device !== 'string' ||
+      !/^(cpu|cuda:[0-9]{1,3}|mps(?::[0-9]{1,3})?)$/u.test(value.device) ||
+      !record(value.components)
+    )
+      return false;
+    const entries = Object.entries(value.components);
+    return (
+      entries.length > 0 &&
+      entries.length <= 64 &&
+      entries.every(
+        ([name, mode]) =>
+          /^[a-z][a-z0-9_]{0,63}$/u.test(name) &&
+          typeof mode === 'string' &&
+          /^(resident|group_(cpu|disk)_(leaf|block))$/u.test(mode),
+      )
+    );
+  }
   if (scope !== 'Spandrel.Upscaler' && scope !== 'Video.UpscaleVideo') return false;
   if (
     !record(value) ||

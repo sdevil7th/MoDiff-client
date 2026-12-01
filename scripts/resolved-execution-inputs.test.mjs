@@ -3415,3 +3415,39 @@ test('an upscaler observation survives restore and remains scoped to the origina
   observation.devices = ['cuda:0/unknown'];
   assert.equal(inputs.coerceResolvedExecutionInputs(capture, identity), undefined);
 });
+
+test('a modular placement observation keeps measured component roles across a saved run', () => {
+  const capture = receipt();
+  capture.summary = {};
+  const observation = {
+    schemaVersion: 1,
+    source: 'modular-loader',
+    device: 'cuda:0',
+    components: { language_model: 'group_cpu_leaf', transformer: 'group_cpu_block', vocoder: 'resident' },
+  };
+  capture.nodes = [
+    {
+      nodeId: 'models',
+      module: 'modules.ModularDiffusers',
+      action: 'ModelsLoader',
+      fields: {},
+      omittedFields: {},
+      inferencePlacement: observation,
+    },
+  ];
+  const identity = { taskId: capture.taskId, attemptIndex: capture.attemptIndex, nodeId: capture.nodeId };
+  assert.deepEqual(inputs.coerceResolvedExecutionInputs(capture, identity), capture);
+  for (const override of [
+    { components: {} },
+    { components: { transformer: 'auto' } },
+    { components: { '/cache/weights': 'resident' } },
+    { device: ['cuda:0'] },
+    { path: 'local' },
+  ]) {
+    capture.nodes[0].inferencePlacement = { ...observation, ...override };
+    assert.equal(inputs.coerceResolvedExecutionInputs(capture, identity), undefined);
+  }
+  capture.nodes[0].inferencePlacement = observation;
+  capture.nodes[0].action = 'Denoise';
+  assert.equal(inputs.coerceResolvedExecutionInputs(capture, identity), undefined);
+});
