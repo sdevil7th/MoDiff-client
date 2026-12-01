@@ -3,6 +3,25 @@ import { createHash } from 'node:crypto';
 import { canonicalGraphIdentity } from './live-proof-provenance.mjs';
 import { checkNativeResourceSession } from './native-resource-session.mjs';
 
+// These loader observations come from installed Diffusers hooks or the devices
+// of the component's real parameters and buffers after placement.
+export function checkModularResourcePlacement(row, type, mode, device) {
+  let expected;
+  if (type === 'Flux2ModularPipeline' && mode === 'group_disk') {
+    expected = { text_encoder: 'group_disk_block', transformer: 'group_disk_block', vae: 'group_cpu_leaf' };
+  } else if (type === 'QwenImageLayeredModularPipeline' && mode === 'none') {
+    expected = { text_encoder: 'resident', transformer: 'resident', vae: 'resident' };
+  } else {
+    return;
+  }
+  assert.deepEqual(row.inferencePlacement, {
+    schemaVersion: 1,
+    source: 'modular-loader',
+    device,
+    components: expected,
+  });
+}
+
 // Resource comparisons use the original locked graph. The native /graph API
 // stores the visual graph on its output, but a browser usually supplies the
 // apiGraphSnapshot. Join the actual POST to its native ack and executed rows
@@ -90,6 +109,7 @@ export function checkedModularResourceOutput(observation, baseline) {
       for (const k of ['dtype', 'device', 'offload_mode', 'auto_offload', 'revision', 'model_type']) {
         assert.deepEqual(row.fields[k], { source: 'literal', value: node.params[k].value });
       }
+      checkModularResourcePlacement(row, type, mode, node.params.device.value);
     }
   }
   assert.ok(task.runtimeMeasurement.elapsedSeconds > 0 && task.runtimeMeasurement.peakAllocatedBytes > 0);

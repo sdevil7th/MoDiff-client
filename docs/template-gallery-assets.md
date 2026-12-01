@@ -1299,8 +1299,11 @@ match after restoring the two loader offload fields. Each model stage must have
 recomputed and the denoiser must have reported its final step. The report also
 binds peak accelerator allocation, elapsed time and every exported image to the
 completed task. A completed configuration shows that the loader consumed the
-specified policy. Physical residency and per-layer hook measurements require
-their own runtime observations.
+specified policy. FLUX.2-dev group-disk also requires loader-time observations
+of block-level disk hooks on the transformer and text encoder, and leaf-level CPU
+hooks on the VAE. Qwen layered portrait resident requires the loader to observe
+all three components on the selected device. Per-layer transfer timings require
+a separate trace.
 
 Cross-machine FLUX.2-dev comparison uses the original app's complete install and
 35-file selection, the immutable Hub revision, and verified bodies of the current

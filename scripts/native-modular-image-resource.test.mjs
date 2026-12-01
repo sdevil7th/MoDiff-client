@@ -9,7 +9,7 @@ import {
   sha256Value,
 } from './live-proof-provenance.mjs';
 import { canonicalJsonHash } from './canonical-json.mjs';
-import { checkedModularResourceOutput } from './native-modular-resource-session.mjs';
+import { checkedModularResourceOutput, checkModularResourcePlacement } from './native-modular-resource-session.mjs';
 import { workerGraphHash } from './observed-workflow-auto-resource.mjs';
 import {
   observedNativeModularImageProofMatches,
@@ -346,6 +346,12 @@ function residentLayerSession() {
   const hints = request.runtimeHints,
     form = hints.workflowSnapshot.studioForm;
   const captured = output.resolvedExecutionInputs.nodes.find((r) => r.nodeId === 'models');
+  captured.inferencePlacement = {
+    schemaVersion: 1,
+    source: 'modular-loader',
+    device: 'cuda:0',
+    components: { transformer: 'resident', vae: 'resident', text_encoder: 'resident' },
+  };
   form.resourceMode = hints.resourceMode = task.runtimePreparation.resourceMode = 'expert';
   hints.workflowSnapshot.activeTemplateId = output.templateId = baseline.template.id;
   form.offloadMode = request.nodes.models.params.offload_mode.value = captured.fields.offload_mode.value = 'none';
@@ -402,6 +408,9 @@ test('joins the actual native session to the distinct retained portrait and veri
       s.ack.task_id = 'elsewhere';
     },
     (s) => {
+      delete s.raw.outputs[0].resolvedExecutionInputs.nodes.find((n) => n.action === 'ModelsLoader').inferencePlacement;
+    },
+    (s) => {
       s.raw.outputs[0].apiGraphSnapshot = {};
     },
     (s) => {
@@ -428,6 +437,40 @@ test('joins the actual native session to the distinct retained portrait and veri
     const invalid = structuredClone(session);
     change(invalid);
     assert.throws(() => checkedModularResourceOutput(invalid, baseline));
+  }
+});
+
+test('FLUX.2 disk offload binds the actual installed hooks on all three tensor owners', () => {
+  const placement = {
+    schemaVersion: 1,
+    source: 'modular-loader',
+    device: 'cuda:0',
+    components: { transformer: 'group_disk_block', text_encoder: 'group_disk_block', vae: 'group_cpu_leaf' },
+  };
+  const verify = (observation) =>
+    checkModularResourcePlacement({ inferencePlacement: observation }, 'Flux2ModularPipeline', 'group_disk', 'cuda:0');
+  verify(placement);
+  assert.throws(() => verify(undefined));
+  for (const alter of [
+    (p) => {
+      delete p.components.transformer;
+    },
+    (p) => {
+      p.components.vae = 'group_disk_block';
+    },
+    (p) => {
+      p.components.text_encoder = 'resident';
+    },
+    (p) => {
+      p.source = 'requested';
+    },
+    (p) => {
+      p.device = 'cpu:0';
+    },
+  ]) {
+    const changed = structuredClone(placement);
+    alter(changed);
+    assert.throws(() => verify(changed));
   }
 });
 
