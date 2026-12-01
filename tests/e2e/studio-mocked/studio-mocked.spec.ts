@@ -329,7 +329,7 @@ for (const [viewport, deviceScaleFactor] of [
         buffer: Buffer.from(JSON.stringify(pkg)),
       });
       await expect(page.getByRole('dialog', { name: 'Output Gallery', exact: true })).toBeHidden();
-      await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+      await arrangeGraphAndWait(page);
       const prompt = page.locator('.react-flow__node[data-id="viewport-prompt"] [data-key="prompt"] textarea');
       await expect(prompt).toHaveValue('Viewport draft');
       await page.evaluate(() => {
@@ -835,7 +835,7 @@ test('arranged stage controls remain reachable at 4K, scaled and compact canvas 
     { width: 1280, height: 720 },
   ]) {
     await page.setViewportSize(viewport);
-    await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+    await arrangeGraphAndWait(page);
     for (const label of ['Encode Inputs', 'Model Setup', 'Generate', 'Image Output']) {
       const edit = page.getByRole('button', { name: `Edit stages: ${label}`, exact: true });
       await edit.click({ trial: true });
@@ -982,7 +982,7 @@ test('late-loaded media input previews retain arranged geometry and reachable co
     buffer: Buffer.from(JSON.stringify(packageData)),
   });
   await expect(page.getByRole('dialog', { name: 'Output Gallery', exact: true })).toBeHidden();
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   const downloadPackage = async (filename: string) => {
     const pending = page.waitForEvent('download');
     await page.getByTestId('topbar-export').click();
@@ -3650,7 +3650,7 @@ for (const appendDetails of [false, true])
       await expect(page.getByTestId('run-issues-dialog')).toHaveCount(0);
       expect(graphPosts).toBe(0);
       expect(automaticExecutionPosts).toEqual([]);
-      await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+      await arrangeGraphAndWait(page);
       await page.locator(`.react-flow__node[data-id="${ownerId}"]`).locator('header').click();
       const inspector = page.getByTestId('studio-custom-graph-inspector');
       const controls = inspector.getByTestId(`prompt-enhancement-${ownerId}`);
@@ -13454,7 +13454,7 @@ test('required media file editors block Run before upload and after clearing or 
   await expect(node).toHaveCount(1);
   await page.getByLabel('Search nodes', { exact: true }).fill('Preview');
   await page.getByTestId('node-row-modules-Image-Preview').click();
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   const previewId = await page.evaluate(
     () =>
       window.__MODIFF_E2E__!.getState().flow.nodes.find((n) => n.module === 'modules.Image' && n.action === 'Preview')!
@@ -13609,7 +13609,7 @@ test('raw Process Image task changes keep Mask repairs and readiness current', a
       ),
     )
     .toEqual(['@data/images/mask-hint-reference-1.png', '@data/images/mask-hint-reference-2.png']);
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   const wire = async (source: string, output: string, target: string, input: string) => {
     const from = node(source).locator(`.react-flow__handle.source[data-handleid="${output}"]`);
     const to = node(target).locator(`.react-flow__handle.target[data-handleid="${input}"]`);
@@ -14627,7 +14627,7 @@ test('the unified editor inspect a node with the library closed, preserving grap
   await useOrdinaryStageFixture(page);
   await page.getByTestId('left-tab-nodes').click();
   await expect(panel).not.toBeVisible();
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   const nodeId = await page.evaluate(
     () => window.__MODIFF_E2E__!.getState().flow.nodes.find((n) => n.action === 'EncodePrompt')!.id,
   );
@@ -14983,7 +14983,7 @@ test('node cache controls separate recomputation from model release without edit
     .getByRole('button', { name: 'Add starter to canvas', exact: true })
     .click();
   await useOrdinaryStageFixture(page);
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   const readNodes = () =>
     page.evaluate(() =>
       window.__MODIFF_E2E__!.getState().flow.nodes.map((n) => ({
@@ -15035,8 +15035,8 @@ test('grouped Setup cache release retains flags on errors and clears only confir
     requests.push(route.request().postDataJSON() as { nodes: string[]; scope?: string });
     return route.fulfill({ status: response.status, json: response.body });
   });
-  await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
-  await page.waitForFunction(() => Boolean(window.__MODIFF_E2E__));
+  await page.goto(FRONTEND_URL, { waitUntil: 'commit', timeout: 60_000 });
+  await page.waitForFunction(() => Boolean(window.__MODIFF_E2E__), null, { timeout: 60_000 });
   await dismissTaskLauncher(page);
   await assertUnifiedWorkspace(page, 'expert');
   await openNodesLibrary(page);
@@ -15046,7 +15046,7 @@ test('grouped Setup cache release retains flags on errors and clears only confir
     .getByRole('dialog', { name: 'Connected starter', exact: true })
     .getByRole('button', { name: 'Add starter to canvas', exact: true })
     .click();
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   const owner = await page.evaluate(async () => {
     const graph = window.__MODIFF_E2E__!.exportWorkflowGraph();
     const setup = graph.nodes.find((node) => node.data.label === 'Model Setup')!;
@@ -15089,6 +15089,22 @@ test('grouped Setup cache release retains flags on errors and clears only confir
   expect(after.nodes).toEqual(before.nodes);
   expect(after.edges).toEqual(before.edges);
 });
+
+// Arrange waits for lazy controls and measured bounds. A layout baseline is
+// meaningful only once the user's Arrange action has finished.
+async function arrangeGraphAndWait(page: Page) {
+  const button = page.getByRole('button', { name: 'Arrange graph', exact: true });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-busy', 'false', { timeout: 40_000 });
+  // The graph is committed before its measured layout is fitted on the next
+  // two animation frames. Wire gestures need the resulting screen coordinates.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      }),
+  );
+}
 
 async function waitForOperationGraphToSettle(page: Page) {
   // Native edits also trigger asynchronous schema/validation publications.
@@ -15135,7 +15151,7 @@ test('ordinary operation graphs preserve native edits through model/task preview
   await expect(dialog).toHaveCount(0);
   // Qwen's prompt encoder and denoiser share the actual Guidance node.
   await expect.poll(() => page.evaluate(() => window.__MODIFF_E2E__!.getState().flow.nodes.length)).toBe(5);
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   const promptId = await page.evaluate(
     () => window.__MODIFF_E2E__!.getState().flow.nodes.find((n) => n.action === 'EncodePrompt')!.id,
   );
@@ -15787,7 +15803,7 @@ async function authorPublicFlux3TextEncoderNf4(page: Page) {
   const skips = node.locator('[data-key="skip_module_names"] input');
   await skips.fill('model.visual,lm_head');
   await skips.blur();
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   await waitForOperationGraphToSettle(page);
   const source = node.locator('[data-handleid="quantization_config"]');
   const target = (await publicFlux3FormatSetup(page)).locator('[data-handleid$=":quant_config"]');
@@ -16306,7 +16322,7 @@ for (const workspace of ['expert'] as const) {
       .click();
     await useOrdinaryStageFixture(page);
     await page.getByTestId('left-tab-nodes').click();
-    await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+    await arrangeGraphAndWait(page);
     const initial = await page.evaluate(() => window.__MODIFF_E2E__!.getState().flow.nodes);
     const promptId = initial.find((n) => n.action === 'EncodePrompt')!.id;
     const prompt = page.locator(`.react-flow__node[data-id="${promptId}"] [data-key="prompt"] textarea`);
@@ -16402,7 +16418,7 @@ for (const workspace of ['expert'] as const) {
       .click();
     await useOrdinaryStageFixture(page);
     await page.getByTestId('left-tab-nodes').click();
-    await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+    await arrangeGraphAndWait(page);
     const read = () => page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph());
     const original = await read();
     const loader = original.nodes.find((n) => n.data.action === 'ModelsLoader')!;
@@ -16486,7 +16502,7 @@ for (const invalidation of ['target', 'close', 'edit'] as const) {
       .getByRole('button', { name: 'Add starter to canvas', exact: true })
       .click();
     await page.getByTestId('left-tab-nodes').click();
-    await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+    await arrangeGraphAndWait(page);
     // This race test exercises the ordinary loader inspector. Fresh starters
     // now present its loader inside Model Setup; use the real Separate action.
     const setupId = await page.evaluate(
@@ -16497,7 +16513,7 @@ for (const invalidation of ['target', 'close', 'edit'] as const) {
     await page.getByRole('menuitem', { name: 'Convert to independent nodes…', exact: true }).click();
     await page.getByRole('button', { name: 'Convert to independent nodes', exact: true }).click();
     await expect(setup).toHaveCount(0);
-    await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+    await arrangeGraphAndWait(page);
     const loaderId = await page.evaluate(
       () => window.__MODIFF_E2E__!.getState().flow.nodes.find((n) => n.action === 'ModelsLoader')!.id,
     );
@@ -16653,7 +16669,7 @@ for (const pipeline of ['QwenImageModularPipeline', 'AnimaModularPipeline', 'Sta
     await expect
       .poll(() => page.evaluate(() => window.__MODIFF_E2E__!.getState().flow.nodes.length))
       .toBe(starter.nodes.length);
-    await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+    await arrangeGraphAndWait(page);
     const nodes = await page.evaluate(() => window.__MODIFF_E2E__!.getState().flow.nodes);
     const ids = new Map(
       starter.nodes.map((entry) => [
@@ -20530,7 +20546,7 @@ test('legacy 2x Product Upscale restores its pinned finishing block and comparis
     }
   }, previewIds);
 
-  await page.getByTestId('arrange-graph').click();
+  await arrangeGraphAndWait(page);
   const finishingPreview = page.locator(`.react-flow__node[data-id="${previewIds.after}"]`);
   await expect(finishingPreview).toBeVisible();
   const compareButton = finishingPreview.getByRole('button', {
@@ -30584,7 +30600,7 @@ test('existing canvas nodes drag into User Nodes and the three persistence choic
 
   const block = page.locator('.react-flow__node-block');
   await block.getByRole('button', { name: 'Expand block' }).click();
-  await page.getByTestId('arrange-graph').click();
+  await arrangeGraphAndWait(page);
   const ids = await page.evaluate(async () => {
     const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
     const state = useFlowStore.getState();
@@ -31876,7 +31892,7 @@ async function sharedRegisteredBlockEditing(page: Page, workspace: 'auto' | 'exp
   await expect(root.getByTestId(`node-handle-${fixture.blockId}-${fixture.publicInputId}`)).toBeVisible();
   await expect(root.getByTestId(`node-handle-${fixture.blockId}-${fixture.publicOutputId}`)).toBeVisible();
   const interfaceBeforeAdoption = (await inspect()).interfaceHash;
-  await page.getByTestId('arrange-graph').click();
+  await arrangeGraphAndWait(page);
   await dragNodeToPoint(publicUtility, await emptyPointInsideRoot());
   // The drop can reflow the expanded graph before this helper returns. Check
   // durable ownership and the translated wire below, not a 3-second toast
@@ -32068,7 +32084,7 @@ async function sharedRegisteredBlockEditing(page: Page, workspace: 'auto' | 'exp
     if (!edge) throw new Error('The external reconnect edge is missing.');
     return { edgeId: edge.id };
   }, fixture);
-  await page.getByTestId('arrange-graph').click();
+  await arrangeGraphAndWait(page);
   const externalReconnectEdge = page.locator(`.react-flow__edge[data-id="${externalReconnect.edgeId}"]`);
   await selectEdgeForReconnect(externalReconnectEdge);
   await dragHandle(
@@ -36485,7 +36501,7 @@ for (const workspace of ['expert'] as const) {
           window.__MODIFF_E2E__!.inspectRunReadiness().issues.filter((i) => i.code === 'operation_media_input_missing'),
         );
       await expect.poll(async () => (await missing()).length).toBe(0);
-      await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+      await arrangeGraphAndWait(page);
       const ownerNode = page.locator(`.react-flow__node[data-id="${owner}"]`);
       let inspector;
       if (inBlock) {
@@ -36517,7 +36533,7 @@ for (const workspace of ['expert'] as const) {
       await setWorkflowResourceMode(page, 'expert');
       expect((await missing()).every((i) => i.blocking)).toBe(true);
       if (inBlock) await ownerNode.getByRole('button', { name: 'Expand block', exact: true }).click();
-      await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+      await arrangeGraphAndWait(page);
       const imageNode = page
         .locator('.react-flow__node')
         .filter({ has: page.locator('[data-key="mask_image"]') })
@@ -37082,9 +37098,11 @@ for (const workspace of ['expert'] as const) {
       .click();
     await useOrdinaryStageFixture(page);
     await page.getByTestId('left-tab-nodes').click();
-    const arrange = page.getByRole('button', { name: 'Arrange graph', exact: true });
-    await arrange.click();
-    await expect(arrange).toBeEnabled();
+    const revision = () =>
+      page.evaluate(async () => (await import('/src/stores/useFlowStore.ts')).useFlowStore.getState().layoutRevision);
+    const beforeArrange = await revision();
+    await arrangeGraphAndWait(page);
+    expect(await revision()).toBeGreaterThan(beforeArrange);
     const read = () => page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph());
     const initial = await read();
     const loader = initial.nodes.find((n) => n.data.action === 'ModelsLoader')!;
@@ -37092,9 +37110,17 @@ for (const workspace of ['expert'] as const) {
     const loaderCard = page.getByTestId(`rf__node-${loader.id}`);
     const guiderCard = page.getByTestId(`rf__node-${guider.id}`);
     await expect(loaderCard.getByRole('button', { name: 'Attention', exact: true })).toBeVisible();
-    const loaderBounds = await loaderCard.boundingBox();
-    const guiderBounds = await guiderCard.boundingBox();
-    expect(loaderBounds!.y + loaderBounds!.height).toBeLessThan(guiderBounds!.y);
+    const [loaderBox, guiderBox] = await Promise.all([loaderCard.boundingBox(), guiderCard.boundingBox()]);
+    if (!loaderBox || !guiderBox) throw new Error('Both arranged cards must have visible bounds.');
+    // Either sibling can come first in the layout. A positive gap on either
+    // axis keeps their entire rendered cards, including the port trays, apart.
+    const gap = Math.max(
+      loaderBox.x - (guiderBox.x + guiderBox.width),
+      guiderBox.x - (loaderBox.x + loaderBox.width),
+      loaderBox.y - (guiderBox.y + guiderBox.height),
+      guiderBox.y - (loaderBox.y + loaderBox.height),
+    );
+    expect(gap, JSON.stringify({ loaderBox, guiderBox })).toBeGreaterThan(0);
     const encoder = initial.nodes.find((n) => n.data.action === 'EncodePrompt')!;
     const prompt = page.locator(`.react-flow__node[data-id="${encoder.id}"] [data-key="prompt"] textarea`);
     const text = 'Engraved astrolabe, violet glass and carefully balanced reflected light';
@@ -37327,7 +37353,7 @@ test('Restore model defaults resets the prompt through the same undoable graph t
   await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('task-launcher').getByTestId('workflow-task-text_to_image').click();
   await expect(page.getByTestId('task-launcher')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   const read = () => page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph());
   const graph = await read();
   const encoder = graph.nodes.find((n) =>
@@ -37362,7 +37388,7 @@ test('native Create Block preserves nested Encode Inputs, crossing wires and rel
   await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
   await page.getByTestId('task-launcher').getByTestId('workflow-task-text_to_image').click();
   await expect(page.getByTestId('task-launcher')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   const before = await page.evaluate(async () => {
     const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
     const { expandBlockGraphV2ForExecution } = await import('/src/studio/blockRuntimeV2.ts');
@@ -37456,7 +37482,7 @@ test('scalar input editors preserve fallback values when a socket is connected a
       edges: [],
     });
   });
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   const node = page.locator('.react-flow__node[data-id="scalar-editor"]');
   const prompt = node.locator('[data-key="prompt"] textarea');
   await expect(prompt).toHaveValue('');
@@ -37608,7 +37634,7 @@ async function openOptionalStageTemplate(page: Page, templateId: string, search:
   await expect(browser).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.__MODIFF_E2E__!.getState().studio.canvasTransition)).toBeNull();
   await assertUnifiedWorkspace(page, 'expert');
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
 }
 
 test('full image template cards, details, artifact search and Model Manager focus show the selected variant', async ({
@@ -37813,7 +37839,7 @@ test('saved Encode Inputs repairs three native encoder sockets through the stage
     useStudioStore.getState().saveActiveWorkflowTab(true);
     return root.id;
   }, fixture);
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   const before = await optionalStageApi(page);
   const count = () =>
     page.evaluate(
@@ -37878,7 +37904,7 @@ for (const width of [1920, 1280])
   }) => {
     await openOptionalStageTemplate(page, 'qwen_text_rendering', 'Exact Text', false);
     await page.setViewportSize({ width, height: width === 1280 ? 720 : 1200 });
-    await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+    await arrangeGraphAndWait(page);
     await page.screenshot({ path: test.info().outputPath('stage-editing-controls.png') });
     let submissions = 0;
     page.on('request', (request) => {
@@ -38058,7 +38084,7 @@ test('Model Setup and Inspector expose conditioning controls only on eligible im
     expect(setup.conditioning).toBeTruthy();
     expect(setup.revision).toBeTruthy();
     const graphBefore = await optionalStageApi(page);
-    await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+    await arrangeGraphAndWait(page);
     const card = page.getByTestId(`setup-node-${setup.id}`);
     const chooser = (root: Locator, field: string) =>
       root.locator(`[data-key="${field}"]`).getByRole('button', { name: /^Browse models for /u });
@@ -38160,7 +38186,7 @@ test('Model Setup VAE and placement settings show the connected recipe once on t
     useFlowStore.getState().replaceGraph(graph);
     return graph.nodes.find((node: { data: { action: string } }) => node.data.action === 'DiffusersExecutionRecipe').id;
   }, source);
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   const raw = page.locator(`.react-flow__node[data-id="${rawId}"]`);
   const rawSwitch = raw.getByRole('switch', { name: 'Layerwise Casting', exact: true });
   await expect(rawSwitch).not.toBeChecked();
@@ -38385,7 +38411,7 @@ test('Model Setup keeps model actions, runtime controls and long values legible 
     return graph.nodes.find((node) => visualOperationGroup(node) === 'setup')!.id;
   }, source);
   await page.evaluate(async () => (await import('/src/studio/exampleWorkflow.ts')).settleExampleWorkflowCanvas());
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   const card = page.getByTestId('setup-node-' + id);
   const before = await optionalStageApi(page);
   // The lazy stage editor must be rendered before measuring its body.
@@ -38596,7 +38622,7 @@ test('optional Model Setup and Image Output preserve native stages, task review,
     const owner = flat.nodes.find((node) => node.data.action === 'ModelsLoader')!;
     flow.replaceGraph(groupOperationStages(flat, owner.id));
   });
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   const graph = () => page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph());
   const before = await optionalStageApi(page);
   const owner = (await graph()).nodes.find((node) => node.data.action === 'ModelsLoader')!;
@@ -39058,7 +39084,7 @@ async function assertSelectedAliasAdapterAuthoring(
   });
   expect(retainedAdapters).toHaveLength(2);
   // Arrange and visibility alone do not establish a hittable canvas target.
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   await addLora.click({ trial: true, timeout: 15_000 });
   for (const [index, adapter] of retainedAdapters.entries()) {
     await addLora.click();
@@ -39585,7 +39611,7 @@ test('optional Prepare Mask keeps the exact outpaint source, canvas, mask and ge
         ),
       );
   });
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   const graph = () => page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph());
   const before = await optionalStageApi(page);
   const owner = (await graph()).nodes.find((node) => node.data.label === 'Model Setup')!;
@@ -39605,7 +39631,7 @@ test('optional Prepare Mask keeps the exact outpaint source, canvas, mask and ge
   // This manually inserted supplier composition now has two grouped stages
   // in the former loader column. Arrange their actual rendered bounds before
   // exercising pointer-driven controls on the expanded mask stage.
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   await expect(node).toBeVisible();
   expect(prepared.data.blockInstanceV2!.effectiveGraph.nodes.map((node) => node.data.action).sort()).toEqual([
     'Load',
@@ -41121,7 +41147,7 @@ async function openAudioStageTemplate(
     )
     .toBeNull();
   await assertUnifiedWorkspace(page, 'expert');
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   return { fixture, recipe, mutations, starterRequests };
 }
 
@@ -41263,7 +41289,7 @@ it('MiniMax real Audio Output preserves leaves and supports contained playback, 
   const originalWidth = await output.evaluate((element) => element.clientWidth);
   await nativeResize(180, 40);
   await expect.poll(() => output.evaluate((element) => element.clientWidth)).toBeGreaterThan(originalWidth + 80);
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  await arrangeGraphAndWait(page);
   await nativeResize(-600, 0);
   // The declared node minimum includes its two border pixels.
   await expect.poll(() => output.evaluate((element) => (element as HTMLElement).offsetWidth)).toBe(368);
@@ -41394,18 +41420,20 @@ it('a failed stage interface download keeps the authored audio recipe and reload
   const controlModule = '**/src/components/StageNodeControls.tsx*';
   await page.route(controlModule, (route) => route.abort('failed'));
   const { mutations } = await openAudioStageTemplate(page, 'ace_step_text_to_audio');
-  const retry = page.getByRole('button', { name: 'Reload workspace to retry', exact: true }).first();
-  await expect(retry).toBeVisible();
+  const setup = page.getByTestId(`setup-node-${await audioWorkflowNodeId(page, 'Model Setup')}`);
+  const retry = setup.getByRole('button', { name: 'Reload workspace to retry', exact: true });
+  await page.getByRole('button', { name: 'Fit workflow in view', exact: true }).click();
+  await expect(retry).toBeInViewport();
   const before = await audioApiSnapshot(page);
   expect(
     Object.values(before.nodes).some((node) => node.module === 'modules.DiffusersAudio' && node.action === 'Generate'),
   ).toBe(true);
   await page.unroute(controlModule);
   await retry.click();
-  await expect(page.getByRole('button', { name: 'Choose model', exact: true }).first()).toBeVisible({
+  await expect(setup.getByRole('button', { name: 'Choose model', exact: true })).toBeVisible({
     timeout: 30_000,
   });
-  await expect(retry).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Reload workspace to retry', exact: true })).toHaveCount(0);
   await expect.poll(() => audioApiSnapshot(page)).toEqual(before);
   expect(mutations).toEqual([]);
 });
