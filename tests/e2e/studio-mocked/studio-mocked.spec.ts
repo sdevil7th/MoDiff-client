@@ -38407,7 +38407,7 @@ test('Model Setup keeps model actions, runtime controls and long values legible 
   await page.getByRole('option', { name: 'Choose exact provider…' }).click();
   const exactProvider = card.getByRole('button', { name: 'Exact attention provider' });
   await exactProvider.click();
-  await page.getByRole('option', { name: 'PyTorch math fallback' }).click();
+  await page.getByRole('option', { name: 'PyTorch math SDPA' }).click();
   await expect(card.getByRole('button', { name: 'Use Automatic' })).toBeVisible();
   await card.getByRole('button', { name: 'Use Automatic' }).click();
   await attention.click();
@@ -38553,6 +38553,11 @@ test('Model Setup keeps model actions, runtime controls and long values legible 
     });
   });
   await card.getByRole('button', { name: 'Run details', exact: true }).click();
+  await expect(card.getByText('Denoiser · Transformer', { exact: true })).toBeVisible();
+  await expect(card.getByText('sample', { exact: true })).toBeHidden();
+  await card.getByRole('button', { name: 'Execution node ID' }).click();
+  await expect(card.getByText('sample', { exact: true })).toBeVisible();
+  await card.getByRole('button', { name: 'Execution node ID' }).click();
   await card.getByRole('button', { name: 'Compare with previous run', exact: true }).click();
   await expect(card.getByRole('button', { name: 'Open previous output image' })).toBeVisible();
   await expect(card.getByRole('button', { name: 'Open current output image' })).toBeVisible();

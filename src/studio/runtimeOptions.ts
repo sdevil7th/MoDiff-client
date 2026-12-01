@@ -266,7 +266,7 @@ const ATTENTION_BACKEND_LABELS: Readonly<Record<string, string>> = {
   inherit: 'Use pipeline setting',
   auto: 'Automatic',
   native: 'PyTorch native',
-  _native_math: 'PyTorch math fallback',
+  _native_math: 'PyTorch math SDPA',
   _native_flash: 'PyTorch flash SDPA',
   _native_efficient: 'PyTorch memory-efficient SDPA',
   _native_cudnn: 'PyTorch cuDNN SDPA',

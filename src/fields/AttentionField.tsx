@@ -267,11 +267,18 @@ function AttentionLastRun({ nodeId }: { nodeId: string }) {
           {rows?.map((row, i) => (
             <div key={row.nodeId + row.component + i} className="min-w-0 break-words">
               <strong>
-                {row.component} · {row.nodeId}
+                Denoiser
+                {row.component &&
+                  row.component !== 'denoiser' &&
+                  ' · ' +
+                    (row.component === 'unet' ? 'U-Net' : row.component[0]!.toUpperCase() + row.component.slice(1))}
               </strong>
               <p>
                 Requested {observedProviderName(row.requested)}. {attentionSummary([row])}.
               </p>
+              <ModiffDisclosure label="Execution node ID" panelClassName="px-2 py-1">
+                <code className="break-all">{row.nodeId}</code>
+              </ModiffDisclosure>
               {row.sourceTaskId && <SourceAttentionRun taskId={row.sourceTaskId} />}
             </div>
           ))}

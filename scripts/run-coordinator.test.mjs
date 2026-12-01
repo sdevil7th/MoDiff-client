@@ -697,6 +697,10 @@ test('attention verification is transient, survives an exact cache hit and consu
     coverage: 'first_forward',
     providers: ['_native_flash', '_native_math'],
   };
+  assert.equal(
+    attentionSummary([{ ...observed, requested: '_native_math', providers: ['_native_math'] }]),
+    'PyTorch math SDPA · first denoiser forward',
+  );
   finish(first, [observed]);
   assert.equal(
     store.getState().armed[tab].clientRunId,
