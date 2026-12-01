@@ -15,6 +15,15 @@ can use the uv/npm commands below; combined PowerShell launchers are also availa
 
 The CUDA toolkit/compiler is not required for normal prebuilt PyTorch wheels, but optional packages that build native CUDA extensions may require Visual Studio Build Tools and a compatible CUDA toolchain.
 
+To check a model's attention provider, open **Model Setup → Runtime settings →
+Attention**, select **Verify on next run**, and run a fresh sample. **Run details**
+reports which provider handled the first denoiser pass. Different models on the
+same GPU can use different providers. **Check this device** runs a small hardware
+probe. Optional Triton compilation has its own probe and depends on which Torch
+version the installer selected. See the
+[verified compiler pairs](https://github.com/sdevil7th/MoDiff/blob/fix-ui-ux-issues/docs/accelerator-installation.md)
+and [model results](https://github.com/sdevil7th/MoDiff/blob/fix-ui-ux-issues/docs/attention-routes.md).
+
 ## Repository Layout
 
 Keep both checkouts next to each other for automatic detection:
