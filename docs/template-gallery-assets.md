@@ -1309,6 +1309,12 @@ Its captured source length and dimensions must match the connected normalization
 stage, and active strength must be captured. Source pixel hashes and unrecorded
 normalization details still require separate media verification.
 
+The Windows NF4 comparison ties each saved Studio graph to the native task and its
+input and output files. The modular loader must find the expected number of packed,
+double-quantized four-bit layers in both the transformer and text encoder, and identify
+the live model CPU offload hook on each component. A provider probe or a selected
+quantization option alone cannot qualify this configuration.
+
 For private resource comparisons of the registered FLUX.2-dev image and Qwen
 layered portrait, keep the submitted graph, native acknowledgment, execution
 events, terminal task and original output together. The resource reader joins

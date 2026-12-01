@@ -15,6 +15,7 @@ import { readUpscalerResourceObservations } from './upscaler-resource-observatio
 import { readNativeVideoResourceObservations } from './native-video-resource-observations.mjs';
 import { readLayerResourceComparisons } from './native-layer-resource-observations.mjs';
 import { readNativeMusicResourceObservations } from './native-music-resource-observations.mjs';
+import { readNativeNf4ResourceObservations } from './native-nf4-resource-observations.mjs';
 import { readNativeFirstLastResourceObservations } from './native-flf-resource-observations.mjs';
 import { readPrivateImageResourceBenchmarks } from './private-image-resource-benchmark.mjs';
 import { readRetainedSpeechFamilyEvidence } from './retained-speech-resource-coverage.mjs';
@@ -248,6 +249,7 @@ if (existsSync(canonicalRegistry)) {
     readUpscalerResourceObservations,
     readNativeVideoResourceObservations,
     readNativeMusicResourceObservations,
+    readNativeNf4ResourceObservations,
     readLayerResourceComparisons,
     readNativeFirstLastResourceObservations,
     readPrivateImageResourceBenchmarks,

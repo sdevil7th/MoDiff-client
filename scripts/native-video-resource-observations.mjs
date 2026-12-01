@@ -408,7 +408,7 @@ export function checkNativeWorkerSource(inventory, task, before, after, worker) 
   const sourceFingerprint = task.runtimeFingerprint.backendSource.fingerprint;
   assertWorkerFingerprint(worker, sourceFingerprint);
   assert.equal(inventory.gitCommit, worker.commit);
-  assert.equal(inventory.files.length, 270);
+  assert.equal(inventory.files.length, worker.fileCount ?? 270);
   assert.equal(inventory.fingerprint, sourceFingerprint);
   assert.equal(
     sha256Value('backend-source-v1', { gitCommit: inventory.gitCommit, files: inventory.files }),
