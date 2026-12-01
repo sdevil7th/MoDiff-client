@@ -1878,8 +1878,26 @@ test('recovers a missed image preview from the completed worker task before usin
   const observe = (output, rows = [native], receipt = task) =>
     terminalGalleryMedia(output, { task: receipt, outputs: rows }, 'poster', frontend, worker);
   assert.deepEqual(observe(browser), { output: native, origin: worker, expectedDigest: mediaHash });
+  // An ordinary Expert run can render before the client has the consumed
+  // loader controls. Only the matching completed task can supply them.
+  const loader = {
+    nodeId: 'model',
+    action: 'ModelsLoader',
+    fields: { offload_mode: { source: 'literal', value: 'model_cpu' } },
+  };
+  const expertReceipt = { ...resolved, nodes: [loader] };
+  const expertOutput = { ...native, resolvedExecutionInputs: expertReceipt };
+  const matched = observe(browser, [expertOutput]);
+  assert.equal(matched.output.resolvedExecutionInputs, expertReceipt);
+  const stale = {
+    ...resolved,
+    nodes: [{ ...loader, fields: { offload_mode: { source: 'literal', value: 'group_disk' } } }],
+  };
+  assert.equal(observe({ ...browser, resolvedExecutionInputs: stale }, [expertOutput]).origin, frontend);
+  assert.equal(observe({ ...browser, resolvedExecutionInputs: expertReceipt }, [expertOutput]).origin, worker);
   for (const mutation of [
     { id: 'another-output' },
+    { attemptIndex: 1 },
     { taskId: 'other' },
     { sid: '' },
     { fieldKey: 'file' },

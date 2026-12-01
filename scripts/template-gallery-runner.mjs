@@ -1114,6 +1114,8 @@ function storedPreviewForCache(output, detail, templateId, server) {
   const node = graph.nodes?.[nodeId];
   const resolved = native.resolvedExecutionInputs;
   if (
+    (output.attemptIndex !== undefined && output.attemptIndex !== task.attempt_index) ||
+    (output.resolvedExecutionInputs !== undefined && !isDeepStrictEqual(output.resolvedExecutionInputs, resolved)) ||
     node?.module !== 'modules.Image' ||
     node.action !== 'Preview' ||
     graph.sid !== task.sid ||
