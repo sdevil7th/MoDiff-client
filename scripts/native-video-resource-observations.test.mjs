@@ -454,43 +454,63 @@ test(
   },
 );
 
-const omniFile = join(release, 'native-image-resource-observations', 'omnigen-resident', 'observation.json');
-test(
-  'the CUDA OmniGen comparison binds the measured backend and its independent worker attestation',
-  {
-    skip: !existsSync(omniFile),
-  },
-  async () => {
-    const descriptor = read(omniFile);
-    const get = (key) => JSON.parse(readCanonicalEvidenceFile(dirname(omniFile), descriptor[key]).bytes);
-    const template = read(join(backendRoot, 'data/release-contract.v1.json')).templates.find(
-      (t) => t.id === descriptor.templateId,
-    );
-    const baseline = await readResourceWorkloadBaseline({ clientRoot, backendRoot, template });
-    const {
-      task,
-      outputs: [output],
-    } = get('run');
-    const payload = { graph: get('request'), acknowledgment: get('ack'), events: get('events'), task, output };
-    assert.equal(checkVideoResourceExecution(payload, baseline, template.modelType).offloadMode, 'none');
-    checkVideoWorkerSource(get('source'), task, get('before'), get('after'));
-    for (const change of [
-      (p) => {
-        p.task.runtimeMeasurement.backend = 'rocm';
-      },
-      (p) => {
-        p.task.runtimeFingerprint.backendSource.fingerprint = 'sha256:backend-source-v1:' + '0'.repeat(64);
-      },
-      (p) => {
-        p.output.resolvedExecutionInputs.nodes.find((n) => n.action === 'Generate').fields.num_inference_steps.value--;
-      },
-    ]) {
-      const altered = structuredClone(payload);
-      change(altered);
-      assert.throws(() => checkVideoResourceExecution(altered, baseline, template.modelType));
-    }
-  },
-);
+for (const [folder, backend, mode] of [
+  ['omnigen-resident', 'cuda', 'none'],
+  ['omnigen-sequential_cpu', 'rocm', 'sequential_cpu'],
+]) {
+  const omniFile = join(release, 'native-image-resource-observations', folder, 'observation.json');
+  test(
+    `the ${backend} OmniGen comparison binds the measured backend, applied hook and independent worker attestation`,
+    {
+      skip: !existsSync(omniFile),
+    },
+    async () => {
+      const descriptor = read(omniFile);
+      const get = (key) => JSON.parse(readCanonicalEvidenceFile(dirname(omniFile), descriptor[key]).bytes);
+      const template = read(join(backendRoot, 'data/release-contract.v1.json')).templates.find(
+        (t) => t.id === descriptor.templateId,
+      );
+      const baseline = await readResourceWorkloadBaseline({ clientRoot, backendRoot, template });
+      const {
+        task,
+        outputs: [output],
+      } = get('run');
+      const payload = { graph: get('request'), acknowledgment: get('ack'), events: get('events'), task, output };
+      assert.equal(task.runtimeMeasurement.backend, backend);
+      assert.equal(checkVideoResourceExecution(payload, baseline, template.modelType).offloadMode, mode);
+      checkVideoWorkerSource(get('source'), task, get('before'), get('after'));
+      for (const change of [
+        (p) => {
+          const changedBackend = backend === 'cuda' ? 'rocm' : 'cuda';
+          p.task.runtimeMeasurement.backend = changedBackend;
+          p.events.find((e) => e.type === 'graph_completed').runtimeMeasurement.backend = changedBackend;
+        },
+        (p) => {
+          p.events = p.events.filter((event) => !event.message?.startsWith('Registering pipeline memory ('));
+        },
+        (p) => {
+          for (const event of p.events)
+            if (event.message?.startsWith('Registering pipeline memory ('))
+              event.message =
+                mode === 'none'
+                  ? 'Registering pipeline memory (enable_sequential_cpu_offload)'
+                  : 'Registering pipeline memory (preserve_device_map)';
+        },
+        (p) => {
+          p.task.runtimeFingerprint.backendSource.fingerprint = 'sha256:backend-source-v1:' + '0'.repeat(64);
+        },
+        (p) => {
+          p.output.resolvedExecutionInputs.nodes.find((n) => n.action === 'Generate').fields.num_inference_steps
+            .value--;
+        },
+      ]) {
+        const altered = structuredClone(payload);
+        change(altered);
+        assert.throws(() => checkVideoResourceExecution(altered, baseline, template.modelType));
+      }
+    },
+  );
+}
 
 for (const [indexName, expectedWorkflow] of [
   ['native-image-edit-resource-observations.v1.json', 'sdxl_pix2pix_pale_amber_glass'],

@@ -53,6 +53,10 @@ const windowsWorker = {
   // The detached Windows worktree has LF for eleven tracked files that had CRLF in the first worker.
   lfFingerprint: 'sha256:backend-source-v1:d6db23239d66d84d59901d260bba7ab6bef9485c026134abbe16c36726a9420e',
 };
+const evoWorker = {
+  commit: '35bae651edd190cf0faf656448043273aea3f88f',
+  fingerprint: 'sha256:backend-source-v1:68a64031785653e754f8d7803f195b80a728746241d0a09ad02e19d18b959b78',
+};
 const videoContract = {
   worker: videoWorker,
   backend: 'rocm',
@@ -96,7 +100,7 @@ const audioContract = {
   modes: ['none', 'sequential_cpu'],
   media: 'audio',
 };
-function workloadContract(modelType, measuredBackend) {
+function workloadContract(modelType, task) {
   if (modelType === 'LattePipeline') return { ...videoContract, dtype: 'float16' };
   if (modelType === 'WanVideoPipeline')
     return {
@@ -105,8 +109,10 @@ function workloadContract(modelType, measuredBackend) {
       fields: videoContract.fields.filter((field) => field !== 'prompt'),
     };
   if (modelType === 'OmniGenPipeline') {
-    if (measuredBackend === 'cuda')
+    if (task?.runtimeMeasurement?.backend === 'cuda')
       return { ...imageContract, worker: windowsWorker, backend: 'cuda', modes: ['none'] };
+    if (task?.runtimeFingerprint?.backendSource?.fingerprint === evoWorker.fingerprint)
+      return { ...imageContract, worker: evoWorker, modes: ['sequential_cpu'] };
     return { ...imageContract, modes: ['none', 'sequential_cpu'] };
   }
   if (modelType === 'StableDiffusionXLInstructPix2PixPipeline')
@@ -147,7 +153,7 @@ export function checkVideoResourceExecution(
   modelType,
   inputs = [],
 ) {
-  const contract = workloadContract(modelType, task.runtimeMeasurement?.backend);
+  const contract = workloadContract(modelType, task);
   // The split Wan route is advertised as WanVideoPipeline, but its pinned
   // loader and its delivered output identify the concrete WanPipeline class.
   const pipelineClass = baseline.splitWan ? 'WanPipeline' : modelType;
@@ -258,6 +264,18 @@ export function checkVideoResourceExecution(
             e.message === 'Applying ' + mode + ' offload',
         ),
       );
+    if (modelType === 'OmniGenPipeline') {
+      // This loader records the OffloadResult after Diffusers has applied the requested placement.
+      const applied = new Set(
+        events
+          .filter((e) => e.type === 'progress' && e.node === loader.nodeId && e.phase === 'component_placement')
+          .map((e) => e.message)
+          .filter((message) => message?.startsWith('Registering pipeline memory (')),
+      );
+      const methods = mode === 'none' ? ['to_device', 'preserve_device_map'] : ['enable_sequential_cpu_offload'];
+      assert.equal(applied.size, 1);
+      assert.ok(methods.some((method) => applied.has(`Registering pipeline memory (${method})`)));
+    }
   }
   if (baseline.auxiliaryUpscaler) {
     const upscaler = single('modules.Spandrel', ['Upscaler']);
@@ -347,7 +365,7 @@ export function inheritedMotionDiagnostics(errors, receipt, encodedHash, decoded
 // Recompute the full source inventory once and match each independent
 // attestation to it, including its timestamp and process-start claim.
 export function checkVideoWorkerSource(inventory, task, before, after) {
-  const { worker } = workloadContract(task.runtimePreparation.incomingModelFamily, task.runtimeMeasurement?.backend);
+  const { worker } = workloadContract(task.runtimePreparation.incomingModelFamily, task);
   checkNativeWorkerSource(inventory, task, before, after, worker);
 }
 
