@@ -77,6 +77,7 @@ import {
 import {
   OBSERVED_NATIVE_MODULAR_IMAGE_SOURCE,
   assertFreshExpertImageConditioning,
+  assertQwenInpaintInputs,
   observedNativeModularImagePlan,
   observedNativeModularImageProofMatches,
   observedNativeModularImageResourceId,
@@ -740,7 +741,9 @@ function nativeExpertOwnerCaptureMatches(apiGraph, context, ownerId, owner) {
     const { executionReceipt: task, executedOutput: output, taskId, modelIdentities } = context ?? {};
     const hints = apiGraph.runtimeHints,
       snapshot = hints.workflowSnapshot;
-    const imageEdit = snapshot.studioForm.mode === 'edit_image';
+    const imageInpaint =
+      snapshot.studioForm.mode === 'inpaint' && apiParamValue(owner, 'model_type') === 'QwenImageEditModularPipeline';
+    const imageEdit = imageInpaint || snapshot.studioForm.mode === 'edit_image';
     if (!imageEdit) assert.equal(snapshot.studioForm.mode, 'text_to_image');
     assert.equal(task.status, 'completed');
     assert.equal(task.attempt_index, 0);
@@ -852,12 +855,13 @@ function nativeExpertOwnerCaptureMatches(apiGraph, context, ownerId, owner) {
       assert.equal(row.module, apiGraph.nodes[id].module);
       assert.equal(row.action, apiGraph.nodes[id].action);
     }
-    if (imageEdit) assertFreshExpertImageConditioning(apiGraph, context.inputArtifacts, rows);
+    if (imageInpaint) assertQwenInpaintInputs(apiGraph, context.inputArtifacts, rows);
+    else if (imageEdit) assertFreshExpertImageConditioning(apiGraph, context.inputArtifacts, rows);
     same(receipt.graphTasks, [
       {
         loaderId: ownerId,
         pipelineClass: apiParamValue(owner, 'model_type'),
-        task: imageEdit ? null : 'text_to_image',
+        task: snapshot.studioForm.mode === 'edit_image' ? null : snapshot.studioForm.mode,
       },
     ]);
     for (const key of [

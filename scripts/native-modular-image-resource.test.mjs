@@ -555,6 +555,100 @@ test('Expert image edits reject a substituted file, inactive encoder, wrong sour
   }
 });
 
+function residentInpaintWitness() {
+  const witness = freshExpertEditWitness();
+  const { apiGraph, context } = witness;
+  const model = 'QwenImageEditModularPipeline';
+  const { nodes } = apiGraph;
+  const rows = context.executedOutput.resolvedExecutionInputs;
+  const owner = rows.nodes.find((row) => row.nodeId === 'models');
+  const sourceRow = rows.nodes.find((row) => row.nodeId === 'load');
+  const form = context.executedOutput.formSnapshot;
+  const reference = context.inputArtifacts[0];
+  reference.role = 'referenceImages[0]';
+  const mask = {
+    role: 'maskImage',
+    path: '@data/synthetic-mask.png',
+    byteSize: 29,
+    contentHash: 'sha256:bytes:' + '9'.repeat(64),
+  };
+  context.inputArtifacts.push(mask);
+  Object.assign(form, { mode: 'inpaint', modelType: model, maskImage: mask.path, referenceImages: [reference.path] });
+  nodes.models.params.model_type.value = owner.fields.model_type.value = model;
+  nodes.models.params.workflow_id.value = 'image_conditioned_inpainting';
+  nodes.models.params.inpaint_compatibility.value = 'whole_v1';
+  owner.inferencePlacement = {
+    schemaVersion: 1,
+    source: 'modular-loader',
+    device: form.device,
+    components: { text_encoder: 'resident', transformer: 'resident', vae: 'resident' },
+  };
+  rows.graphTasks = [{ loaderId: 'models', pipelineClass: model, task: 'inpaint' }];
+  nodes.encode.params.image = wire('load', 'image');
+  nodes.image.params.mask_image = wire('mask', 'image');
+  nodes.denoise.params.route_state_in = wire('image', 'route_state_out');
+  nodes.decode.params.route_state_in = wire('denoise', 'route_state_out');
+  nodes.mask = structuredClone(nodes.load);
+  nodes.mask.params.file.value = mask.path;
+  nodes.mask.params.alpha_channel.value = 'remove alpha';
+  apiGraph.paths[0].unshift('mask');
+  const media = (a) => ({
+    schemaVersion: 1,
+    source: 'native-builtin-media-v1',
+    status: 'complete',
+    files: { file: [{ sourceValue: a.path, sha256: a.contentHash.slice(-64), byteSize: a.byteSize }] },
+  });
+  sourceRow.mediaEvidence = media(reference);
+  const maskRow = structuredClone(sourceRow);
+  maskRow.nodeId = 'mask';
+  maskRow.fields.source_hashes.value = [mask.contentHash.slice(-64)];
+  maskRow.fields.alpha_channel.value = 'remove alpha';
+  maskRow.mediaEvidence = media(mask);
+  rows.nodes.push(maskRow);
+  return witness;
+}
+
+test('a resident native inpaint binds distinct source and mask files along the executed route', () => {
+  const w = residentInpaintWitness();
+  const plan = executionPlanIdentity(w.apiGraph, w.context).plan;
+  assert.equal(plan.source, 'executed-expert-modular-graph-v1');
+  assert.equal(plan.modelType, 'QwenImageEditModularPipeline');
+  assert.equal(plan.offloadMode, 'none');
+  for (const change of [
+    (w) => {
+      w.apiGraph.nodes.image.params.mask_image = wire('load', 'image');
+    },
+    (w) => {
+      w.apiGraph.nodes.encode.params.image = wire('mask', 'image');
+    },
+    (w) => {
+      w.apiGraph.nodes.decode.params.route_state_in = wire('image', 'route_state_out');
+    },
+    (w) => {
+      w.apiGraph.nodes.denoise.params.image_latents.sourceKey = 'mask';
+    },
+    (w) => {
+      w.context.inputArtifacts[1].contentHash = 'sha256:bytes:' + '0'.repeat(64);
+    },
+    (w) => {
+      w.context.executedOutput.resolvedExecutionInputs.nodes.find((r) => r.nodeId === 'mask').mediaEvidence.files
+        .file[0].byteSize++;
+    },
+    (w) => {
+      w.context.executedOutput.resolvedExecutionInputs.nodes.find(
+        (r) => r.nodeId === 'models',
+      ).inferencePlacement.components.vae = 'model_cpu';
+    },
+  ]) {
+    const changed = residentInpaintWitness();
+    change(changed);
+    assert.notEqual(
+      executionPlanIdentity(changed.apiGraph, changed.context).plan.source,
+      'executed-expert-modular-graph-v1',
+    );
+  }
+});
+
 for (const mode of ['edit_image', 'multi_image_reference_edit', 'layer_decomposition']) {
   test(`native image receipt binds the actual ${mode} owner without changing original evidence`, () => {
     const w = nativeImageWitness(mode),

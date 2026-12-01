@@ -371,6 +371,78 @@ export function assertFreshExpertImageConditioning(api, artifacts, rows) {
   same(encoded.fields.seed, { source: 'literal', value: p.formControls.seed });
 }
 
+// Validate the native source and mask at the file loaders, then follow both
+// through the encoder and the denoiser's reusable conditioning state.
+export function assertQwenInpaintInputs(api, artifacts, rows) {
+  const form = api.runtimeHints.workflowSnapshot.studioForm;
+  assert.equal(form.mode, 'inpaint');
+  assert.equal(form.modelType, 'QwenImageEditModularPipeline');
+  assert.equal(form.offloadMode, 'none');
+  assert.equal(form.autoOffload, false);
+
+  const nodes = Object.entries(api.nodes);
+  const stage = (action) => {
+    const matching = nodes.filter(([, n]) => n.module === 'modules.ModularDiffusers' && n.action === action);
+    assert.equal(matching.length, 1);
+    return matching[0];
+  };
+  function matchesInput([, node], port, [sourceId], sourceKey) {
+    const binding = node.params[port];
+    assert.equal(binding.sourceId, sourceId);
+    assert.equal(binding.sourceKey, sourceKey);
+  }
+  const owner = stage('ModelsLoader'),
+    encoder = stage('ImageEncode'),
+    prompt = stage('EncodePrompt');
+  const denoise = stage('Denoise'),
+    decode = stage('DecodeLatents');
+  assert.equal(owner[1].params.workflow_id.value, 'image_conditioned_inpainting');
+  assert.equal(owner[1].params.inpaint_compatibility.value, 'whole_v1');
+  assert.deepEqual(rows.get(owner[0]).inferencePlacement, {
+    schemaVersion: 1,
+    source: 'modular-loader',
+    device: form.device,
+    components: { text_encoder: 'resident', transformer: 'resident', vae: 'resident' },
+  });
+  matchesInput(encoder, 'vae', owner, 'vae_out');
+  matchesInput(denoise, 'image_latents', encoder, 'image_latents');
+  matchesInput(denoise, 'route_state_in', encoder, 'route_state_out');
+  matchesInput(decode, 'route_state_in', denoise, 'route_state_out');
+
+  const loads = nodes.filter(([, n]) => n.module === 'modules.Image' && n.action === 'Load');
+  assert.equal(loads.length, 2);
+  assert.deepEqual(artifacts.map((a) => a.role).toSorted(), ['maskImage', 'referenceImages[0]']);
+  assert.equal(form.referenceImages.length, 1);
+  assert.notEqual(form.referenceImages[0], form.maskImage);
+  for (const [role, key, path, channel] of [
+    ['referenceImages[0]', 'image', form.referenceImages[0], 'ignore'],
+    ['maskImage', 'mask_image', form.maskImage, 'remove alpha'],
+  ]) {
+    const artifact = artifacts.find((a) => a.role === role);
+    assert.equal(artifact.path, path);
+    assert.match(artifact.contentHash, /^sha256:bytes:[a-f\d]{64}$/u);
+    assert.ok(Number.isSafeInteger(artifact.byteSize) && artifact.byteSize > 0);
+    const loaded = loads.find(([id]) => encoder[1].params[key].sourceId === id);
+    assert.ok(loaded);
+    matchesInput(encoder, key, loaded, 'image');
+    if (key === 'image') matchesInput(prompt, 'image', loaded, 'image');
+    const file = loaded[1].params.file;
+    assert.equal(file.sourceId, undefined);
+    assert.equal(file.sourceKey, undefined);
+    assert.deepEqual([].concat(file.value), [path]);
+    assert.equal(loaded[1].params.alpha_channel.value, channel);
+    const row = rows.get(loaded[0]),
+      sha256 = artifact.contentHash.slice('sha256:bytes:'.length);
+    assert.deepEqual(row.fields.source_hashes, { source: 'literal', value: [sha256] });
+    assert.deepEqual(row.fields.alpha_channel, { source: 'literal', value: channel });
+    const evidence = row.mediaEvidence;
+    assert.equal(evidence.schemaVersion, 1);
+    assert.equal(evidence.source, 'native-builtin-media-v1');
+    assert.equal(evidence.status, 'complete');
+    assert.deepEqual(evidence.files.file, [{ sourceValue: path, sha256, byteSize: artifact.byteSize }]);
+  }
+}
+
 function projectedItems(items) {
   assert(Array.isArray(items) && items.length > 0);
   return items.map((item, index) => {

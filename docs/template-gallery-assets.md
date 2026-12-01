@@ -1310,6 +1310,12 @@ hooks on the VAE. Qwen layered portrait resident requires the loader to observe
 all three components on the selected device. Per-layer transfer timings require
 a separate trace.
 
+The native Qwen inpaint comparison also verifies the two file-loader receipts
+against the original source image and mask. The prompt encoder receives the
+source, the image encoder receives both files, and the sampler and decoder
+receive the connected conditioning state. The loader must observe the text
+encoder, transformer and VAE on the selected GPU for a resident comparison.
+
 Cross-machine FLUX.2-dev comparison uses the original app's complete install and
 35-file selection, the immutable Hub revision, and verified bodies of the current
 files. The Qwen portrait instead has a digest covering every original file body.
