@@ -454,6 +454,44 @@ test(
   },
 );
 
+const omniFile = join(release, 'native-image-resource-observations', 'omnigen-resident', 'observation.json');
+test(
+  'the CUDA OmniGen comparison binds the measured backend and its independent worker attestation',
+  {
+    skip: !existsSync(omniFile),
+  },
+  async () => {
+    const descriptor = read(omniFile);
+    const get = (key) => JSON.parse(readCanonicalEvidenceFile(dirname(omniFile), descriptor[key]).bytes);
+    const template = read(join(backendRoot, 'data/release-contract.v1.json')).templates.find(
+      (t) => t.id === descriptor.templateId,
+    );
+    const baseline = await readResourceWorkloadBaseline({ clientRoot, backendRoot, template });
+    const {
+      task,
+      outputs: [output],
+    } = get('run');
+    const payload = { graph: get('request'), acknowledgment: get('ack'), events: get('events'), task, output };
+    assert.equal(checkVideoResourceExecution(payload, baseline, template.modelType).offloadMode, 'none');
+    checkVideoWorkerSource(get('source'), task, get('before'), get('after'));
+    for (const change of [
+      (p) => {
+        p.task.runtimeMeasurement.backend = 'rocm';
+      },
+      (p) => {
+        p.task.runtimeFingerprint.backendSource.fingerprint = 'sha256:backend-source-v1:' + '0'.repeat(64);
+      },
+      (p) => {
+        p.output.resolvedExecutionInputs.nodes.find((n) => n.action === 'Generate').fields.num_inference_steps.value--;
+      },
+    ]) {
+      const altered = structuredClone(payload);
+      change(altered);
+      assert.throws(() => checkVideoResourceExecution(altered, baseline, template.modelType));
+    }
+  },
+);
+
 for (const [indexName, expectedWorkflow] of [
   ['native-image-edit-resource-observations.v1.json', 'sdxl_pix2pix_pale_amber_glass'],
   ['native-windows-video-resource-observations.v1.json', 'stable_video_lighthouse_headland'],

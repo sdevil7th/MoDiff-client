@@ -382,6 +382,11 @@ digest on the new installation. The Hub can store identical files at different p
 Its reported size must equal either the sum of the named files or the sum of the distinct verified
 blobs. Every named file still contributes to the original digest.
 
+The native OmniGen image comparison supports a resident run on CUDA. Bind its
+measured backend to the Windows worker source, then verify the original prompt,
+seed, step count, immutable files and decoded output. A cancelled CPU-offload
+attempt supplies diagnostics only.
+
 For a native Expert video benchmark, retain the original graph submission and acknowledgment,
 completed task, events, resolved inputs, private MP4, installed model observation and file inventory.
 Keep the worker's independent health responses from before and after the run. Both must identify

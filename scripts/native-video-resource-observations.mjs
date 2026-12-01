@@ -96,7 +96,7 @@ const audioContract = {
   modes: ['none', 'sequential_cpu'],
   media: 'audio',
 };
-function workloadContract(modelType) {
+function workloadContract(modelType, measuredBackend) {
   if (modelType === 'LattePipeline') return { ...videoContract, dtype: 'float16' };
   if (modelType === 'WanVideoPipeline')
     return {
@@ -104,7 +104,11 @@ function workloadContract(modelType) {
       actions: ['Denoise'],
       fields: videoContract.fields.filter((field) => field !== 'prompt'),
     };
-  if (modelType === 'OmniGenPipeline') return { ...imageContract, modes: ['none', 'sequential_cpu'] };
+  if (modelType === 'OmniGenPipeline') {
+    if (measuredBackend === 'cuda')
+      return { ...imageContract, worker: windowsWorker, backend: 'cuda', modes: ['none'] };
+    return { ...imageContract, modes: ['none', 'sequential_cpu'] };
+  }
   if (modelType === 'StableDiffusionXLInstructPix2PixPipeline')
     return {
       ...imageContract,
@@ -143,7 +147,7 @@ export function checkVideoResourceExecution(
   modelType,
   inputs = [],
 ) {
-  const contract = workloadContract(modelType);
+  const contract = workloadContract(modelType, task.runtimeMeasurement?.backend);
   // The split Wan route is advertised as WanVideoPipeline, but its pinned
   // loader and its delivered output identify the concrete WanPipeline class.
   const pipelineClass = baseline.splitWan ? 'WanPipeline' : modelType;
@@ -343,7 +347,7 @@ export function inheritedMotionDiagnostics(errors, receipt, encodedHash, decoded
 // Recompute the full source inventory once and match each independent
 // attestation to it, including its timestamp and process-start claim.
 export function checkVideoWorkerSource(inventory, task, before, after) {
-  const { worker } = workloadContract(task.runtimePreparation.incomingModelFamily);
+  const { worker } = workloadContract(task.runtimePreparation.incomingModelFamily, task.runtimeMeasurement?.backend);
   checkNativeWorkerSource(inventory, task, before, after, worker);
 }
 
