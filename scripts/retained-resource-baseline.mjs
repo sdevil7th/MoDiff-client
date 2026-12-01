@@ -25,11 +25,12 @@ import { canonicalTemplateInputRole } from './template-default-inputs.mjs';
 import { normalizedResourceInputGraph } from './resource-file-inputs.mjs';
 import { reviewedVideoUpscaler } from './retained-video-upscaler-dependency.mjs';
 import { retainedSoundtrackModels, videoSoundtrackOwners } from './retained-video-soundtrack.mjs';
+import { retainedQwenControlModels } from './retained-qwen-control-resource.mjs';
 import { normalizeAnimationInputGraph } from './retained-video-conditioning.mjs';
 import { checkRegisteredImageConditioningReference } from './registered-image-conditioning-reference.mjs';
 
 import {
-  fluxControlImageRoute,
+  typedControlRoute,
   isIntegratedFluxControl,
   retainedTypedImageItems,
   normalizedTypedImageGraph,
@@ -133,8 +134,9 @@ function retainedInputGraph(graph, input) {
 
 export function assertRetainedResourceGraph(baseline, graph, inputs = []) {
   let compared = graph;
-  if (baseline.integratedFluxControl) {
-    compared = normalizedTypedImageGraph(graph, fluxControlImageRoute, baseline.inputs.items, inputs);
+  const controlRoute = typedControlRoute(baseline);
+  if (controlRoute) {
+    compared = normalizedTypedImageGraph(graph, controlRoute, baseline.inputs.items, inputs);
   } else if (baseline.motionFamily) {
     compared = normalizeMotionInputs(graph, baseline.motionFamily, baseline.inputs.items, inputs);
   } else if (baseline.animationInputRoles) {
@@ -293,6 +295,13 @@ export function projectRetainedResourceBaseline(
   const identity = canonicalGraphIdentity(read(evidence.creatorPackage).apiGraph);
   const expected = bundle.association.observedExecution.modelSet;
   const observedModels = evidence.modelObservations.map(read);
+  const controlModels =
+    template.modelType === 'QwenImageControlNetPipeline' &&
+    template.canonicalWorkflowId === 'QwenImageControlNetPipeline:control_image' &&
+    descriptor.format === 'modiff.private.saved-control-image-native-png.v1'
+      ? retainedQwenControlModels(identity.canonicalGraph, expected, observedModels)
+      : null;
+  const controlRoute = typedControlRoute({ integratedFluxControl, auxiliaryControlNet: controlModels?.[1] });
   const motionModels = motionFamily
     ? retainedMotionModels(motionFamily, identity.canonicalGraph, expected, observedModels)
     : null;
@@ -303,7 +312,7 @@ export function projectRetainedResourceBaseline(
     observedModels.length === 2
       ? retainedSoundtrackModels(identity.canonicalGraph, expected, observedModels)
       : null;
-  const modeledBranches = motionModels ?? soundtrackModels;
+  const modeledBranches = motionModels ?? soundtrackModels ?? controlModels;
   assert.ok(
     Array.isArray(evidence.inputs) &&
       (withAnimation
@@ -356,8 +365,8 @@ export function projectRetainedResourceBaseline(
     ? reviewedVideoUpscaler(graph, expected[1], read(evidence.modelObservations[1]))
     : undefined;
   let inputItems = [];
-  if (integratedFluxControl) {
-    inputItems = retainedTypedImageItems(graph, fluxControlImageRoute, evidence.inputs, evidenceRoot);
+  if (controlRoute) {
+    inputItems = retainedTypedImageItems(graph, controlRoute, evidence.inputs, evidenceRoot);
   } else if (motionFamily) {
     inputItems = motionSourceRoles(graph, motionFamily).map(({ role, path }) => {
       const records = evidence.inputs.filter((r) => r.sourceValue === path);
@@ -411,8 +420,8 @@ export function projectRetainedResourceBaseline(
     ];
   }
   const graphSignature = retainedResourceGraphSignature(
-    integratedFluxControl
-      ? normalizedTypedImageGraph(graph, fluxControlImageRoute, inputItems, inputItems)
+    controlRoute
+      ? normalizedTypedImageGraph(graph, controlRoute, inputItems, inputItems)
       : motionFamily
         ? normalizeMotionInputs(graph, motionFamily, inputItems, inputItems)
         : withAnimation
@@ -439,6 +448,7 @@ export function projectRetainedResourceBaseline(
     ...(motionFamily ? { motionFamily, motionModels } : {}),
     ...(auxiliaryUpscaler ? { auxiliaryUpscaler } : {}),
     ...(soundtrackModels ? { auxiliarySoundtrack: soundtrackModels[1] } : {}),
+    ...(controlModels ? { auxiliaryControlNet: controlModels[1] } : {}),
     ...(withAnimation ? { animationInputRoles: true } : {}),
     inputs: { count: inputItems.length, hash: sha256Value('input-artifacts-v1', inputItems), items: inputItems },
     graph: { canonicalGraph: graph },

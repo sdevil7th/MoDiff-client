@@ -429,6 +429,11 @@ including audio duration fitting, and checks fresh execution and the audio sampl
 controls. The encoded file must decode with the original video timing and audio format. GPU peak
 and elapsed time describe the complete two-model workflow.
 
+For Qwen Image ControlNet, the image loader supplies the guide to the generation stage.
+The retained graph binds the Qwen base and the separate InstantX ControlNet to their
+own pinned revisions. The resource check verifies both sets of installed files, the
+guide pixels, the effective control strength, the guidance interval and true CFG.
+
 Private Windows audio comparisons validate the active step and guidance settings at the sampler, the
 completed task, measured GPU peak, and the decoded WAV’s channels, sample rate and duration against
 the original run. The reader distinguishes resident and sequential placement. AudioLDM2 uses float16.

@@ -1,5 +1,6 @@
 import { isMotionPipeline, checkMotionConsumption } from './retained-motion-resource.mjs';
 import { checkSoundtrackExecution } from './retained-video-soundtrack.mjs';
+import { checkQwenControlSampler } from './retained-qwen-control-resource.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -26,7 +27,7 @@ import { animationRoles, checkAnimationConsumption } from './retained-video-cond
 import { decodedMediaHash, technicalMediaErrors, technicalResourceVideoErrors } from './template-gallery-harness.mjs';
 
 import {
-  fluxControlImageRoute,
+  typedControlRoute,
   fluxIntegratedClass,
   isIntegratedFluxControl,
   checkTypedImageConsumption,
@@ -122,6 +123,13 @@ const audioContract = {
   media: 'audio',
 };
 function workloadContract(modelType, task) {
+  if (modelType === 'QwenImageControlNetPipeline')
+    return {
+      ...imageContract,
+      actions: ['ControlGenerate'],
+      fields: imageContract.fields.filter((f) => f !== 'guidance_scale'),
+      modes: ['none', 'sequential_cpu'],
+    };
   if (modelType === 'WanTI2VPipeline') return { ...videoContract, modes: ['none', 'model_cpu'] };
   if (modelType === 'LattePipeline') return { ...videoContract, dtype: 'float16' };
   if (modelType === 'WanVideoPipeline')
@@ -190,6 +198,8 @@ export function checkVideoResourceExecution(
   inputs = [],
 ) {
   const contract = workloadContract(modelType, task);
+  const controlRoute = typedControlRoute(baseline);
+  if (modelType === 'QwenImageControlNetPipeline') assert.ok(baseline.auxiliaryControlNet);
   // The split Wan route is advertised as WanVideoPipeline, but its pinned
   // loader and its delivered output identify the concrete WanPipeline class.
   const pipelineClass = baseline.splitWan
@@ -325,7 +335,7 @@ export function checkVideoResourceExecution(
             e.message === 'Applying ' + mode + ' offload',
         ),
       );
-    if (modelType === 'OmniGenPipeline' || cloudImageActions.has(modelType) || baseline.integratedFluxControl) {
+    if (modelType === 'OmniGenPipeline' || cloudImageActions.has(modelType) || controlRoute) {
       // This loader records the OffloadResult after Diffusers has applied the requested placement.
       const applied = new Set(
         events
@@ -357,8 +367,9 @@ export function checkVideoResourceExecution(
   }
   if (baseline.motionFamily) {
     checkMotionConsumption(graph, modelType, inputs, observed, events);
-  } else if (baseline.integratedFluxControl) {
-    checkTypedImageConsumption(graph, sampler, observed, inputs, fluxControlImageRoute);
+  } else if (controlRoute) {
+    checkTypedImageConsumption(graph, sampler, observed, inputs, controlRoute);
+    if (baseline.auxiliaryControlNet) checkQwenControlSampler(graph.nodes[sampler.nodeId], sampler);
     for (const key of ['negative_prompt', 'conditioning_scale', 'control_guidance_start', 'control_guidance_end'])
       assert.deepEqual(sampler.fields[key], { value: null, source: 'literal' });
   } else if (baseline.animationInputRoles) {
@@ -562,10 +573,11 @@ export async function readNativeVideoResourceObservations(context) {
     const [output] = outputs;
     const inputs = [];
     for (const item of baseline.inputs.items) {
-      const roles = baseline.animationInputRoles || baseline.motionFamily || baseline.integratedFluxControl;
+      const controlRoute = typedControlRoute(baseline);
+      const roles = baseline.animationInputRoles || baseline.motionFamily || controlRoute;
       const type = baseline.motionFamily
         ? { kind: 'video' }
-        : baseline.integratedFluxControl
+        : controlRoute
           ? { kind: 'image' }
           : animationRoles[item.role];
       const fileKey = roles ? item.role : kind === 'image' ? 'firstReference' : 'image';
@@ -614,7 +626,7 @@ export async function readNativeVideoResourceObservations(context) {
         'Current installed files do not match the pinned original model.',
       );
     const auxiliaryModels =
-      baseline.motionModels?.slice(1) ?? (baseline.auxiliarySoundtrack ? [baseline.auxiliarySoundtrack] : []);
+      baseline.motionModels?.slice(1) ?? [baseline.auxiliarySoundtrack, baseline.auxiliaryControlNet].filter(Boolean);
     const installedModels = auxiliaryModels.length
       ? modelSetIdentity([
           current.items[0],

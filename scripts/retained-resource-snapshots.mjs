@@ -27,6 +27,25 @@ export function checkedResourceInstall(payload, repoId) {
   };
 }
 
+// Identify independent checkpoints from their graph roles. Historical
+// captures can list the adapter before its base model.
+export function retainedBranchCheckpoints(pins, projected, observations) {
+  assert.equal(new Set(pins.map((p) => p.repoId)).size, pins.length);
+  assert.equal(projected.length, pins.length);
+  assert.equal(observations.length, pins.length);
+  return pins.map(({ repoId, revision }) => {
+    assert.match(revision, /^[a-f0-9]{40}$/u);
+    assert.equal(projected.filter((p) => p.repoId === repoId && p.revision === revision).length, 1);
+    const raw = observations.filter((p) => p.models.some((m) => m.installed && m.repoId === repoId));
+    assert.equal(raw.length, 1);
+    const resourceInstall = checkedResourceInstall(raw[0], repoId);
+    assert.equal(resourceInstall.revision, revision);
+    const model = selectInstalledModelIdentity(raw[0], repoId);
+    assert.equal(model.modelRevision, repoId + '@' + revision);
+    return { resourceInstall, models: modelSetIdentity([model]) };
+  });
+}
+
 export function verifiedAuxiliaryCheckpoint(original, payload, inventory) {
   const repo = original.resourceInstall.repoId;
   const models = modelSetIdentity([selectInstalledModelIdentity(payload, repo)]);

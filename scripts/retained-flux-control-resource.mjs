@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readCanonicalEvidenceFile } from './release-contract-core.mjs';
 import { verifyNativeLoadedImage } from './native-image-load-evidence.mjs';
+import { qwenControlImageRoute } from './retained-qwen-control-resource.mjs';
 
 export const fluxControlImageRoute = {
   action: 'ControlEdit',
@@ -12,6 +13,12 @@ export const fluxControlImageRoute = {
 };
 export const fluxIntegratedClass = 'FluxControlImg2ImgPipeline';
 export const isIntegratedFluxControl = (type) => ['FluxCannyPipeline', 'FluxDepthPipeline'].includes(type);
+
+export function typedControlRoute({ integratedFluxControl, auxiliaryControlNet }) {
+  if (integratedFluxControl) return fluxControlImageRoute;
+  if (auxiliaryControlNet) return qwenControlImageRoute;
+  return null;
+}
 
 export function typedImageInputs(graph, { action, roles }) {
   assert.ok(roles.length && new Set(roles.map((r) => r.role)).size === roles.length);

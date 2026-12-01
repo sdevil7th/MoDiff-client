@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
-import { modelSetIdentity, selectInstalledModelIdentity } from './live-proof-provenance.mjs';
-import { checkedResourceInstall } from './retained-resource-snapshots.mjs';
+import { retainedBranchCheckpoints } from './retained-resource-snapshots.mjs';
 
 // This comparison changes placement for the video branch only. Resolve owners
 // by their wires so graph ordering cannot swap the video and soundtrack plans.
@@ -59,21 +58,11 @@ export function videoSoundtrackOwners(graph) {
 
 export function retainedSoundtrackModels(graph, projected, installs) {
   const { primary, soundtrack } = videoSoundtrackOwners(graph);
-  assert.equal(projected.length, 2);
-  assert.equal(installs.length, 2);
-  return [primary, soundtrack].map(({ loader }) => {
-    const repo = loader.params.model_id.value.value,
-      revision = loader.params.revision.value;
-    assert.match(revision, /^[a-f0-9]{40}$/u);
-    assert.equal(projected.filter((p) => p.repoId === repo && p.revision === revision).length, 1);
-    const raw = installs.filter((p) => p.models.some((m) => m.installed && m.repoId === repo));
-    assert.equal(raw.length, 1);
-    const resourceInstall = checkedResourceInstall(raw[0], repo);
-    assert.equal(resourceInstall.revision, revision);
-    const model = selectInstalledModelIdentity(raw[0], repo);
-    assert.equal(model.modelRevision, repo + '@' + revision);
-    return { resourceInstall, models: modelSetIdentity([model]) };
-  });
+  const pins = [primary, soundtrack].map(({ loader }) => ({
+    repoId: loader.params.model_id.value.value,
+    revision: loader.params.revision.value,
+  }));
+  return retainedBranchCheckpoints(pins, projected, installs);
 }
 
 export function checkSoundtrackExecution(graph, observed, events) {
