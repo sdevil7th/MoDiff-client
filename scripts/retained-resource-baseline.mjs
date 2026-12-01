@@ -25,6 +25,7 @@ import { canonicalTemplateInputRole } from './template-default-inputs.mjs';
 import { normalizedResourceInputGraph } from './resource-file-inputs.mjs';
 import { reviewedVideoUpscaler } from './retained-video-upscaler-dependency.mjs';
 import { normalizeAnimationInputGraph } from './retained-video-conditioning.mjs';
+import { checkRegisteredImageConditioningReference } from './registered-image-conditioning-reference.mjs';
 
 const lockFiles = ['retained-gallery-batch-recipe-locks.v1.json', 'retained-gallery-legacy-recipe-locks.v1.json'];
 const loaders = new Set([
@@ -416,7 +417,6 @@ export function readRegisteredResourceReference({ clientRoot, backendRoot, templ
   assert.equal(row.format, 'modiff.template-run-receipt.v2');
   assert.equal(row.catalogTemplateLockHash, template.lastSuccessfulRealRun.catalogTemplateLockHash);
   assert.equal(row.promptSettingsHash, template.lastSuccessfulRealRun.promptSettingsHash);
-  assert.equal(row.modelRevision, template.exactModelRevision);
   assert.equal(row.canonicalWorkflowHash, template.graphHash);
   const proof = readReleaseRunProvenance({
     clientRoot,
@@ -429,6 +429,19 @@ export function readRegisteredResourceReference({ clientRoot, backendRoot, templ
   });
   assert.deepEqual(proof.blockers, []);
   assert.deepEqual(validateRunProvenance(proof), []);
+  if (row.modelRevision !== template.exactModelRevision) {
+    const library = readJson(join(backendRoot, 'data', 'workflow-library-manifest.json'));
+    const matches = library.workflows.filter((item) => item.id === template.canonicalWorkflowId);
+    assert.equal(matches.length, 1);
+    const path = template.canonicalWorkflowPath;
+    assert.match(path, /^studio\/[\w-]+\/[\w-]+\.json$/u);
+    checkRegisteredImageConditioningReference(
+      proof,
+      template,
+      matches[0],
+      readJson(join(backendRoot, 'data', 'graphs', path)),
+    );
+  }
   assert.equal(proof.template.catalogTemplateLockHash, row.catalogTemplateLockHash);
   assert.equal(proof.template.promptSettingsHash, row.promptSettingsHash);
   return proof;

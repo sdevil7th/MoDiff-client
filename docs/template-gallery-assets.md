@@ -333,6 +333,12 @@ runner's `--record-qualification`. Pass its registered `proofSha256` to the subs
 catalog and settings locks, workflow identity, immutable model, complete output and live proof. The reference
 and subsequent measurement must have distinct task IDs. Neither step publishes or replaces approved media.
 
+For an image ControlNet or T2I Adapter recipe, the registered run contains both checkpoints.
+The verifier checks their immutable revisions against the shipped workflow, its model requirements,
+the executed loader and the model set. It also follows the generator's control connection back to the
+original guide file, including a Canny preprocessing step when present. An extra checkpoint or a
+different guide cannot qualify through this comparison.
+
 A CPU/float32 recipe can supply the workload for a separate private GPU image benchmark when its graph uses
 one Diffusers image pipeline, one sampler, one preview and explicit resource and precision settings. Capture
 the resident GPU reference using the ordinary Gallery runner with
