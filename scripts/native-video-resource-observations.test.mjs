@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import {
+  checkCloudImageControls,
   checkVideoResourceExecution,
   checkVideoWorkerSource,
   readNativeVideoResourceObservations,
@@ -22,6 +23,32 @@ import {
   technicalQualificationMediaErrors,
   technicalResourceVideoErrors,
 } from './template-gallery-harness.mjs';
+
+test('cloud image modes retain the effective edit controls and distinguish true CFG from distilled guidance', () => {
+  const field = (value) => ({ value, source: 'literal' });
+  const params = {
+    negative_prompt: { value: '' },
+    max_sequence_length: { value: 512 },
+    strength: { value: 0.8 },
+    guidance_scale: { value: 4 },
+  };
+  for (const [model, action, strength] of [
+    ['ChromaPipeline', 'Generate', null],
+    ['ChromaImg2ImgPipeline', 'Edit', 0.8],
+    ['QwenImageEditPipeline', 'Edit', null],
+    ['QwenImageEditPlusPipeline', 'Edit', null],
+  ]) {
+    const node = { action, params };
+    const fields = { negative_prompt: field(''), max_sequence_length: field(512), strength: field(strength) };
+    fields.guidance_scale = field(model.startsWith('Qwen') ? null : 4);
+    if (model.startsWith('Qwen')) fields.true_cfg_scale = field(4);
+    checkCloudImageControls(model, node, { fields });
+    for (const key of Object.keys(fields)) {
+      assert.throws(() => checkCloudImageControls(model, node, { fields: { ...fields, [key]: field('wrong') } }));
+    }
+    assert.throws(() => checkCloudImageControls(model, { ...node, action: 'Inpaint' }, { fields }));
+  }
+});
 
 test('animation guides keep their identities and destinations across a change of filename', () => {
   const params = { mode: { value: 'character_animate' } };

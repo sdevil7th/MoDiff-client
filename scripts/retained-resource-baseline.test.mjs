@@ -402,33 +402,35 @@ test('Krea compares the exact registered reference and independently audited ins
 });
 const releasePath = resolve(backendRoot, 'data/release-contract.v1.json');
 const receiptsPath = resolve(backendRoot, 'data/qualification/release/canonical-workflow-run-receipts.v1.json');
-test(
-  'saved Joy single-image edit binds its source bytes to the executable edit input',
-  {
-    skip: !existsSync(receiptsPath) || !existsSync(releasePath),
-  },
-  async (t) => {
-    const template = JSON.parse(readFileSync(releasePath, 'utf8')).templates.find(
-      (row) => row.id === 'joy_plus_lavender_on_limestone',
-    );
-    const receipt = JSON.parse(readFileSync(receiptsPath, 'utf8')).receipts.find(
-      (row) => row.workflowId === template?.canonicalWorkflowId,
-    );
-    if (!receipt || !existsSync(resolve(backendRoot, receipt.evidencePath))) return t.skip('Saved capture unavailable');
-    const baseline = await readResourceWorkloadBaseline({ clientRoot: resolve('.'), backendRoot, template });
-    assert.equal(baseline.inputs.count, 1);
-    assert.equal(baseline.inputs.items[0].role, 'reference_image_1');
-    assert.equal(
-      baseline.inputs.items[0].contentHash,
-      'sha256:bytes:0a41a9c56b98945e60c96ef796660c35b2cab7bf0b36d5e84ab0d97ef97f0a5a',
-    );
-    assert.equal(baseline.inputs.items[0].byteSize, 624887);
-    assertRetainedResourceGraph(baseline, baseline.graph.canonicalGraph, baseline.inputs.items);
-    const wrong = structuredClone(baseline.graph.canonicalGraph);
-    wrong.nodes.find((node) => node.action === 'Edit').params.image.sourceKey = 'mask';
-    assert.throws(() => assertRetainedResourceGraph(baseline, wrong, baseline.inputs.items), /directly consume/);
-  },
-);
+for (const [id, hash, bytes] of [
+  ['joy_plus_lavender_on_limestone', '0a41a9c56b98945e60c96ef796660c35b2cab7bf0b36d5e84ab0d97ef97f0a5a', 624887],
+  ['chroma_alpine_block_print', '88290a96bc8d52f11f2d1e3c0c0e04c2027661816e54b57d7d4739d731ca1e75', 1509971],
+  ['qwen_2511_pale_amber_on_limestone', '0a41a9c56b98945e60c96ef796660c35b2cab7bf0b36d5e84ab0d97ef97f0a5a', 624887],
+  ['qwen_cobalt_on_charcoal_slate', '0a41a9c56b98945e60c96ef796660c35b2cab7bf0b36d5e84ab0d97ef97f0a5a', 624887],
+])
+  test(
+    `the retained ${id} binds original file bytes to its executable edit input`,
+    {
+      skip: !existsSync(receiptsPath) || !existsSync(releasePath),
+    },
+    async (t) => {
+      const template = JSON.parse(readFileSync(releasePath, 'utf8')).templates.find((row) => row.id === id);
+      const receipt = JSON.parse(readFileSync(receiptsPath, 'utf8')).receipts.find(
+        (row) => row.workflowId === template?.canonicalWorkflowId,
+      );
+      if (!receipt || !existsSync(resolve(backendRoot, receipt.evidencePath)))
+        return t.skip('Saved capture unavailable');
+      const baseline = await readResourceWorkloadBaseline({ clientRoot: resolve('.'), backendRoot, template });
+      assert.equal(baseline.inputs.count, 1);
+      assert.equal(baseline.inputs.items[0].role, 'reference_image_1');
+      assert.equal(baseline.inputs.items[0].contentHash, 'sha256:bytes:' + hash);
+      assert.equal(baseline.inputs.items[0].byteSize, bytes);
+      assertRetainedResourceGraph(baseline, baseline.graph.canonicalGraph, baseline.inputs.items);
+      const wrong = structuredClone(baseline.graph.canonicalGraph);
+      wrong.nodes.find((node) => node.action === 'Edit').params.image.sourceKey = 'mask';
+      assert.throws(() => assertRetainedResourceGraph(baseline, wrong, baseline.inputs.items), /directly consume/);
+    },
+  );
 
 test('the Qwen edit snapshot retains repeated processor/tokenizer bodies at every original pathname', () => {
   const repoId = 'Qwen/Qwen-Image-Edit';

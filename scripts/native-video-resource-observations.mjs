@@ -82,6 +82,13 @@ const imageContract = {
   fields: ['seed', 'width', 'height', 'num_inference_steps', 'guidance_scale', 'prompt'],
   media: 'image',
 };
+const cloudImageActions = new Map([
+  ['ChromaPipeline', 'Generate'],
+  ['ChromaImg2ImgPipeline', 'Edit'],
+  ['QwenImageEditPipeline', 'Edit'],
+  ['QwenImageEditPlusPipeline', 'Edit'],
+]);
+const usesTrueCfg = (modelType) => modelType === 'QwenImageEditPipeline' || modelType === 'QwenImageEditPlusPipeline';
 const audioContract = {
   worker: windowsWorker,
   backend: 'cuda',
@@ -115,6 +122,13 @@ function workloadContract(modelType, task) {
       return { ...imageContract, worker: evoWorker, modes: ['sequential_cpu'] };
     return { ...imageContract, modes: ['none', 'sequential_cpu'] };
   }
+  if (cloudImageActions.has(modelType))
+    return {
+      ...imageContract,
+      actions: [cloudImageActions.get(modelType)],
+      fields: imageContract.fields.filter((key) => key !== 'guidance_scale'),
+      modes: ['none', 'sequential_cpu'],
+    };
   if (modelType === 'StableDiffusionXLInstructPix2PixPipeline')
     return {
       ...imageContract,
@@ -264,7 +278,7 @@ export function checkVideoResourceExecution(
             e.message === 'Applying ' + mode + ' offload',
         ),
       );
-    if (modelType === 'OmniGenPipeline') {
+    if (modelType === 'OmniGenPipeline' || cloudImageActions.has(modelType)) {
       // This loader records the OffloadResult after Diffusers has applied the requested placement.
       const applied = new Set(
         events
@@ -337,6 +351,7 @@ export function checkVideoResourceExecution(
     const value = contract.media === 'audio' && key === 'negative_prompt' && input.value === '' ? null : input.value;
     assert.deepEqual(sampler.fields[key], { value, source: 'literal' });
   }
+  if (cloudImageActions.has(modelType)) checkCloudImageControls(modelType, graph.nodes[sampler.nodeId], sampler);
   if (contract.media === 'audio') assert.deepEqual(sampler.fields.output_type, { value: 'pt', source: 'literal' });
   if (contract.media === 'image' || modelType === 'StableVideoDiffusionPipeline') {
     const modeOwner = contract.media === 'image' ? loader : sampler;
@@ -345,6 +360,17 @@ export function checkVideoResourceExecution(
     assert.deepEqual(sampler.fields.output_type, { value: 'pil', source: 'literal' });
   }
   return plan;
+}
+
+// Qwen Edit routes its Guidance control to true CFG; strength and the separate
+// distilled guidance parameter are unused. Chroma consumes strength only for editing.
+export function checkCloudImageControls(modelType, node, observation) {
+  assert.equal(node.action, cloudImageActions.get(modelType));
+  const field = (key, value) => assert.deepEqual(observation.fields[key], { source: 'literal', value });
+  for (const key of ['negative_prompt', 'max_sequence_length']) field(key, node.params[key].value);
+  field('strength', modelType === 'ChromaImg2ImgPipeline' ? node.params.strength.value : null);
+  field(usesTrueCfg(modelType) ? 'true_cfg_scale' : 'guidance_scale', node.params.guidance_scale.value);
+  if (usesTrueCfg(modelType)) field('guidance_scale', null);
 }
 
 // A new sample can reproduce an already accepted short motion clip exactly.

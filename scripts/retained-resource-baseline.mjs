@@ -245,7 +245,13 @@ export function projectRetainedResourceBaseline(
   let evidence = descriptor;
   if (descriptor.format === 'modiff.private.saved-image-edit-native-png.v1') {
     assert.ok(
-      ['StableDiffusionXLInstructPix2PixPipeline', 'JoyImageEditPlusPipeline'].includes(template.modelType) &&
+      [
+        'StableDiffusionXLInstructPix2PixPipeline',
+        'JoyImageEditPlusPipeline',
+        'ChromaImg2ImgPipeline',
+        'QwenImageEditPipeline',
+        'QwenImageEditPlusPipeline',
+      ].includes(template.modelType) &&
         template.canonicalWorkflowId === `${template.modelType}:edit_image` &&
         descriptor.workflowId === template.canonicalWorkflowId,
       'A reviewed single-image edit workflow is required for this comparison.',
