@@ -76,6 +76,7 @@ import {
 } from './retained-native-modular-image-resource.mjs';
 import {
   OBSERVED_NATIVE_MODULAR_IMAGE_SOURCE,
+  assertFreshExpertImageConditioning,
   observedNativeModularImagePlan,
   observedNativeModularImageProofMatches,
   observedNativeModularImageResourceId,
@@ -739,7 +740,8 @@ function nativeExpertOwnerCaptureMatches(apiGraph, context, ownerId, owner) {
     const { executionReceipt: task, executedOutput: output, taskId, modelIdentities } = context ?? {};
     const hints = apiGraph.runtimeHints,
       snapshot = hints.workflowSnapshot;
-    assert.equal(snapshot.studioForm.mode, 'text_to_image');
+    const imageEdit = snapshot.studioForm.mode === 'edit_image';
+    if (!imageEdit) assert.equal(snapshot.studioForm.mode, 'text_to_image');
     assert.equal(task.status, 'completed');
     assert.equal(task.attempt_index, 0);
     assert.equal(output.attemptIndex, 0);
@@ -772,7 +774,12 @@ function nativeExpertOwnerCaptureMatches(apiGraph, context, ownerId, owner) {
     const stages = guardedCosmos
       ? ['WorkflowCosmos3OmniTextEncode', 'WorkflowCosmos3OmniDenoise', 'WorkflowCosmos3OmniDecode']
       : ['EncodePrompt', 'Denoise', 'DecodeLatents'];
-    const scopedActions = ['ModelsLoader', ...stages, ...(guardedCosmos ? [] : ['Guider', 'Lora'])];
+    const scopedActions = [
+      'ModelsLoader',
+      ...stages,
+      ...(guardedCosmos ? [] : ['Guider', 'Lora']),
+      ...(imageEdit ? ['ImageEncode'] : []),
+    ];
     same([...new Set(apiGraph.paths.flat())].sort(), [...ids].sort());
     const byScope = new Map();
     for (const [id, node] of entries) {
@@ -780,7 +787,11 @@ function nativeExpertOwnerCaptureMatches(apiGraph, context, ownerId, owner) {
       assert(
         scopedActions
           .map((a) => 'modules.ModularDiffusers.' + a)
-          .concat('modules.Image.Preview', ...(guardedCosmos ? [] : ['modules.Spandrel.Upscaler']))
+          .concat(
+            'modules.Image.Preview',
+            ...(guardedCosmos ? [] : ['modules.Spandrel.Upscaler']),
+            ...(imageEdit ? ['modules.Image.Load'] : []),
+          )
           .includes(kind),
       );
       const list = byScope.get(kind) ?? [];
@@ -841,8 +852,13 @@ function nativeExpertOwnerCaptureMatches(apiGraph, context, ownerId, owner) {
       assert.equal(row.module, apiGraph.nodes[id].module);
       assert.equal(row.action, apiGraph.nodes[id].action);
     }
+    if (imageEdit) assertFreshExpertImageConditioning(apiGraph, context.inputArtifacts, rows);
     same(receipt.graphTasks, [
-      { loaderId: ownerId, pipelineClass: apiParamValue(owner, 'model_type'), task: 'text_to_image' },
+      {
+        loaderId: ownerId,
+        pipelineClass: apiParamValue(owner, 'model_type'),
+        task: imageEdit ? null : 'text_to_image',
+      },
     ]);
     for (const key of [
       'repo_id',

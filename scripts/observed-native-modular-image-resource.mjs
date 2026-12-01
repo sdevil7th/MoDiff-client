@@ -44,7 +44,7 @@ const encodedHash = (value) => {
   return matched[1];
 };
 
-function project(entries, paths, form, artifacts) {
+function project(entries, paths, form, artifacts, freshExpertEdit = false) {
   assert(['edit_image', 'multi_image_reference_edit', 'layer_decomposition'].includes(form.mode));
   const layered = form.mode === 'layer_decomposition',
     multi = form.mode === 'multi_image_reference_edit';
@@ -56,8 +56,14 @@ function project(entries, paths, form, artifacts) {
   same(form.quantizationMode, 'none');
   same(form.trustRemoteCode, false);
   same(form.randomSeed, false);
-  same(form.autoOffload, true);
-  same(form.offloadMode, layered ? 'model_cpu' : 'group_cpu');
+  if (freshExpertEdit) {
+    same(form.mode, 'edit_image');
+    assert(['none', 'model_cpu', 'group_cpu', 'group_disk'].includes(form.offloadMode));
+    same(form.autoOffload, form.offloadMode !== 'none');
+  } else {
+    same(form.autoOffload, true);
+    same(form.offloadMode, layered ? 'model_cpu' : 'group_cpu');
+  }
   for (const key of ['width', 'height', 'steps', 'maxSequenceLength']) integer(form[key]);
   assert(Number.isSafeInteger(form.seed) && form.seed >= 0 && form.seed < 2 ** 32);
   assert(Number.isFinite(form.guidanceScale) && form.guidanceScale > 0 && form.guidanceScale <= 100);
@@ -154,7 +160,7 @@ function project(entries, paths, form, artifacts) {
   for (const [key, expected] of Object.entries({
     dtype: form.dtype,
     device: form.device,
-    auto_offload: true,
+    auto_offload: form.autoOffload,
     offload_mode: form.offloadMode,
     weight_loading_mode: 'cpu',
     inpaint_compatibility: 'native',
@@ -217,7 +223,8 @@ function project(entries, paths, form, artifacts) {
   same(new Set(files).size, files.length);
   const references = artifacts.map((artifact, index) => {
     same(artifact.path, files[index]);
-    same(artifact.role, `referenceImages[${index}]`);
+    if (freshExpertEdit) assert(['referenceImages[0]', 'reference_image_1'].includes(artifact.role));
+    else same(artifact.role, `referenceImages[${index}]`);
     assert(typeof artifact.path === 'string' && artifact.path.length <= 16384);
     assert.match(artifact.contentHash, /^sha256:bytes:[a-f0-9]{64}$/u);
     integer(artifact.byteSize);
@@ -312,18 +319,7 @@ function validateCaptures(p, captures) {
       if (!param.sourceId && !param.sourceKey && !ignored.has(key) && !Object.hasOwn(row.fields, key))
         missing.push({ role, field: key });
   }
-  const load = byRole.get('Load').fields,
-    count = p.references.length;
-  for (const key of ['source_hashes', 'source_widths', 'source_heights', 'source_modes']) {
-    assert(Array.isArray(load[key].value));
-    same(load[key].value.length, count);
-  }
-  same(
-    load.source_hashes.value,
-    p.references.map((item) => encodedHash(item.contentHash)),
-  );
-  for (const values of [load.source_widths.value, load.source_heights.value]) for (const size of values) integer(size);
-  for (const mode of load.source_modes.value) same(mode, p.layered ? 'RGBA' : 'RGB');
+  assertLoadedReferences(p, byRole.get('Load').fields);
   const application = byRole.get('ModelsLoader').adapterApplication;
   validateAppliedAdapterSection(application);
   if (p.layered) {
@@ -335,6 +331,41 @@ function validateCaptures(p, captures) {
     assert(['unsupported-owner', 'unobserved-application'].includes(application.reason));
   }
   return missing.sort((a, b) => (a.role + '.' + a.field).localeCompare(b.role + '.' + b.field));
+}
+
+function assertLoadedReferences(p, load) {
+  for (const key of ['source_hashes', 'source_widths', 'source_heights', 'source_modes']) {
+    same(load[key].source, 'literal');
+    assert(Array.isArray(load[key].value));
+    same(load[key].value.length, p.references.length);
+  }
+  same(
+    load.source_hashes.value,
+    p.references.map((item) => encodedHash(item.contentHash)),
+  );
+  for (const values of [load.source_widths.value, load.source_heights.value]) for (const size of values) integer(size);
+  for (const mode of load.source_modes.value) same(mode, p.layered ? 'RGBA' : 'RGB');
+}
+
+// The ordinary Expert owner check already binds the completed task, all
+// executed owners, adapter state and output. Prove its extra input branch with
+// the same exact topology and consumed image bytes as the retained edit reader.
+export function assertFreshExpertImageConditioning(api, artifacts, rows) {
+  const p = project(
+    Object.entries(api.nodes),
+    api.paths,
+    api.runtimeHints.workflowSnapshot.studioForm,
+    artifacts,
+    true,
+  );
+  same(p.workflowId, 'image_conditioned');
+  const loaded = rows.get(p.roles.Load.id);
+  same(loaded.omittedFields ?? {}, {});
+  same(loaded.fields.alpha_channel, { source: 'literal', value: p.value('Load', 'alpha_channel') });
+  assertLoadedReferences(p, loaded.fields);
+  const encoded = rows.get(p.roles.ImageEncode.id);
+  same(encoded.omittedFields ?? {}, {});
+  same(encoded.fields.seed, { source: 'literal', value: p.formControls.seed });
 }
 
 function projectedItems(items) {

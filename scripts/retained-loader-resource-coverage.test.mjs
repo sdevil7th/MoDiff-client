@@ -4,13 +4,40 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { matchesReviewedMembers } from './retained-av-placement-witness.mjs';
+import { integratedMotionBase, matchesReviewedMembers } from './retained-av-placement-witness.mjs';
 import {
   readRetainedLoaderObservation,
   readRetainedLoaderResourceCoverage,
 } from './retained-loader-resource-coverage.mjs';
 
 const val = (value) => ({ value });
+test('motion placement requires the pinned adapter that was actually connected to the base', () => {
+  const base = {
+    repoId: 'stable-diffusion-v1-5/stable-diffusion-v1-5',
+    revision: '451f4fe16113bff5a5d2269ed5ad43b0592e9a14',
+  };
+  const motion = {
+    repoId: 'guoyww/animatediff-motion-adapter-v1-5-2',
+    revision: '6167b88ffe39b4441fdf2113e77b99a6f56b7906',
+  };
+  const receipt = {
+    workflowId: 'AnimateDiffPipeline:text_to_video',
+    modelType: 'AnimateDiffPipeline',
+    task: 'text_to_video',
+    modelSet: [motion, base],
+  };
+  const params = {
+    motion_adapter_id: val({ source: 'hub', value: motion.repoId }),
+    motion_adapter_revision: val(motion.revision),
+  };
+  assert.deepEqual(integratedMotionBase(receipt, params), base);
+  assert.equal(integratedMotionBase({ ...receipt, modelSet: [base, base] }, params), null);
+  assert.equal(integratedMotionBase(receipt, { ...params, motion_adapter_revision: val('a'.repeat(40)) }), null);
+  assert.equal(
+    integratedMotionBase(receipt, { ...params, motion_adapter_id: { ...params.motion_adapter_id, sourceId: 'other' } }),
+    null,
+  );
+});
 function fixture() {
   const model = 'StudioPipeline';
   const revision = 'a'.repeat(40);
@@ -438,3 +465,248 @@ test('refuses unconsumed, unrelated, ambiguous and fallback resource settings', 
     assert.equal(readRetainedLoaderObservation(data), null, String(mutate));
   }
 });
+
+test(
+  'the four integrated control image loaders bind both immutable models to the sampled pipeline',
+  { skip: !existsSync(registryFile) },
+  async (t) => {
+    const read = (f) => JSON.parse(readFileSync(f, 'utf8'));
+    const registry = read(registryFile);
+    const ids = [
+      'hunyuan_dit_green_glass_study',
+      'sdxl_canny_adapter_glass_study',
+      'sdxl_controlnet_glass_study_on_slate',
+      'qwen_control_winter_cabin_blue_hour',
+    ];
+    const templates = read(join(backendRoot, 'data/release-contract.v1.json')).templates.filter((x) =>
+      ids.includes(x.id),
+    );
+    if (
+      templates.length !== ids.length ||
+      !templates.every((x) =>
+        registry.receipts.some(
+          (r) => r.workflowId === x.canonicalWorkflowId && existsSync(join(backendRoot, r.evidencePath)),
+        ),
+      )
+    )
+      return t.skip('Private controls archive unavailable');
+    const rows = await readRetainedLoaderResourceCoverage({ templates, registry, backendRoot, clientRoot });
+    assert.deepEqual(rows.map((x) => x.evidence.templateId).sort(), ids.sort());
+    for (const { recipe, evidence } of rows) {
+      const receipt = registry.receipts.find((x) => x.taskId === evidence.taskId);
+      const file = join(backendRoot, receipt.evidencePath);
+      const manifest = read(file);
+      const get = (ref) => read(join(dirname(file), ref.path));
+      const run = get(manifest.runDetail);
+      const trace = {
+        receipt,
+        graph: get(manifest.graphRequest),
+        task: run.task,
+        completed: get(manifest.graphCompleted),
+        output: run.outputs[0],
+        sources: [get(manifest.backendSourceBefore).identity, get(manifest.backendSourceAfter).identity],
+      };
+      assert.deepEqual(readRetainedLoaderObservation(trace).recipe, recipe);
+      const loader = (f) => Object.values(f.graph.nodes).find((n) => n.action === 'LoadPipeline');
+      for (const mutate of [
+        (f) => {
+          f.receipt.modelSet[0] = f.receipt.modelSet[1];
+        },
+        (f) => {
+          f.receipt.modelSet.push(f.receipt.modelSet[0]);
+        },
+        (f) => {
+          loader(f).params.conditioning_revision.value = 'a'.repeat(40);
+        },
+        (f) => {
+          loader(f).params.conditioning_model_id.sourceId = 'other';
+        },
+        (f) => {
+          loader(f).params.control_components = { sourceId: 'other', sourceKey: 'control_components' };
+        },
+        (f) => {
+          f.sources.pop();
+        },
+        (f) => {
+          for (const source of f.sources)
+            source.files.find((m) => m.path === 'modules/DiffusersImage/main.py').sha256 = 'b'.repeat(64);
+        },
+        (f) => {
+          Object.values(f.graph.nodes).find((n) => n.action === 'ControlGenerate').params.pipeline.sourceId = 'other';
+        },
+        (f) => {
+          f.output.resolvedExecutionInputs.nodes.find(
+            (n) => n.action === 'LoadPipeline',
+          ).fieldAccounting.fields.conditioning_model_id.disposition = 'inactive';
+        },
+      ]) {
+        const changed = structuredClone(trace);
+        mutate(changed);
+        assert.equal(readRetainedLoaderObservation(changed), null, String(mutate));
+      }
+    }
+  },
+);
+
+test(
+  'replays measured audio, video and Shap-E cases with their exact loader and export',
+  { skip: !existsSync(registryFile) },
+  async (t) => {
+    const registry = JSON.parse(readFileSync(registryFile));
+    const coldProfiles = {
+      ltx2_kiln_at_first_light: ['o7L4vdWigdIF', 'bfloat16'],
+      ltx2_surf_below_the_breakwater: ['1NGn4tmRI--7', 'bfloat16'],
+      ltx_long_wind_and_tide_at_the_headland: ['o1ifnSNqC_ix', 'bfloat16'],
+      wan_animate_signal_through_the_rain: ['686YEhrNleP_', 'bfloat16'],
+    };
+    const profiles = {
+      ...coldProfiles,
+      animatediff_ivory_balloon_blue_mountains: ['Mx1pyUL_JMQz', 'float16'],
+      animatediff_red_tram_through_snow: ['woFAt1vyRGEA', 'float16'],
+      animatediff_red_tram_in_watercolor: ['ZjFUyEglcvb7', 'float16'],
+      animatediff_pag_snowmelt_over_river_stones: ['AcVbuY6Zo-Lp', 'float16'],
+      animatediff_candlelight_behind_amber_glass: ['YjojVKQvVbBK', 'float16'],
+      animatelcm_sunlit_surf: ['CVQcw0PqI0dH', 'float16'],
+      shap_e_traffic_cone_turntable: ['k6rTVhja3k-Q', 'float16'],
+      stable_audio_glass_roof_rain: ['d5yuLzHqANUw', 'bfloat16'],
+      wan_a14b_wind_across_pond: ['fbhQh_61Xhpy', 'bfloat16'],
+    };
+    const templates = JSON.parse(readFileSync(join(backendRoot, 'data/release-contract.v1.json'))).templates.filter(
+      (t) => profiles[t.id],
+    );
+    if (
+      templates.length !== Object.keys(profiles).length ||
+      !templates.every((t) =>
+        registry.receipts.some((r) => r.taskId === profiles[t.id][0] && existsSync(join(backendRoot, r.evidencePath))),
+      )
+    )
+      return t.skip('Private run archives unavailable');
+    const rows = await readRetainedLoaderResourceCoverage({ templates, registry, backendRoot, clientRoot });
+    assert.equal(rows.length, Object.keys(profiles).length);
+    for (const { recipe, evidence } of rows) {
+      assert.deepEqual([evidence.taskId, recipe.dtype], profiles[evidence.templateId]);
+      assert.equal(recipe.offloadMode, 'model_cpu');
+      assert.equal(recipe.quantizationMode, 'none');
+      const receipt = registry.receipts.find((r) => r.taskId === evidence.taskId);
+      const file = join(backendRoot, receipt.evidencePath);
+      const manifest = JSON.parse(readFileSync(file));
+      const get = (ref) => JSON.parse(readFileSync(join(dirname(file), ref.path)));
+      const detail = get(manifest.runDetail);
+      const trace = {
+        receipt,
+        graph: manifest.graphRequest ? get(manifest.graphRequest) : get(manifest.creatorPackage).apiGraph,
+        task: detail.task,
+        completed: get(manifest.graphCompleted),
+        output: detail.outputs[0],
+        sources: [get(manifest.backendSourceBefore).identity, get(manifest.backendSourceAfter).identity],
+      };
+      assert.deepEqual(readRetainedLoaderObservation(trace).recipe, recipe);
+      if (receipt.modelSet.length > 1) {
+        const other = structuredClone(trace);
+        Object.values(other.graph.nodes).find((n) => n.action === 'LoadPipeline').params.motion_adapter_revision.value =
+          'a'.repeat(40);
+        assert.equal(readRetainedLoaderObservation(other), null);
+        const swapped = structuredClone(trace);
+        swapped.receipt.modelSet[0] = swapped.receipt.modelSet[1];
+        assert.equal(readRetainedLoaderObservation(swapped), null);
+      }
+      for (const mutate of [
+        (r) => {
+          r.output.nodeId = 'different-output';
+        },
+        (r) => {
+          r.sources[1].files.find((m) => m.path.includes('/diffusers_offload.py')).sha256 = 'a'.repeat(64);
+        },
+        (r) => {
+          if (coldProfiles[evidence.templateId]) {
+            for (const state of [r.task.runtimePreparation, r.completed.runtimePreparation])
+              state.previousModelFamily = state.incomingModelFamily;
+          } else r.task.phase_timings.component_placement = 0;
+        },
+        (r) => {
+          Object.values(r.graph.nodes).find((n) =>
+            ['Generate', 'GenerateRenderedArtifact', 'GenerateVideoAudio'].includes(n.action),
+          ).params.pipeline.sourceId = 'other';
+        },
+        (r) => {
+          r.output.steps++;
+        },
+        ...(coldProfiles[evidence.templateId]
+          ? [
+              (r) => {
+                for (const state of [r.task.runtimePreparation, r.completed.runtimePreparation]) {
+                  state.performed = true;
+                  state.cleanup = { errors: ['release failed'] };
+                }
+              },
+            ]
+          : []),
+      ]) {
+        const changed = structuredClone(trace);
+        mutate(changed);
+        assert.equal(readRetainedLoaderObservation(changed), null, String(mutate));
+      }
+    }
+  },
+);
+
+test(
+  'shared FLUX execution classes preserve Canny and Depth checkpoint identity across edit and inpaint',
+  { skip: !existsSync(registryFile) },
+  async (t) => {
+    const ids = [
+      'flux_canny_black_ink_cube',
+      'flux_canny_clean_backdrop',
+      'flux_depth_marine_bow_repair',
+      'flux_depth_marine_teal_bow_edit',
+    ];
+    const registry = JSON.parse(readFileSync(registryFile));
+    const templates = JSON.parse(readFileSync(join(backendRoot, 'data/release-contract.v1.json'))).templates.filter(
+      (x) => ids.includes(x.id),
+    );
+    if (
+      templates.length !== ids.length ||
+      !templates.every((x) =>
+        registry.receipts.some(
+          (r) => r.workflowId === x.canonicalWorkflowId && existsSync(join(backendRoot, r.evidencePath)),
+        ),
+      )
+    )
+      return t.skip('Private archive unavailable');
+    const rows = await readRetainedLoaderResourceCoverage({ backendRoot, clientRoot, registry, templates });
+    assert.deepEqual(rows.map((r) => r.evidence.templateId).sort(), ids.sort());
+    for (const { recipe, evidence } of rows) {
+      assert.deepEqual([recipe.dtype, recipe.offloadMode, recipe.quantizationMode], ['bfloat16', 'model_cpu', 'none']);
+      assert.equal(recipe.modelType, evidence.artifact.includes('Canny') ? 'FluxCannyPipeline' : 'FluxDepthPipeline');
+      const receipt = registry.receipts.find((r) => r.taskId === evidence.taskId);
+      const file = join(backendRoot, receipt.evidencePath),
+        manifest = JSON.parse(readFileSync(file));
+      const get = (ref) => JSON.parse(readFileSync(join(dirname(file), ref.path)));
+      const detail = get(manifest.runDetail);
+      const trace = {
+        receipt,
+        graph: get(manifest.graphRequest),
+        output: detail.outputs[0],
+        task: detail.task,
+        completed: get(manifest.graphCompleted),
+      };
+      assert.deepEqual(readRetainedLoaderObservation(trace).recipe, recipe);
+      for (const mutate of [
+        (r) => {
+          r.receipt.modelType = recipe.modelType === 'FluxDepthPipeline' ? 'FluxCannyPipeline' : 'FluxDepthPipeline';
+          r.receipt.workflowId = r.receipt.modelType + ':' + r.receipt.task;
+        },
+        (r) => {
+          r.output.modelType = 'FluxControlPipeline';
+        },
+        (r) => {
+          r.receipt.modelSet[0].revision = 'b'.repeat(40);
+        },
+      ]) {
+        const changed = structuredClone(trace);
+        mutate(changed);
+        assert.equal(readRetainedLoaderObservation(changed), null, String(mutate));
+      }
+    }
+  },
+);

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { integratedControlExecutionClass } from './saved-control-image-evidence.mjs';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
@@ -7,11 +8,24 @@ import {
   readCanonicalWorkflowEvidence,
   withCanonicalWorkflowGraphExporter,
 } from './release-contract-core.mjs';
+import { readRetainedOutputAssociation } from './retained-resource-output-association.mjs';
+import { assertRetainedVideoAdjustment } from './retained-gallery-release.mjs';
 import { RETAINED_GALLERY_PROVENANCE_FORMAT } from './retained-gallery-provenance.mjs';
 import { measuredFamilyObservation, verifyRetainedFamilyTask } from './retained-image-resource-coverage.mjs';
-import { directAVPlacement, hasReviewedDirectAV } from './retained-av-placement-witness.mjs';
+import {
+  directAVPlacement,
+  hasReviewedDirectAV,
+  integratedMotionBase,
+  integratedMotionRun,
+  requiresColdPlacement,
+} from './retained-av-placement-witness.mjs';
 
-const LOADER_MODULES = ['modules.DiffusersImage', 'modules.DiffusersVideo', 'modules.DiffusersAudio'];
+const LOADER_MODULES = [
+  'modules.DiffusersImage',
+  'modules.DiffusersVideo',
+  'modules.DiffusersAudio',
+  'modules.DiffusersThreeD',
+];
 const VARIANT_PROOFS = ['real_backend_prompt_bound_model_variant', 'real_backend_input_bound_model_variant'];
 const MODES = ['none', 'model_cpu', 'sequential_cpu'];
 // The application source captured in these runs has the reviewed DiffusersVideo,
@@ -89,19 +103,114 @@ function placementWitness(loader, dtype, mode, task, receipt, trace) {
   return (
     !loader.record.fieldAccounting &&
     task.phase_timings?.loading > 0 &&
-    task.phase_timings?.component_placement > 0 &&
+    (task.phase_timings?.component_placement > 0 || requiresColdPlacement(receipt.modelType)) &&
     (hasReviewedDirectAV(receipt.modelType)
-      ? dtype === 'float16' && mode === 'model_cpu' && directAVPlacement({ ...trace, task, receipt })
-      : receipt.backendSourceFingerprint === REVIEWED_AV_SOURCE &&
+      ? mode === 'model_cpu' && directAVPlacement({ ...trace, task, receipt })
+      : loader.node.module !== 'modules.DiffusersThreeD' &&
+        receipt.backendSourceFingerprint === REVIEWED_AV_SOURCE &&
         task.runtimeFingerprint?.backendSource?.fingerprint === REVIEWED_AV_SOURCE)
   );
 }
 
-// Only the direct, single-model loader consuming a wired execution recipe and
-// quantization config is understood here. Other proof shapes stay available for
-// their readers. Loader dtype describes the base model; components can use mixed precision.
+// These exact DiffusersImage loaders construct the pinned conditioning component with
+// the requested torch_dtype, insert it into the base constructor, and apply placement
+// to the resulting pipeline before reporting consumed fields. Revisions in order:
+// 260fd035 (SDXL), 96eb1f25 (Hunyuan), f79aa405 (Qwen).
+const controlLoaderSources = new Map([
+  ['StableDiffusionXLAdapterPipeline', 'cbcf5188fa18bb3e6173b7c8b9ae0a440bdaad45ef5148191fc3a28f5a7168b1'],
+  ['StableDiffusionXLControlNetPipeline', 'cbcf5188fa18bb3e6173b7c8b9ae0a440bdaad45ef5148191fc3a28f5a7168b1'],
+  ['HunyuanDiTControlNetPipeline', '5755e548546b64f102ac05bc98cb46b01bee3079359fef4b11126cc04e1120d5'],
+  ['QwenImageControlNetPipeline', '35bfb90797451f94bd02b510ca10626a6cb5d3b927fba278b83564196f048de4'],
+]);
+function integratedControlRun(receipt) {
+  return (
+    receipt.task === 'control_image' &&
+    receipt.workflowId === receipt.modelType + ':control_image' &&
+    controlLoaderSources.has(receipt.modelType) &&
+    receipt.modelSet?.length === 2
+  );
+}
+function multiModelRun(receipt) {
+  return integratedControlRun(receipt) || integratedMotionRun(receipt);
+}
+function integratedControlBase(graph, loader, output, sources, task, receipt) {
+  const source = controlLoaderSources.get(receipt.modelType);
+  const fingerprints = {
+    'modules/DiffusersImage/main.py': source,
+    'modiff/diffusers_offload.py': '3e6dbd6eaa00077ec12402167098a26abe78ff1518f0b1dd978c82c10c9b4ef4',
+  };
+  if (
+    !sources ||
+    sources.length !== 2 ||
+    !receipt.backendSourceFingerprint ||
+    task.runtimeFingerprint?.backendSource?.fingerprint !== receipt.backendSourceFingerprint ||
+    task.runtimeFingerprint.packages?.diffusers !== '0.43.0' ||
+    !sources.every(
+      (s) =>
+        s?.fingerprint === receipt.backendSourceFingerprint &&
+        Object.entries(fingerprints).every(([path, digest]) =>
+          isDeepStrictEqual(
+            s.files?.filter((f) => f.path === path),
+            [{ path, sha256: digest }],
+          ),
+        ),
+    )
+  )
+    return null;
+  const { params } = loader.node;
+  const primary = receipt.modelSet.filter((x) => x.repoId === params.model_id?.value?.value);
+  const auxiliary = receipt.modelSet.filter((x) => x.repoId === params.conditioning_model_id?.value?.value);
+  if (
+    primary.length !== 1 ||
+    auxiliary.length !== 1 ||
+    primary[0].repoId === auxiliary[0].repoId ||
+    params.conditioning_model_id.sourceId ||
+    params.conditioning_model_id.value.source !== 'hub' ||
+    !/^[0-9a-f]{40}$/u.test(auxiliary[0].revision) ||
+    hasOptionalOverride(params, 'control_components', null) ||
+    hasOptionalOverride(params, 'image_prompt_adapter', null)
+  )
+    return null;
+  const auxIdentity = loader.record.fieldAccounting?.fields?.conditioning_model_id;
+  const kind = receipt.modelType === 'StableDiffusionXLAdapterPipeline' ? 't2i_adapter' : 'controlnet';
+  if (
+    !agrees(loader, 'conditioning_kind', kind, true) ||
+    !agrees(loader, 'conditioning_revision', auxiliary[0].revision, true) ||
+    !isDeepStrictEqual(auxIdentity, {
+      disposition: 'consumed',
+      inputValue: auxiliary[0].repoId,
+      value: auxiliary[0].repoId,
+      source: 'literal',
+    })
+  )
+    return null;
+  const preview = graph.nodes[output.nodeId];
+  const supplier = preview?.params?.image;
+  const generator = graph.nodes[supplier?.sourceId];
+  const pipe = generator?.params?.pipeline;
+  if (
+    preview?.module !== 'modules.Image' ||
+    preview.action !== 'Preview' ||
+    supplier?.sourceKey !== 'images' ||
+    generator?.module !== 'modules.DiffusersImage' ||
+    generator.action !== 'ControlGenerate' ||
+    pipe?.sourceKey !== 'pipeline' ||
+    graph.nodes[pipe.sourceId] !== loader.node ||
+    !generator.params.control_image?.sourceId ||
+    !(task.phase_timings?.component_placement > 0) ||
+    !(task.phase_timings?.denoising > 0)
+  )
+    return null;
+  return primary[0];
+}
+
+// Recipe precision describes the base loader. Components may use mixed precision.
 export function readRetainedLoaderObservation({ graph, task, completed, output, receipt, sources }) {
-  if (receipt.modelSet?.length !== 1 || receipt.observationLimits?.retainedLoaderOffloadFallback) return null;
+  if (
+    (receipt.modelSet?.length !== 1 && !multiModelRun(receipt)) ||
+    receipt.observationLimits?.retainedLoaderOffloadFallback
+  )
+    return null;
   const recording = output?.resolvedExecutionInputs;
   if (
     task?.status !== 'completed' ||
@@ -130,10 +239,11 @@ export function readRetainedLoaderObservation({ graph, task, completed, output, 
     (receipt.outputId && receipt.outputId !== output.id)
   )
     return null;
+  const executionClass = integratedControlExecutionClass(receipt, output) ?? receipt.modelType;
   const prep = task.runtimePreparation;
   if (
     prep?.resourceMode !== 'expert' ||
-    prep.incomingModelFamily !== receipt.modelType ||
+    prep.incomingModelFamily !== executionClass ||
     prep.residentRecipeReusable !== false ||
     !isDeepStrictEqual(prep, completed.runtimePreparation) ||
     !isDeepStrictEqual(completed.resourceRetryHistory, [])
@@ -166,7 +276,11 @@ export function readRetainedLoaderObservation({ graph, task, completed, output, 
   const params = node.params;
   const mode = params.offload_mode?.value;
   const dtype = params.dtype?.value;
-  const { repoId, revision } = receipt.modelSet[0];
+  let model = receipt.modelSet[0];
+  if (integratedControlRun(receipt)) model = integratedControlBase(graph, loader, output, sources, task, receipt);
+  if (integratedMotionRun(receipt)) model = integratedMotionBase(receipt, params);
+  if (!model) return null;
+  const { repoId, revision } = model;
   const selection = params.model_id;
   if (
     selection?.value?.source !== 'hub' ||
@@ -176,7 +290,7 @@ export function readRetainedLoaderObservation({ graph, task, completed, output, 
     loader.record.fields.model_id.value !== repoId ||
     !/^[0-9a-f]{40,64}$/u.test(revision) ||
     !agrees(loader, 'revision', revision) ||
-    !agrees(loader, 'pipeline_class', receipt.modelType) ||
+    !agrees(loader, 'pipeline_class', executionClass) ||
     !['float32', 'bfloat16', 'float16'].includes(dtype) ||
     !agrees(loader, 'dtype', dtype) ||
     !MODES.includes(mode) ||
@@ -201,10 +315,24 @@ export function readRetainedLoaderObservation({ graph, task, completed, output, 
     hasOptionalOverride(params, 'quant_config', null)
   )
     return null;
-  return { recipe: { modelType: receipt.modelType, dtype, offloadMode: mode, quantizationMode: 'none' }, measurement };
+  return {
+    recipe: { modelType: receipt.modelType, dtype, offloadMode: mode, quantizationMode: 'none' },
+    measurement,
+    ...(multiModelRun(receipt) ? { baseModelRevision: repoId + '@' + revision } : {}),
+  };
 }
 
-function locked(template, lock, receipt) {
+function matchesGalleryMedia(template, lock, receipt, context) {
+  const baseline = template.lastSuccessfulRealRun;
+  if (!receipt.decodedOutput?.hash || baseline.outputHash !== baseline.mediaHash) return false;
+  if (baseline.mediaHash === receipt.decodedOutput.hash) return true;
+  if (!integratedMotionRun(receipt)) return false;
+  const { output } = readRetainedOutputAssociation({ template, lock, receipt }, context);
+  if (output.videoAdjustment?.kind !== 'exposure_deflicker') return false;
+  assertRetainedVideoAdjustment(receipt, output, 'Adjusted Gallery video differs from the original render.');
+  return true;
+}
+function locked(template, lock, receipt, context) {
   const baseline = template.lastSuccessfulRealRun;
   return (
     baseline?.proofFormat === RETAINED_GALLERY_PROVENANCE_FORMAT &&
@@ -223,7 +351,7 @@ function locked(template, lock, receipt) {
     template.graphHash === receipt.canonicalWorkflowHash &&
     template.modelType === receipt.modelType &&
     template.exactModelRevision === baseline.modelRevision &&
-    baseline.modelRevision === receipt.modelSet[0].repoId + '@' + receipt.modelSet[0].revision &&
+    receipt.modelSet.some((m) => baseline.modelRevision === m.repoId + '@' + m.revision) &&
     [
       'canonicalWorkflowHash',
       'graphHash',
@@ -234,9 +362,7 @@ function locked(template, lock, receipt) {
       'executionDurationSeconds',
       'peakMemoryBytes',
     ].every((key) => baseline[key] !== undefined && baseline[key] === receipt[key]) &&
-    receipt.decodedOutput?.hash &&
-    baseline.mediaHash === receipt.decodedOutput.hash &&
-    baseline.outputHash === baseline.mediaHash
+    matchesGalleryMedia(template, lock, receipt, context)
   );
 }
 
@@ -248,18 +374,22 @@ function candidateFiles(backendRoot, registered) {
   const directory = dirname(descriptor.file);
   const json = (ref, limit) => JSON.parse(readCanonicalEvidenceFile(directory, ref, limit).bytes);
   const capture = original.capture ? json(original.capture, 65536) : original;
-  if (!original.graphRequest || !capture.runDetail || !capture.graphCompleted) return null;
+  // Early Shap-E jobs kept the submitted API graph inside their creator package.
+  const creatorGraph = registered.modelType === 'ShapEPipeline' && original.creatorPackage;
+  if ((!original.graphRequest && !creatorGraph) || !capture.runDetail || !capture.graphCompleted) return null;
   const detail = json(capture.runDetail);
   const outputs = detail.outputs.filter((o) => o.taskId === registered.taskId && o.mediaHash === registered.outputHash);
   if (outputs.length !== 1) return null;
   const sources =
-    hasReviewedDirectAV(registered.modelType) && capture.backendSourceBefore && capture.backendSourceAfter
+    (hasReviewedDirectAV(registered.modelType) || integratedControlRun(registered)) &&
+    capture.backendSourceBefore &&
+    capture.backendSourceAfter
       ? [capture.backendSourceBefore, capture.backendSourceAfter].map((ref) => json(ref, 1024 * 1024).identity)
       : null;
   return {
     descriptor,
     observation: readRetainedLoaderObservation({
-      graph: json(original.graphRequest),
+      graph: original.graphRequest ? json(original.graphRequest) : json(creatorGraph).apiGraph,
       task: detail.task,
       completed: json(capture.graphCompleted),
       output: outputs[0],
@@ -287,12 +417,13 @@ export async function readRetainedLoaderResourceCoverage({ templates, registry, 
     if (
       !registered ||
       !VARIANT_PROOFS.includes(registered.proofKind) ||
-      registered.modelSet?.length !== 1 ||
-      !locked(template, lock, registered)
+      (registered.modelSet?.length !== 1 && !multiModelRun(registered)) ||
+      !locked(template, lock, registered, { clientRoot, backendRoot })
     )
       continue;
     const files = candidateFiles(backendRoot, registered);
     if (!files?.observation) continue;
+    if (multiModelRun(registered) && files.observation.baseModelRevision !== template.exactModelRevision) continue;
     const { recipe } = files.observation;
     if (
       !template.resourceRecipes?.declaredRecipes?.some(
@@ -327,7 +458,9 @@ export async function readRetainedLoaderResourceCoverage({ templates, registry, 
           job,
           { ...recipe, device: measurement.device },
           measurement,
-          'retained_loader_workload',
+          requiresColdPlacement(recipe.modelType)
+            ? 'retained_source_bound_loader_workload'
+            : 'retained_loader_workload',
           native.receipt.resourceCandidateId ?? null,
         ),
       );

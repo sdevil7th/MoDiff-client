@@ -331,6 +331,69 @@ export function nativeImageWitness(mode = 'edit_image') {
   };
 }
 
+function freshExpertEditWitness() {
+  const w = nativeImageWitness();
+  const { executedOutput, executionReceipt, inputArtifacts } = w.context;
+  const nodes = w.apiGraph.nodes;
+  const row = executedOutput.resolvedExecutionInputs.nodes.find((n) => n.nodeId === 'models');
+  nodes.models.params.workflow_id.value = 'image_conditioned';
+  nodes.models.params.auto_offload.value =
+    row.fields.auto_offload.value =
+    executedOutput.formSnapshot.autoOffload =
+      false;
+  nodes.models.params.offload_mode.value =
+    row.fields.offload_mode.value =
+    executedOutput.formSnapshot.offloadMode =
+      'none';
+  inputArtifacts[0].role = 'reference_image_1';
+  executionReceipt.runtimePreparation.residentRecipeReusable = false;
+  row.appliedAdapters = {
+    schemaVersion: 1,
+    source: 'backend-adapter-application',
+    status: 'complete',
+    applicationId: '1'.repeat(32),
+    observation: 'activated',
+    adapters: [],
+    stateSha256: 'sha256:applied-adapters-v1:' + canonicalJsonHash({ adapters: [] }),
+  };
+  return w;
+}
+
+test('a fresh resident Expert edit binds the image opened by the loader to the denoiser', () => {
+  const w = freshExpertEditWitness();
+  const plan = executionPlanIdentity(w.apiGraph, w.context).plan;
+  assert.equal(plan.source, 'executed-expert-modular-graph-v1');
+  assert.equal(plan.offloadMode, 'none');
+  assert.equal(plan.autoOffload, false);
+});
+
+test('Expert image edits reject a substituted file, inactive encoder, wrong source role, or stale owner', () => {
+  for (const change of [
+    (w) => {
+      w.context.inputArtifacts[0].contentHash = 'sha256:bytes:' + '0'.repeat(64);
+    },
+    (w) => {
+      w.apiGraph.nodes.denoise.params.image_latents.sourceKey = 'mask';
+    },
+    (w) => {
+      w.context.inputArtifacts[0].role = 'reference_image_2';
+    },
+    (w) => {
+      w.apiGraph.nodes.image.params.vae.sourceId = 'load';
+    },
+    (w) => {
+      w.apiGraph.nodes.models.params.workflow_id.value = 'default';
+    },
+    (w) => {
+      w.context.executionReceipt.runtimePreparation.residentRecipeReusable = true;
+    },
+  ]) {
+    const w = freshExpertEditWitness();
+    change(w);
+    assert.notEqual(executionPlanIdentity(w.apiGraph, w.context).plan?.source, 'executed-expert-modular-graph-v1');
+  }
+});
+
 for (const mode of ['edit_image', 'multi_image_reference_edit', 'layer_decomposition']) {
   test(`native image receipt binds the actual ${mode} owner without changing original evidence`, () => {
     const w = nativeImageWitness(mode),

@@ -225,6 +225,29 @@ function savedControlRoute(workflowId, evidenceFormat) {
   return route;
 }
 
+// Canny and Depth remain distinct resource families even where the same
+// Diffusers class executes both. Reuse the checked native route declaration.
+export function integratedControlExecutionClass(receipt, output) {
+  const route = routes[receipt.workflowId];
+  if (!route?.integratedControl) return null;
+  const pins = {
+    FluxCannyPipeline: 'black-forest-labs/FLUX.1-Canny-dev@27c3d8bdc17509b47cf4fd9ba25ab1c7508a69a2',
+    FluxDepthPipeline: 'black-forest-labs/FLUX.1-Depth-dev@fb5e9b1bae41b8c8adcea4ea2a87b74dd298f07a',
+  };
+  const [model] = receipt.modelSet ?? [];
+  if (
+    !model ||
+    receipt.modelSet.length !== 1 ||
+    pins[receipt.modelType] !== model.repoId + '@' + model.revision ||
+    receipt.workflowId !== receipt.modelType + ':' + receipt.task ||
+    output.modelType !== route.pipelineClass ||
+    output.mode !== receipt.task ||
+    output.repo !== model.repoId
+  )
+    return null;
+  return route.pipelineClass;
+}
+
 export function verifySavedControlImageInputs(api, output, inputs, workflowId, evidenceFormat) {
   const route = savedControlRoute(workflowId, evidenceFormat);
   const { path, inputs: inputOwners, canny, loader, sampler, preview } = owners(api, route);
