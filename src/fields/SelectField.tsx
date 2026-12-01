@@ -145,7 +145,9 @@ export default function SelectField(props: FieldProps) {
       <Suspense
         fallback={
           <FieldFrame dataKey={props.fieldKey} hidden={props.hidden}>
-            Loading attention settings…
+            <span data-node-layout-pending role="status">
+              Loading attention settings…
+            </span>
           </FieldFrame>
         }
       >
