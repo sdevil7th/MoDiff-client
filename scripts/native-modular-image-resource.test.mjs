@@ -440,6 +440,24 @@ test('joins the actual native session to the distinct retained portrait and veri
   }
 });
 
+test('Qwen text-to-image and editing require every resident tensor owner on the selected device', () => {
+  for (const type of ['QwenImageModularPipeline', 'QwenImageEditModularPipeline']) {
+    const placement = {
+      schemaVersion: 1,
+      source: 'modular-loader',
+      device: 'cuda:0',
+      components: { transformer: 'resident', vae: 'resident', text_encoder: 'resident' },
+    };
+    const verify = (observation) =>
+      checkModularResourcePlacement({ inferencePlacement: observation }, type, 'none', 'cuda:0');
+    verify(placement);
+    assert.throws(() => verify(undefined));
+    assert.throws(() => verify({ ...placement, device: 'cpu' }));
+    assert.throws(() => verify({ ...placement, components: { ...placement.components, vae: 'group_cpu_leaf' } }));
+    assert.throws(() => verify({ ...placement, components: { transformer: 'resident', vae: 'resident' } }));
+  }
+});
+
 test('FLUX.2 disk offload binds the actual installed hooks on all three tensor owners', () => {
   const placement = {
     schemaVersion: 1,

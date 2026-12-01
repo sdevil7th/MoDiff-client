@@ -3,13 +3,23 @@ import { createHash } from 'node:crypto';
 import { canonicalGraphIdentity } from './live-proof-provenance.mjs';
 import { checkNativeResourceSession } from './native-resource-session.mjs';
 
+const comparisons = new Map([
+  ['qwen_layered_portrait', { type: 'QwenImageLayeredModularPipeline', display: 'image_collection', modes: ['none'] }],
+  ['high_quality', { type: 'QwenImageModularPipeline', display: 'image', modes: ['none'] }],
+  ['qwen_inpaint_object_replace', { type: 'QwenImageEditModularPipeline', display: 'image', modes: ['none'] }],
+  ['flux2_dev_text_to_image', { type: 'Flux2ModularPipeline', display: 'image', modes: ['model_cpu', 'group_disk'] }],
+]);
+
 // These loader observations come from installed Diffusers hooks or the devices
 // of the component's real parameters and buffers after placement.
 export function checkModularResourcePlacement(row, type, mode, device) {
   let expected;
   if (type === 'Flux2ModularPipeline' && mode === 'group_disk') {
     expected = { text_encoder: 'group_disk_block', transformer: 'group_disk_block', vae: 'group_cpu_leaf' };
-  } else if (type === 'QwenImageLayeredModularPipeline' && mode === 'none') {
+  } else if (
+    mode === 'none' &&
+    ['QwenImageModularPipeline', 'QwenImageEditModularPipeline', 'QwenImageLayeredModularPipeline'].includes(type)
+  ) {
     expected = { text_encoder: 'resident', transformer: 'resident', vae: 'resident' };
   } else {
     return;
@@ -30,13 +40,13 @@ export function checkedModularResourceOutput(observation, baseline) {
   const { request, events, raw } = observation;
   assert.equal(baseline.format, 'modiff.live-proof.provenance.v2');
   const { id } = baseline.template;
-  const layered = id === 'qwen_layered_portrait';
-  assert.ok(layered || id === 'flux2_dev_text_to_image');
-  const type = layered ? 'QwenImageLayeredModularPipeline' : 'Flux2ModularPipeline';
+  const profile = comparisons.get(id);
+  assert.ok(profile, 'Missing reviewed modular resource comparison for ' + id);
+  const { type } = profile;
   const { task, output } = checkNativeResourceSession(observation, {
     originalTaskId: baseline.taskId,
     type,
-    displayType: layered ? 'image_collection' : 'image',
+    displayType: profile.display,
     expectedMediaCount: baseline.output.count,
   });
   const form = request.runtimeHints.workflowSnapshot.studioForm;
@@ -62,7 +72,7 @@ export function checkedModularResourceOutput(observation, baseline) {
   const a = owner(canonical),
     b = owner(orig);
   const mode = a.params.offload_mode.value;
-  assert.ok((layered ? ['none'] : ['model_cpu', 'group_disk']).includes(mode));
+  assert.ok(profile.modes.includes(mode));
   assert.equal(a.params.model_type.value, type);
   assert.deepEqual(a.params.auto_offload, { value: mode !== 'none' });
   assert.equal(form.resourceMode, 'expert');
