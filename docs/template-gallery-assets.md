@@ -368,6 +368,11 @@ The Gallery media policy still applies to new previews. When a browser preview p
 completed video export, the runner fetches the retained MP4 from the backend and checks its byte hash
 before decoding it.
 
+If Studio misses the update for a final Image Preview, the runner can recover the
+worker's saved WebP and observed execution settings. The completed task, session,
+run, canvas, form and executable graph must all identify the same single preview.
+The runner checks the retained file's byte hash before using it for qualification.
+
 For a retained checkpoint copied or downloaded to a different filesystem, the reported model-set hash can
 change because it includes the cache modification time. The reviewed selections in
 `config/retained-resource-hub-selections.v1.json` bind the original app's selected filenames and immutable

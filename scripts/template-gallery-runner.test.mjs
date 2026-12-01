@@ -20,6 +20,7 @@ import {
   withCompletedOutputGraph,
   completedVideoExport,
   terminalGalleryMedia,
+  assertTerminalGalleryBytes,
   createGalleryBrowserSessionGuard,
   executionReceiptForProvenance,
   executionReceiptsForRun,
@@ -1819,6 +1820,99 @@ test('recovers only the attributed terminal video export from a projected stage 
     terminalGalleryMedia(browser, { ...detail, task: { ...receipt, status: 'running' } }, 'example', ui, worker).origin,
     ui,
   );
+});
+
+test('recovers a missed image preview from the completed worker task before using the synthetic cache record', () => {
+  const worker = 'http://127.0.0.1:8088';
+  const frontend = 'http://127.0.0.1:5173';
+  const task = {
+    status: 'completed',
+    task_id: 'task',
+    current_node: 'stage:preview',
+    sid: 'session',
+    workflow_tab_id: 'tab',
+    client_run_id: 'run',
+    run_input_hash: 'input',
+    attempt_index: 0,
+  };
+  const common = {
+    nodeId: task.current_node,
+    taskId: 'task',
+    templateId: 'poster',
+    displayType: 'image',
+    sid: 'session',
+    workflowTabId: 'tab',
+    clientRunId: 'run',
+    runInputHash: 'input',
+    formSnapshot: { seed: 22 },
+    graphSnapshot: { nodes: [{ id: task.current_node }] },
+    apiGraphSnapshot: {
+      sid: 'session',
+      nodes: { [task.current_node]: { module: 'modules.Image', action: 'Preview' } },
+      runtimeHints: { workflowTabId: 'tab', clientRunId: 'run', runInputHash: 'input' },
+    },
+  };
+  const browser = {
+    ...common,
+    id: 'backend-cache-task-stage:preview',
+    fieldKey: 'output',
+    url: worker + '/cache/stage:preview/output/0?format=WEBP&quality=100',
+  };
+  const id = 'run-output-' + 'c'.repeat(24);
+  const storedPath = '@data/studio/outputs/' + id + '_item_00.webp';
+  const url = '/file?file=' + encodeURIComponent(storedPath);
+  const mediaHash = 'sha256:bytes:' + 'd'.repeat(64);
+  const media = { index: 0, displayType: 'image', url, backendPath: storedPath, byteSize: 4096, mediaHash };
+  const resolved = { source: 'backend-execution', taskId: 'task', nodeId: task.current_node, attemptIndex: 0 };
+  const native = {
+    ...common,
+    id,
+    fieldKey: 'preview',
+    attemptIndex: 0,
+    url,
+    mediaItems: [media],
+    mediaHash,
+    mediaCollectionHash: 'sha256:collection:' + 'a'.repeat(64),
+    resolvedExecutionInputs: resolved,
+  };
+  const observe = (output, rows = [native], receipt = task) =>
+    terminalGalleryMedia(output, { task: receipt, outputs: rows }, 'poster', frontend, worker);
+  assert.deepEqual(observe(browser), { output: native, origin: worker, expectedDigest: mediaHash });
+  for (const mutation of [
+    { id: 'another-output' },
+    { taskId: 'other' },
+    { sid: '' },
+    { fieldKey: 'file' },
+    { formSnapshot: { seed: 23 } },
+    { graphSnapshot: {} },
+    { apiGraphSnapshot: {} },
+    { url: frontend + '/cache/stage:preview/output/0?format=WEBP&quality=100' },
+  ])
+    assert.equal(observe({ ...browser, ...mutation }).origin, frontend);
+  for (const mutation of [
+    { attemptIndex: 1 },
+    { fieldKey: 'file' },
+    { mediaHash: 'missing' },
+    { resolvedExecutionInputs: { ...resolved, taskId: 'other' } },
+    { url: '/file?file=../poster.webp' },
+    { mediaItems: [{ ...media, url: url + '&file=other' }] },
+    { mediaItems: [{ ...media, mediaHash: 'other' }] },
+    { mediaItems: [{ ...media, backendPath: '@data/inputs/poster.webp' }] },
+    { mediaItems: [media, media] },
+  ])
+    assert.equal(observe(browser, [{ ...native, ...mutation }]).origin, frontend);
+  assert.equal(observe(browser, [native, native]).origin, frontend);
+  assert.equal(observe(browser, [native], { ...task, status: 'running' }).origin, frontend);
+});
+
+test('checks both the retained original bytes and any declared file size before saving media', () => {
+  const bytes = Buffer.from('retained output');
+  const expectedDigest = 'sha256:bytes:' + createHash('sha256').update(bytes).digest('hex');
+  const media = { expectedDigest, output: { mediaItems: [{ byteSize: bytes.length }] } };
+  assert.doesNotThrow(() => assertTerminalGalleryBytes(media, bytes));
+  assert.throws(() => assertTerminalGalleryBytes(media, bytes.subarray(1)), /file size differs/);
+  assert.throws(() => assertTerminalGalleryBytes(media, Buffer.alloc(bytes.length)), /digest/);
+  assert.doesNotThrow(() => assertTerminalGalleryBytes({ expectedDigest, output: {} }, bytes));
 });
 
 test('recovers an omitted executable graph only from the same terminal media and observed inputs', () => {

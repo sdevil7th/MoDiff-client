@@ -1064,10 +1064,99 @@ export function completedVideoExport(outputs, task, templateId) {
   return matches.length === 1 ? matches[0] : null;
 }
 
+// When Studio misses the image update, its cache URL can still show the result.
+// Only the worker's retained preview records which model settings actually ran.
+function storedPreviewForCache(output, detail, templateId, server) {
+  const task = detail?.task;
+  if (
+    task?.status !== 'completed' ||
+    !Array.isArray(detail.outputs) ||
+    detail.outputs.length !== 1 ||
+    output?.fieldKey !== 'output'
+  )
+    return null;
+  const nodeId = task.current_node;
+  const native = detail.outputs[0];
+  if (
+    !server ||
+    !/^[\w:-]+$/u.test(nodeId ?? '') ||
+    output.id !== `backend-cache-${task.task_id}-${nodeId}` ||
+    output.url !== new URL(`/cache/${nodeId}/output/0?format=WEBP&quality=100`, server).href ||
+    !native ||
+    native.fieldKey !== 'preview' ||
+    !/^run-output-[a-f\d]{24}$/u.test(native.id ?? '') ||
+    !Number.isSafeInteger(task.attempt_index) ||
+    task.attempt_index < 0 ||
+    native.attemptIndex !== task.attempt_index
+  )
+    return null;
+  const owner = {
+    taskId: task.task_id,
+    nodeId,
+    clientRunId: task.client_run_id,
+    runInputHash: task.run_input_hash,
+    workflowTabId: task.workflow_tab_id,
+    sid: task.sid,
+    templateId,
+    displayType: 'image',
+  };
+  if (
+    !Object.entries(owner).every(
+      ([key, value]) => typeof value === 'string' && value && output[key] === value && native[key] === value,
+    ) ||
+    !['formSnapshot', 'graphSnapshot', 'apiGraphSnapshot'].every(
+      (key) => native[key] && isDeepStrictEqual(output[key], native[key]),
+    )
+  )
+    return null;
+  const graph = native.apiGraphSnapshot;
+  const node = graph.nodes?.[nodeId];
+  const resolved = native.resolvedExecutionInputs;
+  if (
+    node?.module !== 'modules.Image' ||
+    node.action !== 'Preview' ||
+    graph.sid !== task.sid ||
+    !['clientRunId', 'runInputHash', 'workflowTabId'].every((key) => graph.runtimeHints?.[key] === owner[key]) ||
+    resolved?.source !== 'backend-execution' ||
+    resolved.taskId !== task.task_id ||
+    resolved.nodeId !== nodeId ||
+    resolved.attemptIndex !== task.attempt_index
+  )
+    return null;
+  if (
+    !Array.isArray(native.mediaItems) ||
+    native.mediaItems.length !== 1 ||
+    typeof native.url !== 'string' ||
+    !native.url.startsWith('/file?')
+  )
+    return null;
+  const file = new URL(native.url, server);
+  const expectedPath = `@data/studio/outputs/${native.id}_item_00.webp`;
+  const item = native.mediaItems[0];
+  if (
+    file.hash ||
+    file.searchParams.size !== 1 ||
+    file.searchParams.get('file') !== expectedPath ||
+    item?.backendPath !== expectedPath ||
+    item.url !== native.url ||
+    item.index !== 0 ||
+    item.displayType !== 'image' ||
+    !Number.isSafeInteger(item.byteSize) ||
+    item.byteSize <= 0 ||
+    !/^sha256:collection:[a-f\d]{64}$/u.test(native.mediaCollectionHash) ||
+    !/^sha256:bytes:[a-f\d]{64}$/u.test(native.mediaHash) ||
+    item.mediaHash !== native.mediaHash
+  )
+    return null;
+  return native;
+}
+
 // The browser makes its preview URL absolute against Vite. A concurrent
 // completion may already have the same exported item retained by the worker,
 // with a byte digest and its authoritative /file URL.
 export function terminalGalleryMedia(output, detail, templateId, frontend, server) {
+  const preview = storedPreviewForCache(output, detail, templateId, server);
+  if (preview) return { output: preview, origin: server, expectedDigest: preview.mediaHash };
   const exported = completedVideoExport(detail?.outputs, detail?.task, templateId);
   if (
     detail?.task?.status === 'completed' &&
@@ -1098,6 +1187,15 @@ export function terminalGalleryMedia(output, detail, templateId, frontend, serve
       return { output: exported, origin: server, expectedDigest: exported.mediaHash };
   }
   return { output: withCompletedOutputGraph(output, detail), origin: frontend };
+}
+
+export function assertTerminalGalleryBytes(media, bytes) {
+  if (!media.expectedDigest) return;
+  const expectedSize = media.output.mediaItems?.[0]?.byteSize;
+  if (expectedSize != null && expectedSize !== bytes.length)
+    throw new Error('The retained media file size differs from the completed backend output.');
+  if ('sha256:bytes:' + createHash('sha256').update(bytes).digest('hex') !== media.expectedDigest)
+    throw new Error('The retained media file differs from the completed backend output digest.');
 }
 
 export async function waitForTaskTerminal(page, options) {
@@ -2181,11 +2279,7 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
       const media = terminalGalleryMedia(browserOutput, completed, template.id, args.frontendUrl, args.server);
       const output = media.output;
       const fetched = await fetchOutput(output, media.origin);
-      if (
-        media.expectedDigest &&
-        'sha256:bytes:' + createHash('sha256').update(fetched.buffer).digest('hex') !== media.expectedDigest
-      )
-        throw new Error('The exported video file differs from the completed backend output digest.');
+      assertTerminalGalleryBytes(media, fetched.buffer);
       const extension = extensionForOutput(output, fetched.contentType);
       const outputBase = args.sourceOnly && args.outputName ? args.outputName : safeFileName(template.id);
       const fileName = `${outputBase}.run${runIndex}${extension}`;
