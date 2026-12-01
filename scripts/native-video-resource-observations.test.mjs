@@ -602,3 +602,129 @@ for (const [indexName, expectedWorkflow] of [
     },
   );
 }
+
+test('integrated Flux edits preserve both typed images and ordered execution across app uploads', async () => {
+  const {
+    fluxControlImageRoute: route,
+    normalizedTypedImageGraph,
+    typedImageInputs,
+  } = await import('./retained-flux-control-resource.mjs');
+  const image = (key) => ({
+    key,
+    module: 'modules.Image',
+    action: 'Load',
+    params: { file: { display: 'filebrowser', value: ['@data/images/' + key + '.png'] } },
+  });
+  const wire = (key, socket) => ({ sourceId: key, sourceKey: socket });
+  const graph = {
+    nodes: [
+      image('source'),
+      image('guide'),
+      { key: 'model', module: 'modules.DiffusersImage', action: 'LoadPipeline', params: {} },
+      {
+        key: 'edit',
+        module: 'modules.DiffusersImage',
+        action: 'ControlEdit',
+        params: {
+          pipeline: wire('model', 'pipeline'),
+          image: wire('source', 'image'),
+          control_image: wire('guide', 'image'),
+        },
+      },
+      { key: 'preview', module: 'modules.Image', action: 'Preview', params: { image: wire('edit', 'images') } },
+    ],
+    paths: [['source', 'model', 'guide', 'edit', 'preview']],
+  };
+  const inputs = typedImageInputs(graph, route).map(({ role, path }, i) => ({
+    role,
+    path,
+    contentHash: 'sha256:bytes:' + String(i).repeat(64),
+    byteSize: i + 5,
+  }));
+  const moved = structuredClone(graph);
+  moved.nodes[0].params.file.value = ['@data/images/new-source.png'];
+  assert.deepEqual(
+    normalizedTypedImageGraph(moved, route, inputs, [{ ...inputs[0], path: '@data/images/new-source.png' }, inputs[1]]),
+    normalizedTypedImageGraph(graph, route, inputs, inputs),
+  );
+  for (const change of [
+    (g) => (g.paths = [['model', 'source', 'edit', 'preview'], ['guide']]),
+    (g) => (g.paths = [['model', 'source', 'edit', 'preview', 'guide']]),
+    (g) => (g.nodes[3].params.control_image = wire('source', 'image')),
+    (g) => (g.nodes[4].params.image = wire('source', 'image')),
+    (g) => (g.nodes[3].params.control_image = wire('guide', 'mask')),
+    (g) => (g.nodes[0].params.file.value = ['@data/images/sub/../x.png']),
+  ]) {
+    const altered = structuredClone(graph);
+    change(altered);
+    assert.throws(() => normalizedTypedImageGraph(altered, route, inputs, inputs));
+  }
+  assert.throws(() =>
+    normalizedTypedImageGraph(graph, route, inputs, [{ ...inputs[0], contentHash: inputs[1].contentHash }, inputs[1]]),
+  );
+  assert.throws(() => normalizedTypedImageGraph(graph, route, inputs, [inputs[0], { ...inputs[1], byteSize: 36 }]));
+});
+
+test('disk group observations require the live task, specific registered loader and both measured spilled components', async () => {
+  const { createHash } = await import('node:crypto');
+  const { verifyFluxControlDiskActivity } = await import('./retained-flux-control-resource.mjs');
+  const task = { task_id: 'cloud-job', started_at: 100, completed_at: 200 };
+  const observation = {
+    schemaVersion: 1,
+    taskId: task.task_id,
+    loader: 'loader123',
+    namespace: 'owner-' + createHash('sha256').update('loader123').digest('hex'),
+    beforeBytes: 0,
+    emptyAt: 98,
+    observedAt: 150,
+    components: {
+      transformer: { files: 30, bytes: 20 * 1024 ** 3 },
+      text_encoder_2: { files: 12, bytes: 9 * 1024 ** 3 },
+    },
+  };
+  verifyFluxControlDiskActivity(observation, task, 'loader123');
+  for (const change of [
+    (v) => (v.taskId = 'unrelated'),
+    (v) => (v.namespace = 'other'),
+    (v) => (v.beforeBytes = 1),
+    (v) => (v.emptyAt = 100.1),
+    (v) => (v.observedAt = 89),
+    (v) => (v.observedAt = 202),
+    (v) => delete v.components.transformer,
+    (v) => (v.components.text_encoder_2.files = 0),
+    (v) => (v.components.transformer.bytes = 1024),
+  ]) {
+    const mutated = structuredClone(observation);
+    change(mutated);
+    assert.throws(() => verifyFluxControlDiskActivity(mutated, task, 'loader123'));
+  }
+  assert.throws(() => verifyFluxControlDiskActivity(observation, task, 'other-loader'));
+});
+
+for (const [id, task] of [
+  ['flux_canny_black_ink_cube', '4gv8bcow7Kk7'],
+  ['flux_depth_marine_teal_bow_edit', 'GSYDNu2yTddj'],
+]) {
+  test(`the original ${id} preserves distinct source and control bytes`, async (t) => {
+    const root = resolve('../MoDiff');
+    const registry = join(root, 'data/qualification/release/canonical-workflow-run-receipts.v1.json');
+    if (!existsSync(registry)) return t.skip('Saved private registry unavailable');
+    const row = JSON.parse(readFileSync(registry, 'utf8')).receipts.find((r) => r.taskId === task);
+    if (!row || !existsSync(resolve(root, row.evidencePath))) return t.skip('Saved private evidence unavailable');
+    const template = JSON.parse(readFileSync(join(root, 'data/release-contract.v1.json'), 'utf8')).templates.find(
+      (r) => r.id === id,
+    );
+    const baseline = await readResourceWorkloadBaseline({ clientRoot: resolve('.'), backendRoot: root, template });
+    assert.equal(baseline.sourceTaskId, task);
+    assert.equal(baseline.integratedFluxControl, true);
+    assert.deepEqual(
+      baseline.inputs.items.map((r) => r.role),
+      ['reference_image_1', 'control_image'],
+    );
+    assert.notEqual(baseline.inputs.items[0].contentHash, baseline.inputs.items[1].contentHash);
+    const { assertRetainedResourceGraph } = await import('./retained-resource-baseline.mjs');
+    assertRetainedResourceGraph(baseline, baseline.graph.canonicalGraph, baseline.inputs.items);
+    const swapped = baseline.inputs.items.map((r, i) => ({ ...r, role: baseline.inputs.items[1 - i].role }));
+    assert.throws(() => assertRetainedResourceGraph(baseline, baseline.graph.canonicalGraph, swapped));
+  });
+}

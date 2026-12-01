@@ -1613,3 +1613,5 @@ Its accepted quiet garden motion uses the existing localized-subject profile:
 motion windows, with at most 50% low-motion frames. The previous 8% adjacent-frame
 expectation is retained in the pre-registration declaration. Petal changes and
 limited motion remain accepted visual limitations, not flawless geometry claims.
+
+For integrated FLUX Canny and Depth image edits, a resource comparison locks the source and guide separately to the original `Image.Load` outputs, their distinct sampler sockets and their byte hashes. The resource reader checks the editor's actual input decodes, effective controls, immutable checkpoint and terminal preview. Both families use the same underlying Diffusers editor class. Their checkpoint and workflow identifiers distinguish them. A disk-group comparison also records the fresh loader's transformer and second text-encoder scratch files on disk during the measured task.

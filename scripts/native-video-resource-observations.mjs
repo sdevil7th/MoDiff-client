@@ -25,6 +25,15 @@ import { projectWanVideoStages } from './retained-wan-video-stages.mjs';
 import { animationRoles, checkAnimationConsumption } from './retained-video-conditioning.mjs';
 import { decodedMediaHash, technicalMediaErrors, technicalResourceVideoErrors } from './template-gallery-harness.mjs';
 
+import {
+  fluxControlImageRoute,
+  fluxIntegratedClass,
+  isIntegratedFluxControl,
+  checkTypedImageConsumption,
+  verifyFluxControlDiskActivity,
+} from './retained-flux-control-resource.mjs';
+import { integratedControlExecutionClass } from './saved-control-image-evidence.mjs';
+
 // These loaders at 70365952 honor the explicit precision and either move the
 // pipeline to the GPU or retain an already-complete GPU device map. LTX-2
 // includes that placement in loading; the other adapters time it separately.
@@ -128,6 +137,13 @@ function workloadContract(modelType, task) {
       return { ...imageContract, worker: evoWorker, modes: ['sequential_cpu'] };
     return { ...imageContract, modes: ['none', 'sequential_cpu'] };
   }
+  if (isIntegratedFluxControl(modelType))
+    return {
+      ...imageContract,
+      actions: ['ControlEdit'],
+      fields: [...imageContract.fields, 'strength', 'max_sequence_length'],
+      modes: ['none', 'group_disk'],
+    };
   if (cloudImageActions.has(modelType))
     return {
       ...imageContract,
@@ -176,7 +192,27 @@ export function checkVideoResourceExecution(
   const contract = workloadContract(modelType, task);
   // The split Wan route is advertised as WanVideoPipeline, but its pinned
   // loader and its delivered output identify the concrete WanPipeline class.
-  const pipelineClass = baseline.splitWan ? 'WanPipeline' : modelType;
+  const pipelineClass = baseline.splitWan
+    ? 'WanPipeline'
+    : baseline.integratedFluxControl
+      ? fluxIntegratedClass
+      : modelType;
+  if (isIntegratedFluxControl(modelType)) {
+    const [model] = baseline.models.items;
+    assert.equal(baseline.integratedFluxControl, true);
+    assert.equal(
+      integratedControlExecutionClass(
+        {
+          modelType,
+          workflowId: modelType + ':control_edit_image',
+          task: 'control_edit_image',
+          modelSet: [{ repoId: model.repoId, revision: model.selectedRevision }],
+        },
+        output,
+      ),
+      pipelineClass,
+    );
+  }
   const loaders = Object.values(graph.nodes).filter((n) => n.module === contract.module && n.action === 'LoadPipeline');
   assert.equal(loaders.length, 1);
   const mode = loaders[0].params.offload_mode?.value;
@@ -210,7 +246,9 @@ export function checkVideoResourceExecution(
     assert.equal(terminal[key], task[key]);
   assert.equal(task.runtimePreparation.resourceMode, 'expert');
   assert.equal(task.runtimePreparation.residentRecipeReusable, false);
-  assert.equal(task.runtimePreparation.incomingModelFamily, modelType);
+  if (baseline.integratedFluxControl)
+    assert.ok([modelType, pipelineClass].includes(task.runtimePreparation.incomingModelFamily));
+  else assert.equal(task.runtimePreparation.incomingModelFamily, modelType);
   assertWorkerFingerprint(contract.worker, task.runtimeFingerprint.backendSource.fingerprint);
   const measured = task.runtimeMeasurement;
   assert.equal(measured.peakMeasurementVersion, 2);
@@ -287,7 +325,7 @@ export function checkVideoResourceExecution(
             e.message === 'Applying ' + mode + ' offload',
         ),
       );
-    if (modelType === 'OmniGenPipeline' || cloudImageActions.has(modelType)) {
+    if (modelType === 'OmniGenPipeline' || cloudImageActions.has(modelType) || baseline.integratedFluxControl) {
       // This loader records the OffloadResult after Diffusers has applied the requested placement.
       const applied = new Set(
         events
@@ -295,7 +333,12 @@ export function checkVideoResourceExecution(
           .map((e) => e.message)
           .filter((message) => message?.startsWith('Registering pipeline memory (')),
       );
-      const methods = mode === 'none' ? ['to_device', 'preserve_device_map'] : ['enable_sequential_cpu_offload'];
+      const methods =
+        mode === 'none'
+          ? ['to_device', 'preserve_device_map']
+          : mode === 'group_disk'
+            ? ['component_group_offload']
+            : ['enable_sequential_cpu_offload'];
       assert.equal(applied.size, 1);
       assert.ok(methods.some((method) => applied.has(`Registering pipeline memory (${method})`)));
     }
@@ -314,6 +357,10 @@ export function checkVideoResourceExecution(
   }
   if (baseline.motionFamily) {
     checkMotionConsumption(graph, modelType, inputs, observed, events);
+  } else if (baseline.integratedFluxControl) {
+    checkTypedImageConsumption(graph, sampler, observed, inputs, fluxControlImageRoute);
+    for (const key of ['negative_prompt', 'conditioning_scale', 'control_guidance_start', 'control_guidance_end'])
+      assert.deepEqual(sampler.fields[key], { value: null, source: 'literal' });
   } else if (baseline.animationInputRoles) {
     checkAnimationConsumption(graph, observed, sampler, inputs);
   } else if (inputs.length) {
@@ -399,8 +446,14 @@ export function inheritedMotionDiagnostics(errors, receipt, encodedHash, decoded
 // A remote worker provides process attestations in both health responses.
 // Recompute the full source inventory once and match each independent
 // attestation to it, including its timestamp and process-start claim.
-export function checkVideoWorkerSource(inventory, task, before, after) {
-  const { worker } = workloadContract(task.runtimePreparation.incomingModelFamily, task);
+export function checkVideoWorkerSource(
+  inventory,
+  task,
+  before,
+  after,
+  modelType = task.runtimePreparation.incomingModelFamily,
+) {
+  const { worker } = workloadContract(modelType, task);
   checkNativeWorkerSource(inventory, task, before, after, worker);
 }
 
@@ -509,8 +562,12 @@ export async function readNativeVideoResourceObservations(context) {
     const [output] = outputs;
     const inputs = [];
     for (const item of baseline.inputs.items) {
-      const roles = baseline.animationInputRoles || baseline.motionFamily;
-      const type = baseline.motionFamily ? { kind: 'video' } : animationRoles[item.role];
+      const roles = baseline.animationInputRoles || baseline.motionFamily || baseline.integratedFluxControl;
+      const type = baseline.motionFamily
+        ? { kind: 'video' }
+        : baseline.integratedFluxControl
+          ? { kind: 'image' }
+          : animationRoles[item.role];
       const fileKey = roles ? item.role : kind === 'image' ? 'firstReference' : 'image';
       const actual = member(fileKey),
         upload = read(roles || kind === 'image' ? fileKey + 'Upload' : 'upload');
@@ -531,7 +588,13 @@ export async function readNativeVideoResourceObservations(context) {
       template.modelType,
       inputs,
     );
-    checkVideoWorkerSource(read('source'), task, read('before'), read('after'));
+    checkVideoWorkerSource(read('source'), task, read('before'), read('after'), template.modelType);
+    if (baseline.integratedFluxControl && plan.offloadMode === 'group_disk') {
+      const [loader] = output.resolvedExecutionInputs.nodes.filter(
+        (n) => n.module === 'modules.DiffusersImage' && n.action === 'LoadPipeline',
+      );
+      verifyFluxControlDiskActivity(read('diskActivity'), task, loader.nodeId);
+    }
     const key = descriptor.templateId + '|' + plan.offloadMode;
     assert.ok(!used.has(key));
     used.add(key);

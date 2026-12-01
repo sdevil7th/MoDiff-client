@@ -28,6 +28,13 @@ import { retainedSoundtrackModels, videoSoundtrackOwners } from './retained-vide
 import { normalizeAnimationInputGraph } from './retained-video-conditioning.mjs';
 import { checkRegisteredImageConditioningReference } from './registered-image-conditioning-reference.mjs';
 
+import {
+  fluxControlImageRoute,
+  isIntegratedFluxControl,
+  retainedTypedImageItems,
+  normalizedTypedImageGraph,
+} from './retained-flux-control-resource.mjs';
+
 const lockFiles = ['retained-gallery-batch-recipe-locks.v1.json', 'retained-gallery-legacy-recipe-locks.v1.json'];
 const loaders = new Set([
   'modules.DiffusersImage',
@@ -126,7 +133,9 @@ function retainedInputGraph(graph, input) {
 
 export function assertRetainedResourceGraph(baseline, graph, inputs = []) {
   let compared = graph;
-  if (baseline.motionFamily) {
+  if (baseline.integratedFluxControl) {
+    compared = normalizedTypedImageGraph(graph, fluxControlImageRoute, baseline.inputs.items, inputs);
+  } else if (baseline.motionFamily) {
     compared = normalizeMotionInputs(graph, baseline.motionFamily, baseline.inputs.items, inputs);
   } else if (baseline.animationInputRoles) {
     compared = normalizeAnimationInputGraph(graph, baseline.inputs.items, inputs);
@@ -272,6 +281,10 @@ export function projectRetainedResourceBaseline(
     assert.equal(uploaded.media.sha256, input.file.sha256);
     assert.equal(uploaded.media.sizeBytes, input.file.bytes);
   }
+  const integratedFluxControl =
+    isIntegratedFluxControl(template.modelType) &&
+    template.canonicalWorkflowId === template.modelType + ':control_edit_image' &&
+    descriptor.format === 'modiff.private.integrated-control-edit-native-upload.v1';
   const withAnimation =
     allowAnimationInputs &&
     template.modelType === 'WanAnimatePipeline' &&
@@ -293,7 +306,9 @@ export function projectRetainedResourceBaseline(
   const modeledBranches = motionModels ?? soundtrackModels;
   assert.ok(
     Array.isArray(evidence.inputs) &&
-      (withAnimation ? evidence.inputs.length === 3 : evidence.inputs.length <= (motionFamily ? 2 : 1)),
+      (withAnimation
+        ? evidence.inputs.length === 3
+        : evidence.inputs.length <= (motionFamily || integratedFluxControl ? 2 : 1)),
     'Unexpected number of original media inputs for this comparison.',
   );
   const needsUpscaler =
@@ -341,7 +356,9 @@ export function projectRetainedResourceBaseline(
     ? reviewedVideoUpscaler(graph, expected[1], read(evidence.modelObservations[1]))
     : undefined;
   let inputItems = [];
-  if (motionFamily) {
+  if (integratedFluxControl) {
+    inputItems = retainedTypedImageItems(graph, fluxControlImageRoute, evidence.inputs, evidenceRoot);
+  } else if (motionFamily) {
     inputItems = motionSourceRoles(graph, motionFamily).map(({ role, path }) => {
       const records = evidence.inputs.filter((r) => r.sourceValue === path);
       assert.equal(records.length, 1);
@@ -394,13 +411,15 @@ export function projectRetainedResourceBaseline(
     ];
   }
   const graphSignature = retainedResourceGraphSignature(
-    motionFamily
-      ? normalizeMotionInputs(graph, motionFamily, inputItems, inputItems)
-      : withAnimation
-        ? normalizeAnimationInputGraph(graph, inputItems, inputItems)
-        : inputItems.length
-          ? retainedInputGraph(graph, inputItems[0])
-          : graph,
+    integratedFluxControl
+      ? normalizedTypedImageGraph(graph, fluxControlImageRoute, inputItems, inputItems)
+      : motionFamily
+        ? normalizeMotionInputs(graph, motionFamily, inputItems, inputItems)
+        : withAnimation
+          ? normalizeAnimationInputGraph(graph, inputItems, inputItems)
+          : inputItems.length
+            ? retainedInputGraph(graph, inputItems[0])
+            : graph,
     Boolean(soundtrackModels),
   );
   return {
@@ -416,6 +435,7 @@ export function projectRetainedResourceBaseline(
     models,
     modelRevision: model.modelRevision,
     resourceInstall: checkedResourceInstall(payload, repoId),
+    ...(integratedFluxControl ? { integratedFluxControl: true } : {}),
     ...(motionFamily ? { motionFamily, motionModels } : {}),
     ...(auxiliaryUpscaler ? { auxiliaryUpscaler } : {}),
     ...(soundtrackModels ? { auxiliarySoundtrack: soundtrackModels[1] } : {}),
