@@ -491,3 +491,40 @@ test('the Qwen 2511 edit inventory is a separate 35-file checkpoint', () => {
     57718790382,
   );
 });
+
+test('the integrated FLUX guide checkpoints preserve distinct transformer weights and exact installs', () => {
+  const cases = [
+    [
+      'FLUX.1-Canny-dev',
+      '27c3d8bdc17509b47cf4fd9ba25ab1c7508a69a2',
+      'bdf5e2799d902e6a9c94ad9b564c3c2eaff2fe87abaaa91862d86a3becc0c24a',
+      43685182867,
+    ],
+    [
+      'FLUX.1-Depth-dev',
+      'fb5e9b1bae41b8c8adcea4ea2a87b74dd298f07a',
+      'df2674a125b05e808f167db585d14dc7059a6eb5cdc9a6613df2a3ab8a206538',
+      43685183091,
+    ],
+  ];
+  const weights = [];
+  for (const [model, pin, originalSet, bytes] of cases) {
+    const repoId = 'black-forest-labs/' + model;
+    const selection = selections.find((entry) => entry.repoId === repoId && entry.revision === pin);
+    assert.equal(selection.originalModelSetHash, 'sha256:model-set-v1:' + originalSet);
+    assert.equal(selection.files.length, 28);
+    assert.equal(new Set(selection.files.map(([name]) => name)).size, 28);
+    const unique = new Map(selection.files.map(([, size, hash]) => [hash, size]));
+    assert.equal(
+      [...unique.values()].reduce((total, size) => total + size, 0),
+      bytes,
+    );
+    weights.push(selection.files.filter(([name]) => name.startsWith('transformer/') && name.endsWith('.safetensors')));
+  }
+  assert.ok(weights[0].length >= 3);
+  assert.deepEqual(
+    weights[0].map(([name]) => name),
+    weights[1].map(([name]) => name),
+  );
+  assert.ok(weights[0].every(([, , hash], i) => hash !== weights[1][i][2]));
+});
