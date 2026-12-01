@@ -339,6 +339,11 @@ the executed loader and the model set. It also follows the generator's control c
 original guide file, including a Canny preprocessing step when present. An extra checkpoint or a
 different guide cannot qualify through this comparison.
 
+For a private video placement comparison, the pinned CogVideoX-2b and Latte-1 examples can retain their
+original delivery sizes. The verifier checks the reviewed video's decoded receipt and requires the exact
+width, height, frame count, frame rate, duration and audio arrangement on the new output. Ordinary quality
+checks, including blank output and isolated flashes, also apply.
+
 A CPU/float32 recipe can supply the workload for a separate private GPU image benchmark when its graph uses
 one Diffusers image pipeline, one sampler, one preview and explicit resource and precision settings. Capture
 the resident GPU reference using the ordinary Gallery runner with

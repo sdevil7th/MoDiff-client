@@ -532,6 +532,7 @@ export async function readNativeVideoResourceObservations(context) {
         original[0].decodedOutput,
         template.modelType === 'ShapEPipeline',
         Boolean(baseline.motionFamily),
+        baseline.models.items[0].modelRevision,
       );
       const diagnostics = baseline.motionFamily
         ? inheritedMotionDiagnostics(errors, original[0], output.mediaHash, decoded.hash)

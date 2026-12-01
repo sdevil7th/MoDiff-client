@@ -1843,6 +1843,29 @@ export function technicalMediaErrors(
   return checkTechnicalMedia(decoded, expected, mediaType, retainedVideoPreview, nativeTurntable, false);
 }
 
+const nativeVideoWorkloads = new Map([
+  [
+    'zai-org/CogVideoX-2b@1137dacfc2c9c012bed6a0793f4ecf2ca8e7ba01',
+    {
+      modelTypes: ['CogVideoXPipeline', 'CogVideoXVideoToVideoPipeline'],
+      width: 720,
+      height: 480,
+      frames: 25,
+      fps: 8,
+    },
+  ],
+  [
+    'maxin-cn/Latte-1@0653024365272f061fc44d1078134df22842b687',
+    {
+      modelTypes: ['LattePipeline'],
+      width: 512,
+      height: 512,
+      frames: 16,
+      fps: 8,
+    },
+  ],
+]);
+
 // A private repeated run can use the reviewed native delivery size. Only the
 // catalog supplies the original decoded hash and timing; a new output cannot
 // declare its own smaller reference. Public Gallery captures keep their gate.
@@ -1852,8 +1875,7 @@ export function technicalQualificationMediaErrors(decoded, template, modelRevisi
   if (
     mediaType !== 'video' ||
     !preview ||
-    !['CogVideoXPipeline', 'CogVideoXVideoToVideoPipeline'].includes(template.modelType) ||
-    modelRevision !== COGVIDEOX_2B_REVISION
+    !nativeVideoWorkloads.get(modelRevision)?.modelTypes.includes(template.modelType)
   )
     return technicalMediaErrors(decoded, expected, mediaType);
   const original = {
@@ -1864,8 +1886,6 @@ export function technicalQualificationMediaErrors(decoded, template, modelRevisi
   };
   return technicalResourceVideoErrors(decoded, expected, original, false, false, modelRevision);
 }
-
-const COGVIDEOX_2B_REVISION = 'zai-org/CogVideoX-2b@1137dacfc2c9c012bed6a0793f4ecf2ca8e7ba01';
 
 // A private resource repetition must keep the duration of the approved
 // workload, including older clips shorter than the current Gallery minimum.
@@ -1892,12 +1912,9 @@ export function technicalResourceVideoErrors(
       decoded.embeddedAudio?.sourceSampleRate !== original.audio.sourceSampleRate)
   )
     errors.push('The repeated video changed the audio format.');
-  const nativeCogVideoClip =
-    modelRevision === COGVIDEOX_2B_REVISION &&
-    original.width === 720 &&
-    original.height === 480 &&
-    original.frames === 25 &&
-    original.fps === 8;
+  const nativeWorkload = nativeVideoWorkloads.get(modelRevision);
+  const matchesNativeSize =
+    nativeWorkload && ['width', 'height', 'frames', 'fps'].every((field) => original[field] === nativeWorkload[field]);
   return [
     ...errors,
     ...checkTechnicalMedia(
@@ -1907,7 +1924,7 @@ export function technicalResourceVideoErrors(
       undefined,
       nativeTurntable,
       errors.length === 0,
-      nativeCogVideoClip ||
+      matchesNativeSize ||
         (nativeShortMotion &&
           original.width === 512 &&
           original.height === 512 &&
