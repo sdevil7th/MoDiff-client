@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { matchesReviewedMembers } from './retained-av-placement-witness.mjs';
 import {
   readRetainedLoaderObservation,
   readRetainedLoaderResourceCoverage,
@@ -127,6 +129,128 @@ function fixture() {
 const clientRoot = fileURLToPath(new URL('../', import.meta.url));
 const backendRoot = resolve(process.env.MODIFF_BACKEND_DIR || resolve(clientRoot, '../MoDiff'));
 const registryFile = join(backendRoot, 'data/qualification/release/canonical-workflow-run-receipts.v1.json');
+
+test('source witness requires unique critical paths and the externally pinned digest', () => {
+  const file = { path: 'modules/Media/main.py', sha256: '1'.repeat(64) };
+  const hash = createHash('sha256')
+    .update(file.path + ' ' + file.sha256 + '\n')
+    .digest('hex');
+  assert.equal(matchesReviewedMembers([file], [file.path], hash), true);
+  for (const files of [
+    [],
+    [file, file],
+    [null],
+    [{ ...file, path: 'other.py' }],
+    [{ ...file, sha256: '2'.repeat(64) }],
+  ]) {
+    assert.equal(matchesReviewedMembers(files, [file.path], hash), false);
+  }
+});
+
+test(
+  'replays all three historical samplers and rejects changed source, graph roles or effective controls',
+  { skip: !existsSync(registryFile) },
+  async (t) => {
+    const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
+    const registry = read(registryFile);
+    const models = ['AudioLDM2Pipeline', 'CogVideoXPipeline', 'CogVideoXVideoToVideoPipeline'];
+    const templates = read(join(backendRoot, 'data/release-contract.v1.json')).templates.filter((item) =>
+      models.includes(item.modelType),
+    );
+    if (!models.every((m) => templates.some((tpl) => tpl.modelType === m))) {
+      t.skip('Reviewed canonical source packages unavailable');
+      return;
+    }
+    const replayed = await readRetainedLoaderResourceCoverage({ templates, registry, backendRoot, clientRoot });
+    assert.deepEqual(replayed.map((i) => i.recipe.modelType).sort(), models.toSorted());
+    for (const { recipe, evidence } of replayed) {
+      const receipt = registry.receipts.find((item) => item.evidencePath === evidence.proofPath);
+      const dir = dirname(join(backendRoot, receipt.evidencePath));
+      const json = (ref) => read(join(dir, ref.path));
+      const manifest = read(join(backendRoot, receipt.evidencePath));
+      const capture = manifest.capture ? json(manifest.capture) : manifest;
+      const detail = json(capture.runDetail);
+      const data = {
+        graph: json(manifest.graphRequest),
+        task: detail.task,
+        completed: json(capture.graphCompleted),
+        output: detail.outputs.find((o) => o.taskId === receipt.taskId && o.mediaHash === receipt.outputHash),
+        receipt,
+        sources: [json(capture.backendSourceBefore).identity, json(capture.backendSourceAfter).identity],
+      };
+      assert.deepEqual(readRetainedLoaderObservation(data)?.recipe, recipe);
+      const genId = Object.keys(data.graph.nodes).find((id) => data.graph.nodes[id].action === 'Generate');
+      const records = (f) => f.output.resolvedExecutionInputs.nodes;
+      const gen = (f) => f.graph.nodes[genId];
+      const mutations = [
+        (f) => {
+          delete f.sources;
+        },
+        (f) => {
+          f.sources[0].fingerprint = 'unmatched';
+        },
+        (f) => {
+          f.sources[0].files.find((m) => m.path === 'modiff/diffusers_offload.py').sha256 = '0'.repeat(64);
+        },
+        (f) => {
+          f.sources[1].files = f.sources[1].files.filter((m) => m.path !== 'modules/DiffusersRuntime/main.py');
+        },
+        (f) => {
+          for (const s of f.sources) {
+            s.files.find((m) => m.path === 'modiff/server.py').sha256 = '0'.repeat(64);
+          }
+        },
+        (f) => {
+          f.sources[1].files.push(f.sources[1].files[0]);
+        },
+        (f) => {
+          delete f.task.phase_timings.denoising;
+        },
+        (f) => {
+          f.output.nodeId = genId;
+        },
+        (f) => {
+          records(f).push(records(f).find((n) => n.nodeId === genId));
+        },
+        (f) => {
+          gen(f).params.pipeline.sourceKey = 'other';
+        },
+        (f) => {
+          gen(f).params.pipeline.sourceId = genId;
+        },
+        (f) => {
+          f.graph.paths[0].reverse();
+        },
+        (f) => {
+          records(f).find((n) => n.nodeId === genId).fields.num_inference_steps.value++;
+        },
+        (f) => {
+          f.receipt.task = 'different';
+        },
+        (f) => {
+          f.graph.nodes[genId].module = 'modules.Other';
+        },
+      ];
+      if (receipt.task === 'text_to_audio') {
+        mutations.push((f) => {
+          gen(f).params.stable_audio_steps.value = 8;
+        });
+      } else {
+        mutations.push((f) => {
+          records(f).find((n) => n.nodeId === genId).fields.executed_task.value = 'other';
+        });
+        mutations.push((f) => {
+          gen(f).params.video.sourceId = genId;
+        });
+      }
+      for (const mutate of mutations) {
+        const f = structuredClone(data);
+        mutate(f);
+        assert.equal(readRetainedLoaderObservation(f), null, receipt.modelType + ' ' + String(mutate));
+      }
+    }
+  },
+);
 
 test(
   'restores a locked single-model cloud recording and original nested image edit when retained locally',

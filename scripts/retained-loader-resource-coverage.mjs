@@ -9,6 +9,7 @@ import {
 } from './release-contract-core.mjs';
 import { RETAINED_GALLERY_PROVENANCE_FORMAT } from './retained-gallery-provenance.mjs';
 import { measuredFamilyObservation, verifyRetainedFamilyTask } from './retained-image-resource-coverage.mjs';
+import { directAVPlacement, hasReviewedDirectAV } from './retained-av-placement-witness.mjs';
 
 const LOADER_MODULES = ['modules.DiffusersImage', 'modules.DiffusersVideo', 'modules.DiffusersAudio'];
 const VARIANT_PROOFS = ['real_backend_prompt_bound_model_variant', 'real_backend_input_bound_model_variant'];
@@ -70,7 +71,7 @@ function superseded(loader, key, input, effective, reason) {
   );
 }
 
-function placementWitness(loader, dtype, mode, task, receipt) {
+function placementWitness(loader, dtype, mode, task, receipt, trace) {
   const device = task.runtimeMeasurement.device;
   if (loader.node.module === 'modules.DiffusersImage') {
     const residentMap = mode === 'none' && superseded(loader, 'device_map', 'none', 'cuda', 'loader-normalization');
@@ -87,17 +88,19 @@ function placementWitness(loader, dtype, mode, task, receipt) {
   // measured placement, with no contradictory modern accounting and a fresh loader.
   return (
     !loader.record.fieldAccounting &&
-    receipt.backendSourceFingerprint === REVIEWED_AV_SOURCE &&
-    task.runtimeFingerprint?.backendSource?.fingerprint === REVIEWED_AV_SOURCE &&
     task.phase_timings?.loading > 0 &&
-    task.phase_timings?.component_placement > 0
+    task.phase_timings?.component_placement > 0 &&
+    (hasReviewedDirectAV(receipt.modelType)
+      ? dtype === 'float16' && mode === 'model_cpu' && directAVPlacement({ ...trace, task, receipt })
+      : receipt.backendSourceFingerprint === REVIEWED_AV_SOURCE &&
+        task.runtimeFingerprint?.backendSource?.fingerprint === REVIEWED_AV_SOURCE)
   );
 }
 
 // Only the direct, single-model loader consuming a wired execution recipe and
 // quantization config is understood here. Other proof shapes stay available for
 // their readers. Loader dtype describes the base model; components can use mixed precision.
-export function readRetainedLoaderObservation({ graph, task, completed, output, receipt }) {
+export function readRetainedLoaderObservation({ graph, task, completed, output, receipt, sources }) {
   if (receipt.modelSet?.length !== 1 || receipt.observationLimits?.retainedLoaderOffloadFallback) return null;
   const recording = output?.resolvedExecutionInputs;
   if (
@@ -189,7 +192,7 @@ export function readRetainedLoaderObservation({ graph, task, completed, output, 
     !agrees(resource, 'layerwise_casting', false, true) ||
     !agrees(quant, 'backend', 'none', true) ||
     !agrees(quant, 'component_overrides', '{}', true) ||
-    !placementWitness(loader, dtype, mode, task, receipt) ||
+    !placementWitness(loader, dtype, mode, task, receipt, { graph, loaderId, recording, output, sources }) ||
     hasOptionalOverride(params, 'quantization_mode', 'none') ||
     hasOptionalOverride(params, 'quantized_components', []) ||
     hasOptionalOverride(params, 'device_map', 'none') ||
@@ -249,6 +252,10 @@ function candidateFiles(backendRoot, registered) {
   const detail = json(capture.runDetail);
   const outputs = detail.outputs.filter((o) => o.taskId === registered.taskId && o.mediaHash === registered.outputHash);
   if (outputs.length !== 1) return null;
+  const sources =
+    hasReviewedDirectAV(registered.modelType) && capture.backendSourceBefore && capture.backendSourceAfter
+      ? [capture.backendSourceBefore, capture.backendSourceAfter].map((ref) => json(ref, 1024 * 1024).identity)
+      : null;
   return {
     descriptor,
     observation: readRetainedLoaderObservation({
@@ -257,6 +264,7 @@ function candidateFiles(backendRoot, registered) {
       completed: json(capture.graphCompleted),
       output: outputs[0],
       receipt: registered,
+      sources,
     }),
   };
 }

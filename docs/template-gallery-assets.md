@@ -333,6 +333,21 @@ have no quantization configuration. The report identifies this source-backed
 evidence separately and preserves the original null Auto candidate ID. It
 replays the private WAV and transcript evidence locally.
 
+For Marigold depth estimation, the report reopens the original input-bound
+graph and checks the loader's effective precision and placement alongside the
+decoded depth output. For SmolLM2 text generation, the historical loader moved
+the whole model to the device and recorded its precision and quantizer in the
+structured text result. Both paths verify the original graph, backend node
+definitions, output, elapsed time and GPU peak against the reviewed recipe.
+
+The historical AudioLDM2 and CogVideoX loaders recorded placement timings
+without individual loader-field observations. For these three audio and video
+recipes, replay checks source files from both ends of the run against the
+reviewed Git revision. It also follows the loaded pipeline through the sampler
+to the exported media, including the source clip for video-to-video. The
+AudioLDM2 sampler recorded 200 effective steps. Its generic steps field showed
+8, so use the recorded sampler value when comparing workloads.
+
 Resource contracts distinguish the legacy catalog family from the selected
 backend execution class. `resourceRecipes.executionModelType` comes from the
 template's declared selection; an absent selection preserves the legacy type.

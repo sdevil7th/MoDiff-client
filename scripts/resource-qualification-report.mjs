@@ -9,6 +9,7 @@ import { resourceRecipeHash, validateResourceQualificationEvidence } from './res
 import { retainedRouteResourceProofs, validateRouteResourceWorkloadReceipt } from './route-resource-qualification.mjs';
 import { readReleaseRunProvenance } from './release-evidence-paths.mjs';
 import { readRetainedImageFamilyEvidence } from './retained-image-resource-coverage.mjs';
+import { readRetainedDirectResourceCoverage } from './retained-direct-resource-coverage.mjs';
 import { readRetainedLoaderResourceCoverage } from './retained-loader-resource-coverage.mjs';
 import { readRetainedSpeechFamilyEvidence } from './retained-speech-resource-coverage.mjs';
 
@@ -234,6 +235,7 @@ if (existsSync(canonicalRegistry)) {
   };
   for (const readEvidence of [
     readRetainedImageFamilyEvidence,
+    readRetainedDirectResourceCoverage,
     readRetainedLoaderResourceCoverage,
     readRetainedSpeechFamilyEvidence,
   ]) {
