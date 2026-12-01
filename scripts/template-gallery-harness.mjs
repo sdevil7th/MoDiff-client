@@ -1846,7 +1846,7 @@ export function technicalMediaErrors(
 // A private resource repetition must keep the duration of the approved
 // workload, including older clips shorter than the current Gallery minimum.
 // Use the original decoded receipt after validating its template association.
-export function technicalResourceVideoErrors(decoded, expected, original) {
+export function technicalResourceVideoErrors(decoded, expected, original, nativeTurntable = false) {
   const errors = [];
   if (original?.kind !== 'video' || !/^sha256:decoded-video-framemd5:[a-f0-9]{64}$/u.test(original.hash ?? ''))
     return ['The original video has no decoded receipt.'];
@@ -1861,7 +1861,10 @@ export function technicalResourceVideoErrors(decoded, expected, original) {
       decoded.embeddedAudio?.sourceSampleRate !== original.audio.sourceSampleRate)
   )
     errors.push('The repeated video changed the audio format.');
-  return [...errors, ...checkTechnicalMedia(decoded, expected, 'video', undefined, false, errors.length === 0)];
+  return [
+    ...errors,
+    ...checkTechnicalMedia(decoded, expected, 'video', undefined, nativeTurntable, errors.length === 0),
+  ];
 }
 
 function checkTechnicalMedia(decoded, expected, mediaType, retainedVideoPreview, nativeTurntable, originalDuration) {
@@ -1944,6 +1947,7 @@ function checkTechnicalMedia(decoded, expected, mediaType, retainedVideoPreview,
     const longEdge = Math.max(Number(decoded.width ?? 0), Number(decoded.height ?? 0));
     if (
       !retainedClip &&
+      !(originalDuration && nativeTurntable) &&
       (shortEdge < MINIMUM_TEMPLATE_VIDEO_SHORT_EDGE || longEdge < MINIMUM_TEMPLATE_VIDEO_LONG_EDGE)
     ) {
       errors.push(

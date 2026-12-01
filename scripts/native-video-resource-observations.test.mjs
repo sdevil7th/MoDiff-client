@@ -10,7 +10,146 @@ import {
 } from './native-video-resource-observations.mjs';
 import { readResourceWorkloadBaseline } from './retained-resource-baseline.mjs';
 import { readCanonicalEvidenceFile } from './release-contract-core.mjs';
+import { reviewedVideoUpscaler, verifiedVideoUpscalerModelSet } from './retained-video-upscaler-dependency.mjs';
+import {
+  animationRoles,
+  normalizeAnimationInputGraph,
+  checkAnimationConsumption,
+} from './retained-video-conditioning.mjs';
 import { technicalMediaErrors, technicalResourceVideoErrors } from './template-gallery-harness.mjs';
+
+test('animation guides keep their identities and destinations across a change of filename', () => {
+  const params = { mode: { value: 'character_animate' } };
+  const gen = { key: 'gen', module: 'modules.DiffusersVideo', action: 'Generate', params };
+  const g = { nodes: [gen], paths: [] };
+  const inputs = [],
+    observations = [];
+  const originalDecoded = { status: 'complete', inputs: {} };
+  for (const [i, [role, type]] of Object.entries(animationRoles).entries()) {
+    const hash = String(i).repeat(64),
+      locator = '@data/' + type.kind + 's/' + role + '-uploaded';
+    const owned = {
+      key: role,
+      module: type.module,
+      action: 'Load',
+      params: { file: { display: 'filebrowser', value: [locator] } },
+    };
+    g.nodes.push(owned);
+    g.paths.push([role, 'gen']);
+    params[type.input] = { sourceId: role, sourceKey: type.output };
+    inputs.push({ role, path: locator, byteSize: 123 + i, contentHash: 'sha256:bytes:' + hash });
+    const pixels = { kind: type.kind, sha256: String(i + 3).repeat(64), byteSize: 200, frameCount: 3 };
+    const mediaEvidence = {
+      schemaVersion: 1,
+      source: 'native-builtin-media-v1',
+      status: 'complete',
+      files: { file: [{ sourceValue: locator, sha256: hash, byteSize: 123 + i }] },
+      outputs: { [type.output]: [pixels] },
+    };
+    observations.push({ nodeId: role, mediaEvidence, fields: { source_hashes: { source: 'literal', value: [hash] } } });
+    originalDecoded.inputs[type.kind === 'image' ? 'reference' : type.input] = [pixels];
+  }
+  const api = { nodes: Object.fromEntries(g.nodes.map((n) => [n.key, n])) };
+  const generator = { nodeId: 'gen', mediaEvidence: originalDecoded };
+  const prior = inputs.map((i) => ({ ...i, path: i.path.replace('-uploaded', '-original') }));
+  const normalized = normalizeAnimationInputGraph(g, prior, inputs);
+  assert.equal(normalized.nodes.find((n) => n.key === 'pose').params.file.value[0], inputs[2].contentHash);
+  checkAnimationConsumption(api, { nodes: observations }, generator, inputs);
+  const swapped = structuredClone(g);
+  swapped.nodes[0].params.face_video.sourceId = 'pose';
+  assert.throws(() => normalizeAnimationInputGraph(swapped, prior, inputs));
+  for (const paths of [
+    [['face'], ['pose', 'gen'], ['reference_image_1', 'gen']],
+    [
+      ['gen', 'face'],
+      ['pose', 'gen'],
+      ['reference_image_1', 'gen'],
+    ],
+  ]) {
+    assert.throws(() => normalizeAnimationInputGraph({ ...g, paths }, prior, inputs), /same path/);
+  }
+  const changed = structuredClone(observations);
+  changed[1].mediaEvidence.outputs.video[0].sha256 = 'e'.repeat(64);
+  assert.throws(() => checkAnimationConsumption(api, { nodes: changed }, generator, inputs));
+  assert.throws(() => normalizeAnimationInputGraph(g, prior, inputs.slice(1)));
+});
+
+test('a video upscaler must consume and export the reviewed stream using the pinned single-file artifact', () => {
+  const repo = 'nateraw/real-esrgan',
+    name = 'RealESRGAN_x2plus.pth',
+    revision = '42efb9c3eeed1f5c0c8a626cf5f7f4481dfbb094',
+    sha256 = '49fafd45f8fd7aa8d31ab2a22d14d91b536c34494a5cfe31eb5d89c2fa266abb',
+    size = 67061725;
+  const selected = {
+    source: 'hub',
+    value: repo + '/' + name,
+    revision,
+    sha256,
+    byteSize: size,
+    license: 'bsd-3-clause',
+  };
+  const projection = { repoId: selected.value, revision };
+  const g = {
+    paths: [['gen', 'up', 'out']],
+    nodes: [
+      { key: 'gen', module: 'modules.DiffusersVideo', action: 'Generate' },
+      {
+        key: 'up',
+        module: 'modules.Spandrel',
+        action: 'Upscaler',
+        params: { model_id: { value: selected }, image: { sourceId: 'gen', sourceKey: 'video_out' } },
+      },
+      {
+        key: 'out',
+        module: 'modules.Video',
+        action: 'Export',
+        params: { video: { sourceId: 'up', sourceKey: 'output' } },
+      },
+    ],
+  };
+  const raw = {
+    error: false,
+    source: 'modiff-backend',
+    models: [
+      {
+        repoId: repo,
+        installed: true,
+        complete: true,
+        repairRequired: false,
+        missingFiles: [],
+        corruptFiles: [],
+        size,
+        selectedRevision: revision,
+        modelRevision: repo + '@' + revision,
+        fingerprint: 'sha256:' + 'a'.repeat(64),
+        revisions: [{ hash: revision, size, lastModified: 10 }],
+      },
+    ],
+  };
+  const baseline = reviewedVideoUpscaler(g, projection, raw);
+  const inv = { repoId: repo, revision, files: [{ name, size, sha256 }] };
+  const current = structuredClone(raw);
+  current.models[0].revisions[0].lastModified++;
+  assert.equal(
+    verifiedVideoUpscalerModelSet(baseline, { items: [] }, current, inv).items[0].selectedRevision,
+    revision,
+  );
+  const disconnected = structuredClone(g);
+  disconnected.nodes[2].params.video.sourceId = 'gen';
+  assert.throws(() => reviewedVideoUpscaler(disconnected, projection, raw));
+  const different = structuredClone(g);
+  different.nodes[1].params.model_id.value.sha256 = 'f'.repeat(64);
+  assert.throws(() => reviewedVideoUpscaler(different, projection, raw));
+  assert.throws(() =>
+    verifiedVideoUpscalerModelSet(baseline, { items: [] }, current, {
+      ...inv,
+      files: [{ name, size, sha256: 'b'.repeat(64) }],
+    }),
+  );
+  const missing = structuredClone(raw);
+  missing.models[0].missingFiles = [name];
+  assert.throws(() => verifiedVideoUpscalerModelSet(baseline, { items: [] }, missing, inv));
+});
 
 const timing = { width: 768, height: 512, frames: 81, fps: 24, durationSeconds: 3.375 };
 const original = { ...timing, kind: 'video', hash: 'sha256:decoded-video-framemd5:' + '1'.repeat(64) };
@@ -91,7 +230,12 @@ test(
       registry: read(join(release, 'canonical-workflow-run-receipts.v1.json')),
     };
     const rows = await readNativeVideoResourceObservations(context);
-    assert.equal(rows.length, read(index).observations.length);
+    assert.equal(
+      rows.filter(
+        (r) => r.recipe.modelType !== 'ShapEPipeline' && r.evidence.source !== 'native_audio_resource_workload',
+      ).length,
+      read(index).observations.length,
+    );
     const first = readCanonicalEvidenceFile(release, read(index).observations[0]);
     const desc = JSON.parse(first.bytes);
     const get = (key) => JSON.parse(readCanonicalEvidenceFile(dirname(first.file), desc[key]).bytes);
@@ -138,6 +282,97 @@ test(
       const changed = structuredClone(payload);
       mutate(changed);
       assert.throws(() => checkVideoResourceExecution(changed, baseline, template.modelType));
+    }
+  },
+);
+
+const shapeIndex = join(release, 'native-3d-resource-observations.v1.json');
+test(
+  'completed Shap-E MP4 sessions verify both offload modes and reject switched or cached placement',
+  { skip: !existsSync(shapeIndex) },
+  async () => {
+    const context = {
+      clientRoot,
+      backendRoot,
+      templates: read(join(backendRoot, 'data/release-contract.v1.json')).templates,
+      registry: read(join(release, 'canonical-workflow-run-receipts.v1.json')),
+    };
+    const template = context.templates.find((t) => t.id === 'shap_e_traffic_cone_turntable');
+    const baseline = await readResourceWorkloadBaseline({ ...context, template });
+    const verified = [];
+    for (const ref of read(shapeIndex).observations) {
+      const f = readCanonicalEvidenceFile(release, ref),
+        desc = JSON.parse(f.bytes),
+        get = (k) => JSON.parse(readCanonicalEvidenceFile(dirname(f.file), desc[k]).bytes);
+      const {
+          task,
+          outputs: [output],
+        } = get('run'),
+        payload = { graph: get('request'), acknowledgment: get('ack'), events: get('events'), task, output };
+      const plan = checkVideoResourceExecution(payload, baseline, template.modelType);
+      verified.push(plan.offloadMode);
+      const loader = output.resolvedExecutionInputs.nodes.find((n) => n.action === 'LoadPipeline');
+      for (const mutate of [
+        (p) => {
+          p.output.resolvedExecutionInputs.nodes.find((n) => n.nodeId === loader.nodeId).fields.offload_mode.value =
+            'model_cpu';
+        },
+        (p) => {
+          p.events.find((e) => e.type === 'executed' && e.node === loader.nodeId).hasChanged = false;
+        },
+        (p) => {
+          p.task.runtimeMeasurement.backend = 'rocm';
+        },
+      ]) {
+        const changed = structuredClone(payload);
+        mutate(changed);
+        assert.throws(() => checkVideoResourceExecution(changed, baseline, template.modelType));
+      }
+    }
+    assert.deepEqual(verified.sort(), ['none', 'sequential_cpu']);
+  },
+);
+
+test('private native turntable requires the original dimensions, timing and visual checks even below video delivery size', () => {
+  const s = { ...original, width: 256, height: 256 },
+    d = { ...decoded, width: 256, height: 256 },
+    expect = { width: 256, height: 256 };
+  assert.deepEqual(technicalResourceVideoErrors(d, expect, s, true), []);
+  assert.match(technicalResourceVideoErrors(d, expect, s).join(' '), /resolution/);
+  assert.match(technicalResourceVideoErrors({ ...d, width: 257 }, expect, s, true).join(' '), /original width/);
+  assert.match(technicalResourceVideoErrors({ ...d, nearBlackRatio: 1 }, expect, s, true).join(' '), /near-black/);
+});
+
+const audioIndex = join(release, 'native-audio-resource-observations.v1.json');
+test(
+  'LongCat placement uses the active standard audio controls, retained duration, and executed owners',
+  { skip: !existsSync(audioIndex) },
+  async () => {
+    const ctx = {
+      clientRoot,
+      backendRoot,
+      templates: read(join(backendRoot, 'data/release-contract.v1.json')).templates,
+      registry: read(join(release, 'canonical-workflow-run-receipts.v1.json')),
+    };
+    const t = ctx.templates.find((t) => t.id === 'longcat_last_tram_at_dusk'),
+      b = await readResourceWorkloadBaseline({ ...ctx, template: t });
+    for (const r of read(audioIndex).observations) {
+      const f = readCanonicalEvidenceFile(release, r),
+        d = JSON.parse(f.bytes);
+      if (d.templateId !== t.id) continue;
+      const get = (k) => JSON.parse(readCanonicalEvidenceFile(dirname(f.file), d[k]).bytes);
+      const {
+          task,
+          outputs: [output],
+        } = get('run'),
+        payload = { task, output, graph: get('request'), events: get('events'), acknowledgment: get('ack') };
+      assert.ok(['none', 'sequential_cpu'].includes(checkVideoResourceExecution(payload, b, t.modelType).offloadMode));
+      for (const field of ['num_inference_steps', 'guidance_scale', 'sample_rate', 'output_type']) {
+        const changed = structuredClone(payload),
+          gen = changed.output.resolvedExecutionInputs.nodes.find((n) => n.action === 'Generate');
+        gen.fields[field].value = 0;
+        assert.throws(() => checkVideoResourceExecution(changed, b, t.modelType));
+      }
     }
   },
 );

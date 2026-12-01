@@ -16,6 +16,9 @@ import { buildRetainedGalleryProvenance, RETAINED_GALLERY_PROVENANCE_FORMAT } fr
 import { loadTemplateRuntime } from './template-gallery-harness.mjs';
 import { checkedResourceInstall } from './retained-resource-snapshots.mjs';
 import { canonicalTemplateInputRole } from './template-default-inputs.mjs';
+import { normalizedResourceInputGraph } from './resource-file-inputs.mjs';
+import { reviewedVideoUpscaler } from './retained-video-upscaler-dependency.mjs';
+import { normalizeAnimationInputGraph } from './retained-video-conditioning.mjs';
 
 const lockFiles = ['retained-gallery-batch-recipe-locks.v1.json', 'retained-gallery-legacy-recipe-locks.v1.json'];
 const loaders = new Set([
@@ -68,7 +71,12 @@ export function retainedResourceGraphSignature(graph) {
   return sha256Value('retained-resource-graph-v1', cloned);
 }
 
-function referenceImageGraph(graph, input) {
+function retainedInputGraph(graph, input) {
+  if (canonicalTemplateInputRole(input.role) === 'source_video') {
+    const result = normalizedResourceInputGraph(graph, input);
+    assert.ok(result, 'The generator must consume the normalized source video on an ordered execution path.');
+    return result;
+  }
   assert.equal(canonicalTemplateInputRole(input.role), 'reference_image_1');
   assert.ok(
     Number.isSafeInteger(input.byteSize) &&
@@ -96,20 +104,26 @@ function referenceImageGraph(graph, input) {
       consumer.output === 'image',
     'The generator must directly consume the original reference image.',
   );
-  for (const n of [owner, consumer.node]) assert.ok(copy.paths.some((p) => p.includes(n.key)));
+  assert.ok(
+    copy.paths.some((path) => path.includes(owner.key) && path.indexOf(owner.key) < path.indexOf(consumer.node.key)),
+    'The reference must be loaded before generation on one execution path.',
+  );
   field.value = [input.contentHash];
   return copy;
 }
 
 export function assertRetainedResourceGraph(baseline, graph, inputs = []) {
   let compared = graph;
-  if (baseline.inputs?.count) {
-    assert.equal(inputs.length, 1, 'A current reference image with verified bytes is required.');
+  if (baseline.animationInputRoles) {
+    compared = normalizeAnimationInputGraph(graph, baseline.inputs.items, inputs);
+  } else if (baseline.inputs?.count) {
+    assert.equal(inputs.length, 1, 'A single current media input with verified bytes is required.');
     const [before] = baseline.inputs.items,
       [after] = inputs;
-    assert.equal(before.contentHash, after.contentHash, 'Current reference image bytes differ.');
+    assert.equal(canonicalTemplateInputRole(before.role), canonicalTemplateInputRole(after.role));
+    assert.equal(before.contentHash, after.contentHash, 'Current input bytes differ.');
     assert.equal(before.byteSize, after.byteSize);
-    compared = referenceImageGraph(graph, after);
+    compared = retainedInputGraph(graph, after);
   } else assert.equal(inputs.length, 0, 'This retained workload has no external file inputs.');
   if (retainedResourceGraphSignature(compared) === baseline.graphSignature) return;
   const original = baseline.graph?.canonicalGraph;
@@ -207,18 +221,33 @@ export async function guardRetainedResourceSubmission({
 
 // Project the original task onto the catalog identity only after verifying the
 // explicit reviewed association. This object cannot serve as execution evidence.
-export function projectRetainedResourceBaseline(job, bundle, runtime) {
+export function projectRetainedResourceBaseline(
+  job,
+  bundle,
+  runtime,
+  { allowVideoUpscaler = false, allowAnimationInputs = false } = {},
+) {
   const { template, lock, native } = job;
   const { evidence, evidenceRoot, receipt } = native;
   const read = (ref) => JSON.parse(readCanonicalEvidenceFile(evidenceRoot, ref).bytes.toString('utf8'));
+  const withAnimation =
+    allowAnimationInputs &&
+    template.modelType === 'WanAnimatePipeline' &&
+    template.canonicalWorkflowId === 'WanAnimatePipeline:character_animate';
   assert.ok(
-    Array.isArray(evidence.inputs) && evidence.inputs.length <= 1,
+    Array.isArray(evidence.inputs) && (withAnimation ? evidence.inputs.length === 3 : evidence.inputs.length <= 1),
     'Only one verified reference image is supported.',
   );
-  assert.equal(evidence.modelObservations?.length, 1, 'One complete model observation is required.');
+  const needsUpscaler =
+    allowVideoUpscaler && template.modelType === 'WanVACEPipeline' && evidence.modelObservations?.length === 2;
+  assert.equal(
+    evidence.modelObservations?.length,
+    needsUpscaler ? 2 : 1,
+    'One complete model observation is required.',
+  );
   const payload = read(evidence.modelObservations[0]);
   const expected = bundle.association.observedExecution.modelSet;
-  assert.equal(expected.length, 1, 'Multiple model snapshots need their own reviewed binding.');
+  assert.equal(expected.length, needsUpscaler ? 2 : 1, 'Multiple model snapshots need their own reviewed binding.');
   const { repoId, revision } = expected[0];
   assert.equal(payload.models.filter((m) => m.installed && m.repoId === repoId).length, 1);
   const model = selectInstalledModelIdentity(payload, repoId);
@@ -242,14 +271,45 @@ export function projectRetainedResourceBaseline(job, bundle, runtime) {
   assert.equal(runtime.templateLockHash(catalog), lock.reviewedCatalogLock.templateLockHash);
   assert.equal(runtime.promptSettingsHash(catalog), lock.reviewedCatalogLock.promptSettingsHash);
   const graph = identity.canonicalGraph;
+  if (template.modelType === 'WanVACEPipeline') {
+    const count = graph.nodes.filter((n) => n.module === 'modules.Spandrel' && n.action === 'Upscaler').length;
+    assert.equal(count, Number(needsUpscaler), 'Missing independent upscaler installation or graph binding.');
+  }
+  const auxiliaryUpscaler = needsUpscaler
+    ? reviewedVideoUpscaler(graph, expected[1], read(evidence.modelObservations[1]))
+    : undefined;
   let inputItems = [];
-  if (evidence.inputs.length) {
+  if (withAnimation) {
+    inputItems = evidence.inputs.map((record) => {
+      const role = record.role ?? 'reference_image_1';
+      assert.match(record.sourceValue, role === 'reference_image_1' ? /^@data\/images\//u : /^@data\/videos\//u);
+      const artifact = readCanonicalEvidenceFile(evidenceRoot, record.file, 64 * 1024 * 1024);
+      return {
+        role,
+        path: record.sourceValue,
+        contentHash: 'sha256:bytes:' + record.file.sha256,
+        byteSize: artifact.bytes.length,
+      };
+    });
+  } else if (evidence.inputs.length) {
     const [record] = evidence.inputs;
-    assert.match(record.sourceValue, /^@data\/images\//u);
+    const sourceVideo =
+      template.userInputs?.length === 1 &&
+      template.userInputs[0].field === 'sourceVideo' &&
+      template.userInputs[0].mediaType === 'video';
+    assert.match(record.sourceValue, sourceVideo ? /^@data\/videos\//u : /^@data\/images\//u);
     const artifact = readCanonicalEvidenceFile(evidenceRoot, record.file, 64 * 1024 * 1024);
+    if (sourceVideo) {
+      const upload = read(record.upload);
+      assert.equal(upload.error, false);
+      assert.equal(upload.path, record.sourceValue);
+      assert.equal(upload.media.kind, 'video');
+      assert.equal(upload.media.sha256, record.file.sha256);
+      assert.equal(upload.media.sizeBytes, artifact.bytes.length);
+    }
     inputItems = [
       {
-        role: 'reference_image_1',
+        role: sourceVideo ? 'source_video' : 'reference_image_1',
         path: record.sourceValue,
         contentHash: 'sha256:bytes:' + record.file.sha256,
         byteSize: artifact.bytes.length,
@@ -257,7 +317,11 @@ export function projectRetainedResourceBaseline(job, bundle, runtime) {
     ];
   }
   const graphSignature = retainedResourceGraphSignature(
-    inputItems.length ? referenceImageGraph(graph, inputItems[0]) : graph,
+    withAnimation
+      ? normalizeAnimationInputGraph(graph, inputItems, inputItems)
+      : inputItems.length
+        ? retainedInputGraph(graph, inputItems[0])
+        : graph,
   );
   return {
     format: RETAINED_BASELINE,
@@ -272,6 +336,8 @@ export function projectRetainedResourceBaseline(job, bundle, runtime) {
     models,
     modelRevision: model.modelRevision,
     resourceInstall: checkedResourceInstall(payload, repoId),
+    ...(auxiliaryUpscaler ? { auxiliaryUpscaler } : {}),
+    ...(withAnimation ? { animationInputRoles: true } : {}),
     inputs: { count: inputItems.length, hash: sha256Value('input-artifacts-v1', inputItems), items: inputItems },
     graph: { canonicalGraph: graph },
     graphSignature,
@@ -307,7 +373,15 @@ export function readRegisteredResourceReference({ clientRoot, backendRoot, templ
   return proof;
 }
 
-export async function readResourceWorkloadBaseline({ clientRoot, backendRoot, template, runtime, referenceSha256 }) {
+export async function readResourceWorkloadBaseline({
+  clientRoot,
+  backendRoot,
+  template,
+  runtime,
+  referenceSha256,
+  allowVideoUpscaler = false,
+  allowAnimationInputs = false,
+}) {
   if (referenceSha256 !== undefined)
     return readRegisteredResourceReference({ clientRoot, backendRoot, template, referenceSha256 });
   const receipt = template.lastSuccessfulRealRun;
@@ -325,7 +399,7 @@ export async function readResourceWorkloadBaseline({ clientRoot, backendRoot, te
     { ...roots, templates: [template], registry },
     matches[0],
     () => true,
-    (job) => projectRetainedResourceBaseline(job, bundle, catalog),
+    (job) => projectRetainedResourceBaseline(job, bundle, catalog, { allowVideoUpscaler, allowAnimationInputs }),
   );
   assert.equal(results.length, 1, 'No unique verified original workload.');
   return results[0];

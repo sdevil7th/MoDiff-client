@@ -176,6 +176,19 @@ for (const action of ['Generate', 'GenerateVideoAudio'])
     ]) {
       assert.throws(() => assertRetainedResourceGraph(original, canonical(g), [wrong]));
     }
+    for (const paths of [
+      [['image'], ['quant', 'plan', 'load', 'render']],
+      [['quant', 'plan', 'load', 'render', 'image']],
+    ]) {
+      const split = canonical({ ...g, paths });
+      const claimed = structuredClone(split);
+      claimed.nodes.find((n) => n.module === 'modules.Image').params.file.value = [item.contentHash];
+      const reference = { ...original, graphSignature: retainedResourceGraphSignature(claimed) };
+      assert.throws(
+        () => assertRetainedResourceGraph(reference, split, [moved]),
+        /before generation on one execution path/,
+      );
+    }
     g.nodes.render.params.reference_images.sourceKey = 'mask';
     assert.throws(() => assertRetainedResourceGraph(original, canonical(g), [moved]), /directly consume/);
   });

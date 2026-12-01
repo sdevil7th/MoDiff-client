@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { sha256Value } from './live-proof-provenance.mjs';
-import { sameResourceFileInputWorkload } from './resource-file-inputs.mjs';
+import { normalizedResourceInputGraph, sameResourceFileInputWorkload } from './resource-file-inputs.mjs';
 
 function capture(file, role = 'source_video') {
   const items = [{ role, path: file, byteSize: 42, contentHash: 'sha256:bytes:' + 'a'.repeat(64) }];
@@ -14,8 +14,26 @@ function capture(file, role = 'source_video') {
         action: 'Load',
         params: { file: { display: 'filebrowser', value: file } },
       },
+      {
+        key: 'normalize',
+        module: 'modules.VideoConditioning',
+        action: 'Normalize',
+        params: { video: { sourceId: 'load', sourceKey: 'video' } },
+      },
+      {
+        key: 'encode',
+        module: 'modules.DiffusersVideo',
+        action: 'EncodeInputs',
+        params: { video: { sourceId: 'normalize', sourceKey: 'output' } },
+      },
+      {
+        key: 'generate',
+        module: 'modules.DiffusersVideo',
+        action: 'Denoise',
+        params: { encoded_inputs: { sourceId: 'encode', sourceKey: 'encoded_inputs' } },
+      },
     ],
-    paths: [['load', 'generate']],
+    paths: [['load', 'normalize', 'encode', 'generate']],
   };
   return {
     proof: { inputs: { items, count: 1, hash }, inputArtifactsHash: hash },
@@ -28,6 +46,26 @@ test('recognizes a moved single file only when the unchanged native graph consum
     after = capture('/other/volume/source.mp4', 'sourceVideo');
   const accept = (a, b) => sameResourceFileInputWorkload(a.proof, b.proof, a.workload, b.workload);
   assert.equal(accept(before, after), true);
+  for (const mutate of [
+    (g) => {
+      delete g.nodes[1].params.video;
+    },
+    (g) => {
+      g.nodes[2].params.video.sourceId = 'load';
+    },
+    (g) => {
+      g.nodes[3].params.encoded_inputs.sourceKey = 'unrelated';
+    },
+    (g) => {
+      g.paths = [['load', 'normalize', 'encode'], ['generate']];
+    },
+  ]) {
+    const first = structuredClone(before),
+      second = structuredClone(after);
+    mutate(first.workload.graph);
+    mutate(second.workload.graph);
+    assert.equal(accept(first, second), false, 'Matching unused inputs do not establish a sampled workload.');
+  }
   for (const change of [
     { role: 'control_video' },
     { byteSize: 43 },
@@ -75,4 +113,112 @@ test('recognizes a moved single file only when the unchanged native graph consum
     mutate(changed);
     assert.equal(accept(before, changed), false);
   }
+});
+
+test('an integrated video generator must use the exact normalized source on one execution path', () => {
+  const original = capture('@data/videos/tram.mp4');
+  const input = original.proof.inputs.items[0];
+  const graph = original.workload.graph;
+  graph.nodes.splice(2, 1);
+  graph.nodes[2].action = 'Generate';
+  graph.nodes[2].params = { video: { sourceId: 'normalize', sourceKey: 'output' } };
+  graph.paths = [['load', 'normalize', 'generate']];
+  assert.equal(normalizedResourceInputGraph(graph, input).nodes[0].params.file.value, input.contentHash);
+  assert.equal(graph.nodes[0].params.file.value, input.path);
+  assert.equal(normalizedResourceInputGraph(graph, { ...input, role: 'control_video' }), null);
+  for (const edit of [
+    (g) => {
+      g.nodes[2].params.control_video = g.nodes[2].params.video;
+      delete g.nodes[2].params.video;
+    },
+    (g) => {
+      g.nodes[1].params.video.sourceKey = 'thumbnail';
+    },
+    (g) => {
+      g.nodes[2].params.video.sourceKey = 'mask';
+    },
+    (g) => {
+      g.paths = [['load', 'normalize'], ['generate']];
+    },
+    (g) => {
+      g.paths[0].reverse();
+    },
+  ]) {
+    const wrong = structuredClone(graph);
+    edit(wrong);
+    assert.equal(normalizedResourceInputGraph(wrong, input), null);
+  }
+});
+
+test('relocated modular mask and reference must supply both inputs to the same executed image sampler', () => {
+  function captured(folder) {
+    const socket = (sourceId, sourceKey) => ({ sourceId, sourceKey });
+    const items = [
+      { role: 'maskImage', path: folder + '/mask.png', byteSize: 22, contentHash: 'sha256:bytes:' + 'a'.repeat(64) },
+      {
+        role: 'referenceImages[0]',
+        path: folder + '/source.png',
+        byteSize: 33,
+        contentHash: 'sha256:bytes:' + 'b'.repeat(64),
+      },
+    ];
+    const hash = sha256Value('input-artifacts-v1', items);
+    const nodes = items.map((item, index) => ({
+      key: ['mask', 'source'][index],
+      module: 'modules.Image',
+      action: 'Load',
+      params: { file: { display: 'filebrowser', value: [item.path] } },
+    }));
+    nodes.push(
+      {
+        key: 'vae',
+        module: 'modules.ModularDiffusers',
+        action: 'ImageEncode',
+        params: { image: socket('source', 'image'), mask_image: socket('mask', 'image') },
+      },
+      {
+        key: 'sample',
+        module: 'modules.ModularDiffusers',
+        action: 'Denoise',
+        params: { image_latents: socket('vae', 'image_latents'), route_state_in: socket('vae', 'route_state_out') },
+      },
+    );
+    const graph = { nodes, paths: [['source', 'mask', 'vae', 'sample']] };
+    return {
+      proof: { inputs: { items, count: 2, hash }, inputArtifactsHash: hash },
+      workload: { graph, inputArtifactsHash: hash },
+    };
+  }
+  const check = (edit = () => {}) => {
+    const l = captured('@data/images'),
+      r = captured('/relocated');
+    edit(l.workload.graph);
+    edit(r.workload.graph);
+    return sameResourceFileInputWorkload(l.proof, r.proof, l.workload, r.workload);
+  };
+  assert.equal(check(), true);
+  for (const edit of [
+    (g) => {
+      g.nodes[2].params.mask_image.sourceId = 'source';
+    },
+    (g) => {
+      g.nodes[2].params.image.sourceKey = 'thumbnail';
+    },
+    (g) => {
+      g.nodes[3].params.route_state_in.sourceKey = 'image_latents';
+    },
+    (g) => {
+      delete g.nodes[3].params.image_latents;
+    },
+    (g) => {
+      g.paths = [['source', 'vae', 'sample'], ['mask']];
+    },
+    (g) => {
+      g.nodes[0].params.file.sourceId = 'override';
+    },
+    (g) => {
+      g.nodes.push({ ...g.nodes[0], key: 'extra' });
+    },
+  ])
+    assert.equal(check(edit), false);
 });

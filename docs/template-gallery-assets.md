@@ -311,7 +311,7 @@ catalog and settings locks, workflow identity, immutable model, complete output 
 and subsequent measurement must have distinct task IDs. Neither step publishes or replaces approved media.
 
 For a retained checkpoint copied or downloaded to a different filesystem, the reported model-set hash can
-change because it includes the cache modification time. The four reviewed selections in
+change because it includes the cache modification time. The reviewed selections in
 `config/retained-resource-hub-selections.v1.json` bind the original app's selected filenames and immutable
 revision to the publisher's file hashes. Capture every current file as `{name, size, sha256}` in a JSON
 object with `repoId`, `revision` and `files`. Pass that file with `--resource-snapshot-inventory`.
@@ -329,6 +329,25 @@ same image, motion and sound quality checks apply to the repeat. An original cli
 current Gallery minimum can qualify its exact private comparison. Publication rules still apply
 to any new Gallery submission. Expert runs with no Auto candidate qualify only their declared
 family, precision, placement and quantization combination.
+
+The retained VACE benchmark can also include the registered RealESRGAN x2 upscaler.
+Verify its separate complete installation and single pinned weight against the original
+file size, SHA-256 and revision. The generator must feed the upscaler and its output
+must feed the video exporter. Record both installed models in the result. The measured
+peak and elapsed time cover that complete workflow.
+
+For the Wan character-animation comparison, use the registered opening image, face
+video and pose video. Keep each uploaded file, upload response and original SHA-256.
+Enable MoDiff's existing `MODIFF_CAPTURE_BUILTIN_MEDIA=1` qualification setting
+before starting the worker to capture the exact pixels. Its loader receipts identify
+the source bytes and decoded images or video frames. Each sampler input must match
+the corresponding loader's pixels, including frame order. Swapping face and pose,
+adding an unverified destination or omitting a file prevents qualification.
+
+For a retained video-to-video reference, the original upload and saved source must agree on file
+size and SHA-256. The reader follows the source through normalization to the generator on one
+ordered execution path. Moving that file to a different machine preserves its identity only while
+the role, bytes, wiring and remaining workload agree. A changed graph needs a fresh reference.
 
 Reading a public baseline does not restore source attestation removed by
 redaction: the candidate run still needs the full provenance validator, unchanged
@@ -371,9 +390,16 @@ This comparison requires every original file, including non-weight files.
 
 For a family resource comparison, a single reference image, source video or
 control video may move between machines. The reader checks the full input
-digests and sizes, the native Load node's literal filename, and the unchanged
-remaining workload on both sides. Each receipt keeps its original path and
+digests and sizes, the native Load node's literal filename and the typed wires
+carrying that media through its encoder to the sampler. The rest of the
+workload must agree on both sides. Each receipt keeps its original path and
 workload hash. Exact Auto route bindings still require their original workload.
+
+For a modular masked edit, both the source and mask may move. Each file must
+match its original bytes and feed its own input on the same image encoder.
+The sampler must consume that encoder's image latents and mask-bearing route
+state on the executed path. Swapping the files or detaching either wire fails
+the comparison.
 
 For the retained DDIM, DDPM, Consistency and PixArt Sigma PAG image templates,
 the family report can also replay the original canonical execution evidence.

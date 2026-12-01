@@ -500,6 +500,8 @@ const SOURCE_LICENSES = new URL('../public/THIRD_PARTY_LICENSES.txt', import.met
 // in the largest startup chunk, total startup and deferred code. The existing
 // limits cover the measured 588052/770086/381105 bytes.
 const MAX_STARTUP_CHUNK_GZIP_BYTES =
+  // Validate opt-in upscaler placement receipts. Paired build measured 588052 to 588390 bytes.
+  338 +
   // Scoped attention receipts, verification intent and owner lookup. Paired baseline 585476 to 587885.
   2409 +
   // Restore registered editors for old model callbacks. Measured 585645 to 585928.
@@ -840,6 +842,8 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
+  // The same four startup chunks measured 770086 to 770425 bytes, with identical dependencies.
+  339 +
   // Attention history adds 2410 gzip bytes to the four existing startup chunks.
   2410 +
   // The same four startup chunks measure 767680 to 767960.

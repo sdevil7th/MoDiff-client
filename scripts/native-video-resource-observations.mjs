@@ -14,20 +14,85 @@ import {
   readResourceWorkloadBaseline,
 } from './retained-resource-baseline.mjs';
 import { checkedResourceInstall, sameRetainedInstalledSnapshot } from './retained-resource-snapshots.mjs';
-import { decodedMediaHash, technicalResourceVideoErrors } from './template-gallery-harness.mjs';
+import { verifiedVideoUpscalerModelSet } from './retained-video-upscaler-dependency.mjs';
+import { animationRoles, checkAnimationConsumption } from './retained-video-conditioning.mjs';
+import { decodedMediaHash, technicalMediaErrors, technicalResourceVideoErrors } from './template-gallery-harness.mjs';
 
 // These loaders at 70365952 honor the explicit precision and either move the
 // pipeline to the GPU or retain an already-complete GPU device map. LTX-2
 // includes that placement in loading; the other adapters time it separately.
 const videoLoaders = new Set([
   'Wan22Pipeline',
+  'WanImageToVideoPipeline',
+  'WanVACEPipeline',
+  'WanAnimatePipeline',
   'LTX2Pipeline',
   'LTX2ConditionPipeline',
+  'LTXI2VLongMultiPromptPipeline',
   'SanaVideoPipeline',
+  'SanaImageToVideoPipeline',
   'MochiPipeline',
   'AllegroPipeline',
 ]);
-const sourceFingerprint = 'sha256:backend-source-v1:74aa36a844b4bbf43b50abb3bc56b6aff566cf8478c0b39b05050b52f94729fe';
+const placementDuringLoad = new Set([
+  'LTX2Pipeline',
+  'LTX2ConditionPipeline',
+  'LTXI2VLongMultiPromptPipeline',
+  'WanAnimatePipeline',
+]);
+// The direct 3D adapter explicitly calls apply_pipeline_offload after safe component assembly.
+const videoWorker = {
+  commit: '70365952c721e75cc32be5864a66e052459092e3',
+  fingerprint: 'sha256:backend-source-v1:74aa36a844b4bbf43b50abb3bc56b6aff566cf8478c0b39b05050b52f94729fe',
+};
+const shapeWorker = {
+  commit: 'b99a864bd158dbabea7c2340142fec24703d18f1',
+  fingerprint: 'sha256:backend-source-v1:e001221fb1621d36e7cf0f1abaddf602c0bbea2acdfcbfe03d9ac8a51a4ffeb2',
+};
+const videoContract = {
+  worker: videoWorker,
+  backend: 'rocm',
+  dtype: 'bfloat16',
+  module: 'modules.DiffusersVideo',
+  actions: ['Generate', 'GenerateVideoAudio'],
+  fields: ['seed', 'width', 'height', 'num_frames', 'num_inference_steps', 'guidance_scale', 'prompt'],
+  modes: ['none'],
+};
+const shapeContract = {
+  worker: shapeWorker,
+  backend: 'cuda',
+  dtype: 'float16',
+  module: 'modules.DiffusersThreeD',
+  actions: ['GenerateRenderedArtifact'],
+  fields: ['seed', 'num_inference_steps', 'guidance_scale', 'prompt'],
+  modes: ['none', 'sequential_cpu'],
+};
+const audioContract = {
+  worker: shapeWorker,
+  backend: 'cuda',
+  dtype: 'bfloat16',
+  module: 'modules.DiffusersAudio',
+  actions: ['Generate'],
+  fields: [
+    'seed',
+    'num_inference_steps',
+    'guidance_scale',
+    'prompt',
+    'negative_prompt',
+    'audio_duration',
+    'sample_rate',
+  ],
+  modes: ['none', 'sequential_cpu'],
+  media: 'audio',
+};
+function workloadContract(modelType) {
+  if (modelType === 'LongCatAudioDiTPipeline') return audioContract;
+  if (modelType === 'AudioLDM2Pipeline') return { ...audioContract, dtype: 'float16' };
+  if (modelType === 'ShapEPipeline') return shapeContract;
+  if (modelType === 'AllegroPipeline') return { ...videoContract, modes: ['none', 'sequential_cpu'] };
+  assert.ok(videoLoaders.has(modelType));
+  return videoContract;
+}
 
 export function checkVideoResourceExecution(
   { graph, acknowledgment, task, output, events },
@@ -35,8 +100,12 @@ export function checkVideoResourceExecution(
   modelType,
   inputs = [],
 ) {
-  assert.ok(videoLoaders.has(modelType));
-  const plan = { dtype: 'bfloat16', offloadMode: 'none', quantizationMode: 'none' };
+  const contract = workloadContract(modelType);
+  const loaders = Object.values(graph.nodes).filter((n) => n.module === contract.module && n.action === 'LoadPipeline');
+  assert.equal(loaders.length, 1);
+  const mode = loaders[0].params.offload_mode?.value;
+  assert.ok(contract.modes.includes(mode));
+  const plan = { dtype: contract.dtype, offloadMode: mode, quantizationMode: 'none' };
   const canonical = canonicalGraphIdentity(graph).canonicalGraph;
   assertRetainedResourceGraph(baseline, canonical, inputs);
   assertRetainedOffloadSettings(canonical, plan);
@@ -65,16 +134,15 @@ export function checkVideoResourceExecution(
   assert.equal(task.runtimePreparation.resourceMode, 'expert');
   assert.equal(task.runtimePreparation.residentRecipeReusable, false);
   assert.equal(task.runtimePreparation.incomingModelFamily, modelType);
-  assert.equal(task.runtimeFingerprint.backendSource.fingerprint, sourceFingerprint);
+  assert.equal(task.runtimeFingerprint.backendSource.fingerprint, contract.worker.fingerprint);
   const measured = task.runtimeMeasurement;
   assert.equal(measured.peakMeasurementVersion, 2);
-  assert.equal(measured.backend, 'rocm');
+  assert.equal(measured.backend, contract.backend);
   assert.match(measured.device, /^cuda:\d+$/u);
   assert.ok(Number.isSafeInteger(measured.peakAllocatedBytes) && measured.peakAllocatedBytes > 0);
   assert.ok(Number.isFinite(measured.elapsedSeconds) && measured.elapsedSeconds > 0);
   assert.ok(task.phase_timings.loading > 0 && task.phase_timings.denoising > 0);
-  if (!['LTX2Pipeline', 'LTX2ConditionPipeline'].includes(modelType))
-    assert.ok(task.phase_timings.component_placement > 0);
+  if (!placementDuringLoad.has(modelType)) assert.ok(task.phase_timings.component_placement > 0);
   assert.equal(output.taskId, task.task_id);
   assert.equal(output.clientRunId, task.client_run_id);
   assert.equal(output.workflowTabId, task.workflow_tab_id);
@@ -84,7 +152,7 @@ export function checkVideoResourceExecution(
   assert.equal(output.nodeId, task.current_node);
   assert.equal(output.backendProvenance.backendExecutionId, task.task_id);
   assert.equal(output.modelType, modelType);
-  assert.equal(output.displayType, 'video');
+  assert.equal(output.displayType, contract.media ?? 'video');
   assert.equal(output.mediaItems.length, 1);
   const observed = output.resolvedExecutionInputs;
   assert.equal(observed.taskId, task.task_id);
@@ -100,7 +168,10 @@ export function checkVideoResourceExecution(
     assert.equal(owner.module, node.module);
     // Even a matching graph cannot establish that a cached pipe or output
     // was measured. Require the actual loader, generator and output owner.
-    if (!['modules.DiffusersVideo', 'modules.Video', 'modules.Image'].includes(owner.module)) continue;
+    if (
+      ![contract.module, 'modules.Audio', 'modules.Video', 'modules.Image', 'modules.Spandrel'].includes(owner.module)
+    )
+      continue;
     const succeeded = events.filter((e) => e.type === 'executed' && e.node === owner.nodeId);
     assert.equal(succeeded.length, 1);
     assert.equal(succeeded[0].status, 'succeeded');
@@ -112,11 +183,42 @@ export function checkVideoResourceExecution(
     assert.equal(owners.length, 1);
     return owners[0];
   };
-  const loader = single('modules.DiffusersVideo', ['LoadPipeline']);
-  const sampler = single('modules.DiffusersVideo', ['Generate', 'GenerateVideoAudio']);
-  const delivery = single('modules.Video', ['Export', 'ExportWithAudio']);
+  const loader = single(contract.module, ['LoadPipeline']);
+  const sampler = single(contract.module, contract.actions);
+  const delivery = single(
+    contract.media === 'audio' ? 'modules.Audio' : 'modules.Video',
+    contract.media === 'audio' ? ['Export'] : ['Export', 'ExportWithAudio'],
+  );
   assert.equal(delivery.nodeId, output.nodeId);
-  if (inputs.length) {
+  if (contract.module === 'modules.DiffusersVideo') {
+    const owner = single('modules.DiffusersRuntime', ['DiffusersExecutionRecipe']);
+    assert.deepEqual(owner.fields.offload_mode, { source: 'literal', value: mode });
+    if (!placementDuringLoad.has(modelType))
+      assert.ok(
+        events.some(
+          (e) =>
+            e.type === 'progress' &&
+            e.node === loader.nodeId &&
+            e.phase === 'component_placement' &&
+            e.message === 'Applying ' + mode + ' offload',
+        ),
+      );
+  }
+  if (baseline.auxiliaryUpscaler) {
+    const upscaler = single('modules.Spandrel', ['Upscaler']);
+    assert.equal(
+      canonical.nodes.find((n) => n.module === 'modules.Spandrel' && n.action === 'Upscaler').key,
+      baseline.auxiliaryUpscaler.canonicalNodeKey,
+    );
+    assert.deepEqual(upscaler.fields.model_id, {
+      source: 'literal',
+      value: graph.nodes[upscaler.nodeId].params.model_id.value.value,
+    });
+    assert.deepEqual(upscaler.fields.device, { source: 'literal', value: measured.device });
+  }
+  if (baseline.animationInputRoles) {
+    checkAnimationConsumption(graph, observed, sampler, inputs);
+  } else if (inputs.length) {
     const image = single('modules.Image', ['Load']);
     const [input] = inputs;
     // Image.Load computes this value over the same bytes it decodes.
@@ -134,15 +236,23 @@ export function checkVideoResourceExecution(
     pipeline_class: modelType,
     dtype: plan.dtype,
     device: measured.device,
-    offload_mode: 'none',
-    auto_offload: false,
+    offload_mode: mode,
+    auto_offload: mode !== 'none',
   }))
     assert.deepEqual(loader.fields[key], { value, source: 'literal' });
-  for (const key of ['seed', 'width', 'height', 'num_frames', 'num_inference_steps', 'guidance_scale', 'prompt']) {
-    const input = graph.nodes[sampler.nodeId].params[key];
+  for (const key of contract.fields) {
+    // Standard audio uses its shared step and guidance controls. Blank negative
+    // prompts are normalized to null by the exact native adapter.
+    const alias =
+      contract.media === 'audio'
+        ? { num_inference_steps: 'stable_audio_steps', guidance_scale: 'stable_audio_guidance' }[key]
+        : undefined;
+    const input = graph.nodes[sampler.nodeId].params[alias ?? key];
     assert.ok(input && input.sourceId === undefined);
-    assert.deepEqual(sampler.fields[key], { value: input.value, source: 'literal' });
+    const value = contract.media === 'audio' && key === 'negative_prompt' && input.value === '' ? null : input.value;
+    assert.deepEqual(sampler.fields[key], { value, source: 'literal' });
   }
+  if (contract.media === 'audio') assert.deepEqual(sampler.fields.output_type, { value: 'pt', source: 'literal' });
   return plan;
 }
 
@@ -150,7 +260,9 @@ export function checkVideoResourceExecution(
 // Recompute the full source inventory once and match each independent
 // attestation to it, including its timestamp and process-start claim.
 export function checkVideoWorkerSource(inventory, task, before, after) {
-  assert.equal(inventory.gitCommit, '70365952c721e75cc32be5864a66e052459092e3');
+  const { worker } = workloadContract(task.runtimePreparation.incomingModelFamily);
+  const sourceFingerprint = worker.fingerprint;
+  assert.equal(inventory.gitCommit, worker.commit);
   assert.equal(inventory.files.length, 270);
   assert.equal(inventory.fingerprint, sourceFingerprint);
   assert.equal(
@@ -175,22 +287,39 @@ export function checkVideoWorkerSource(inventory, task, before, after) {
 // its own encoded video, hardware readings and original submit/response pair.
 export async function readNativeVideoResourceObservations(context) {
   const release = join(context.backendRoot, 'data', 'qualification', 'release');
-  const indexPath = join(release, 'native-video-resource-observations.v1.json');
-  if (!existsSync(indexPath)) return [];
-  const index = JSON.parse(readFileSync(indexPath));
-  assert.equal(index.schemaVersion, 1);
+  const names = [
+    'native-video-resource-observations.v1.json',
+    'native-3d-resource-observations.v1.json',
+    'native-audio-resource-observations.v1.json',
+  ];
+  const refs = names.flatMap((name) => {
+    const path = join(release, name);
+    if (!existsSync(path)) return [];
+    const index = JSON.parse(readFileSync(path));
+    assert.equal(index.schemaVersion, 1);
+    return index.observations;
+  });
   const used = new Set();
   const results = [];
-  for (const ref of index.observations) {
+  for (const ref of refs) {
     const descriptorFile = readCanonicalEvidenceFile(release, ref, 16384);
     const descriptor = JSON.parse(descriptorFile.bytes);
-    assert.equal(descriptor.format, 'modiff.native-video-resource-observation.v1');
+    assert.ok(
+      ['modiff.native-video-resource-observation.v1', 'modiff.native-audio-resource-observation.v1'].includes(
+        descriptor.format,
+      ),
+    );
     assert.equal(descriptor.schemaVersion, 1);
-    assert.ok(!used.has(descriptor.templateId));
-    used.add(descriptor.templateId);
     const template = context.templates.find((t) => t.id === descriptor.templateId);
-    assert.ok(template, 'Missing reviewed video template.');
-    const baseline = await readResourceWorkloadBaseline({ ...context, template });
+    assert.ok(template, 'Missing reviewed media template.');
+    const kind = workloadContract(template.modelType).media ?? 'video';
+    assert.equal(descriptor.format, 'modiff.native-' + kind + '-resource-observation.v1');
+    const baseline = await readResourceWorkloadBaseline({
+      ...context,
+      template,
+      allowVideoUpscaler: true,
+      allowAnimationInputs: true,
+    });
     const original = context.registry.receipts.filter(
       (r) => r.taskId === baseline.sourceTaskId && r.workflowId === template.canonicalWorkflowId,
     );
@@ -202,19 +331,20 @@ export async function readNativeVideoResourceObservations(context) {
     assert.equal(outputs.length, 1);
     const [output] = outputs;
     const inputs = [];
-    if (baseline.inputs.count) {
-      assert.equal(baseline.inputs.count, 1);
-      const actual = member('image'),
-        upload = read('upload');
+    for (const item of baseline.inputs.items) {
+      const type = animationRoles[item.role];
+      const fileKey = baseline.animationInputRoles ? item.role : 'image';
+      const actual = member(fileKey),
+        upload = read(baseline.animationInputRoles ? item.role + 'Upload' : 'upload');
       assert.equal(upload.error, false);
-      assert.equal(upload.media.sha256, descriptor.image.sha256);
+      assert.equal(upload.media.sha256, descriptor[fileKey].sha256);
       assert.equal(upload.media.sizeBytes, actual.bytes.length);
-      assert.equal(upload.media.kind, 'image');
+      assert.equal(upload.media.kind, type.kind);
       inputs.push({
-        role: 'reference_image_1',
+        role: item.role,
         path: upload.path,
         byteSize: actual.bytes.length,
-        contentHash: 'sha256:bytes:' + descriptor.image.sha256,
+        contentHash: 'sha256:bytes:' + descriptor[fileKey].sha256,
       });
     }
     const plan = checkVideoResourceExecution(
@@ -224,27 +354,56 @@ export async function readNativeVideoResourceObservations(context) {
       inputs,
     );
     checkVideoWorkerSource(read('source'), task, read('before'), read('after'));
+    const key = descriptor.templateId + '|' + plan.offloadMode;
+    assert.ok(!used.has(key));
+    used.add(key);
     const [model] = baseline.models.items;
     const raw = read('install');
     const current = modelSetIdentity([selectInstalledModelIdentity(raw, model.repoId)]);
-    assert.ok(
-      sameRetainedInstalledSnapshot(baseline, {
-        models: current,
-        resourceInstall: checkedResourceInstall(raw, model.repoId),
-        resourceSnapshotInventory: read('inventory'),
-      }),
-      'Current installed files do not match the pinned original model.',
-    );
-    const media = member('video');
-    assert.equal(output.mediaHash, 'sha256:bytes:' + descriptor.video.sha256);
+    if (template.modelType === 'ShapEPipeline') {
+      assert.deepEqual(current, baseline.models);
+      assert.deepEqual(checkedResourceInstall(raw, model.repoId), baseline.resourceInstall);
+    } else
+      assert.ok(
+        sameRetainedInstalledSnapshot(baseline, {
+          models: current,
+          resourceInstall: checkedResourceInstall(raw, model.repoId),
+          resourceSnapshotInventory: read('inventory'),
+        }),
+        'Current installed files do not match the pinned original model.',
+      );
+    const installedModels = baseline.auxiliaryUpscaler
+      ? verifiedVideoUpscalerModelSet(
+          baseline.auxiliaryUpscaler,
+          current,
+          read('upscalerInstall'),
+          read('upscalerInventory'),
+        )
+      : current;
+    const media = member(kind);
+    assert.equal(output.mediaHash, 'sha256:bytes:' + descriptor[kind].sha256);
     assert.equal(output.mediaItems[0].mediaHash, output.mediaHash);
     assert.equal(output.mediaItems[0].byteSize, media.bytes.length);
-    const decoded = await decodedMediaHash(media.file, 'video');
-    assert.ok(member('video').bytes.equals(media.bytes), 'The video changed while it was being decoded.');
-    assert.deepEqual(
-      technicalResourceVideoErrors(decoded, baseline.template.expectedOutput, original[0].decodedOutput),
-      [],
-    );
+    const decoded = await decodedMediaHash(media.file, kind);
+    assert.ok(member(kind).bytes.equals(media.bytes), 'The media changed while it was being decoded.');
+    if (kind === 'audio') {
+      const reference = original[0].decodedOutput;
+      assert.equal(reference.kind, 'audio');
+      assert.match(reference.hash, /^sha256:decoded-audio-pcm-s16le-48000-stereo:[a-f0-9]{64}$/u);
+      assert.equal(decoded.channels, reference.channels);
+      assert.equal(decoded.sourceSampleRate, reference.sampleRate);
+      assert.equal(decoded.durationSeconds, reference.durationSeconds);
+      assert.deepEqual(technicalMediaErrors(decoded, baseline.template.expectedOutput, kind), []);
+    } else
+      assert.deepEqual(
+        technicalResourceVideoErrors(
+          decoded,
+          baseline.template.expectedOutput,
+          original[0].decodedOutput,
+          template.modelType === 'ShapEPipeline',
+        ),
+        [],
+      );
     const measured = task.runtimeMeasurement;
     assert.ok(
       template.resourceRecipes.declaredRecipes.some((r) => Object.keys(plan).every((key) => r[key] === plan[key])),
@@ -252,7 +411,7 @@ export async function readNativeVideoResourceObservations(context) {
     results.push({
       recipe: { modelType: template.modelType, ...plan },
       evidence: {
-        source: 'native_video_resource_workload',
+        source: kind === 'audio' ? 'native_audio_resource_workload' : 'native_video_resource_workload',
         candidateId: null,
         artifact: model.repoId,
         artifactRevision: model.modelRevision,
@@ -270,7 +429,7 @@ export async function readNativeVideoResourceObservations(context) {
         proofSha256: 'sha256:' + ref.sha256,
         bindingStatus: 'legacy_unbound',
         routeBindingHash: null,
-        modelSetHash: current.hash,
+        modelSetHash: installedModels.hash,
       },
     });
   }
