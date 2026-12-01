@@ -311,8 +311,12 @@ This permits reuse of complete original resource evidence without inference.
 For a reviewed retained Gallery recipe, `node scripts/resource-qualification-campaign.mjs --dry-run --inspect-retained`
 reopens the original native task and verifies the reviewed template, settings, graph, fixed seeds, and installed
 checkpoint fingerprint. This comparison currently supports a single generic image, audio or video pipeline with
-an explicit offload owner and unchanged precision. A single reference image is supported when its original
-bytes and direct Image Load → Generate Video with Audio connection are verified. An alternate app filename
+an explicit offload owner and unchanged precision. The original source image must feed the declared
+image-edit or video-generation input directly. The reader checks the bytes actually loaded and the
+new sampler's execution record. The SDXL InstructPix2Pix and Stable Video Diffusion comparisons also
+bind the effective offload mode from the connected runtime settings, sampled output type and task.
+A repeated image must retain its original decoded dimensions and pass the image quality checks.
+An alternate app filename
 requires the same input role, size and SHA-256 at that same connection. A pending row means the original workload is
 available for comparison. It earns no qualification until a separate full resource run passes.
 

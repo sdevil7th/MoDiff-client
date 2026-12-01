@@ -377,3 +377,67 @@ test(
     }
   },
 );
+
+for (const [indexName, expectedWorkflow] of [
+  ['native-image-edit-resource-observations.v1.json', 'sdxl_pix2pix_pale_amber_glass'],
+  ['native-windows-video-resource-observations.v1.json', 'stable_video_lighthouse_headland'],
+]) {
+  const file = join(release, indexName);
+  test(
+    expectedWorkflow + ' binds the new effective placement, source content, task and delivery',
+    { skip: !existsSync(file) },
+    async () => {
+      const template = read(join(backendRoot, 'data/release-contract.v1.json')).templates.find(
+        (t) => t.id === expectedWorkflow,
+      );
+      const baseline = await readResourceWorkloadBaseline({ clientRoot, backendRoot, template });
+      const descriptor = read(file)
+        .observations.map((ref) => readCanonicalEvidenceFile(release, ref))
+        .find((f) => JSON.parse(f.bytes).templateId === expectedWorkflow);
+      const d = JSON.parse(descriptor.bytes),
+        get = (k) => JSON.parse(readCanonicalEvidenceFile(dirname(descriptor.file), d[k]).bytes);
+      const {
+          task,
+          outputs: [output],
+        } = get('run'),
+        graph = get('request'),
+        events = get('events'),
+        acknowledgment = get('ack');
+      const image = template.modelType === 'StableDiffusionXLInstructPix2PixPipeline';
+      const uploaded = get(image ? 'firstReferenceUpload' : 'upload');
+      const inputs = [{ ...baseline.inputs.items[0], path: uploaded.path }];
+      const payload = { task, output, graph, events, acknowledgment };
+      assert.equal(
+        checkVideoResourceExecution(payload, baseline, template.modelType, inputs).offloadMode,
+        image ? 'model_cpu' : 'none',
+      );
+      const runtime = output.resolvedExecutionInputs.nodes.find((n) => n.action === 'DiffusersExecutionRecipe').nodeId;
+      const sampler = output.resolvedExecutionInputs.nodes.find((n) => ['Edit', 'Generate'].includes(n.action)).nodeId;
+      const loader = output.resolvedExecutionInputs.nodes.find(
+        (n) => n.module === 'modules.Image' && n.action === 'Load',
+      ).nodeId;
+      const owner = (p, id) => p.output.resolvedExecutionInputs.nodes.find((n) => n.nodeId === id);
+      for (const mutate of [
+        (p) => {
+          owner(p, runtime).fields.offload_mode.value = 'sequential_cpu';
+        },
+        (p) => {
+          owner(p, sampler).fields.executed_task.value = 'inpaint_image';
+        },
+        (p) => {
+          owner(p, sampler).fields.output_type.value = 'latent';
+        },
+        (p) => {
+          owner(p, loader).fields.source_hashes.value = ['f'.repeat(64)];
+        },
+        (p) => {
+          p.events.find((e) => e.type === 'executed' && e.node === sampler).hasChanged = false;
+        },
+      ]) {
+        const changed = structuredClone(payload);
+        mutate(changed);
+        assert.throws(() => checkVideoResourceExecution(changed, baseline, template.modelType, inputs));
+      }
+    },
+  );
+}

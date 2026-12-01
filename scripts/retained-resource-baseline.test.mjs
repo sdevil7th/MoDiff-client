@@ -144,7 +144,7 @@ test('real submission guard rejects fresh coordinator changes before queueing an
   }
 });
 
-for (const action of ['Generate', 'GenerateVideoAudio'])
+for (const action of ['Generate', 'GenerateVideoAudio', 'Edit'])
   test(action + ' can relocate a source only with matching bytes, role and wiring', () => {
     const item = {
       role: 'reference_image_1',
@@ -158,9 +158,10 @@ for (const action of ['Generate', 'GenerateVideoAudio'])
       action: 'Load',
       params: { file: { display: 'filebrowser', value: [item.path] } },
     };
-    g.nodes.render.module = 'modules.DiffusersVideo';
+    const socket = action === 'Edit' ? 'image' : 'reference_images';
+    g.nodes.render.module = action === 'Edit' ? 'modules.DiffusersImage' : 'modules.DiffusersVideo';
     g.nodes.render.action = action;
-    g.nodes.render.params.reference_images = connect('image', 'image');
+    g.nodes.render.params[socket] = connect('image', 'image');
     g.paths[0].unshift('image');
     const identity = canonical(g);
     identity.nodes.find((n) => n.module === 'modules.Image').params.file.value = [item.contentHash];
@@ -189,7 +190,10 @@ for (const action of ['Generate', 'GenerateVideoAudio'])
         /before generation on one execution path/,
       );
     }
-    g.nodes.render.params.reference_images.sourceKey = 'mask';
+    const secondConsumer = structuredClone(g);
+    secondConsumer.nodes.load.params.ignored = connect('image', 'image');
+    assert.throws(() => assertRetainedResourceGraph(original, canonical(secondConsumer), [moved]), /directly consume/);
+    g.nodes.render.params[socket].sourceKey = 'mask';
     assert.throws(() => assertRetainedResourceGraph(original, canonical(g), [moved]), /directly consume/);
   });
 

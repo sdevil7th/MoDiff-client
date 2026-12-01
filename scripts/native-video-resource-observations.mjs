@@ -70,6 +70,13 @@ const shapeContract = {
   fields: ['seed', 'num_inference_steps', 'guidance_scale', 'prompt'],
   modes: ['none', 'sequential_cpu'],
 };
+const imageContract = {
+  ...videoContract,
+  module: 'modules.DiffusersImage',
+  actions: ['Generate'],
+  fields: ['seed', 'width', 'height', 'num_inference_steps', 'guidance_scale', 'prompt'],
+  media: 'image',
+};
 const audioContract = {
   worker: windowsWorker,
   backend: 'cuda',
@@ -89,6 +96,24 @@ const audioContract = {
   media: 'audio',
 };
 function workloadContract(modelType) {
+  if (modelType === 'OmniGenPipeline') return { ...imageContract, modes: ['none', 'sequential_cpu'] };
+  if (modelType === 'StableDiffusionXLInstructPix2PixPipeline')
+    return {
+      ...imageContract,
+      worker: windowsWorker,
+      backend: 'cuda',
+      dtype: 'float16',
+      modes: ['model_cpu'],
+      actions: ['Edit'],
+    };
+  if (modelType === 'StableVideoDiffusionPipeline')
+    return {
+      ...videoContract,
+      worker: windowsWorker,
+      backend: 'cuda',
+      dtype: 'float16',
+      fields: [...videoContract.fields, 'frame_rate'],
+    };
   if (isMotionPipeline(modelType))
     return { ...videoContract, worker: windowsWorker, backend: 'cuda', dtype: 'float16' };
   if (modelType === 'LongCatAudioDiTPipeline') return audioContract;
@@ -198,12 +223,14 @@ export function checkVideoResourceExecution(
   };
   const loader = single(contract.module, ['LoadPipeline']);
   const sampler = single(contract.module, contract.actions);
-  const delivery = single(
-    contract.media === 'audio' ? 'modules.Audio' : 'modules.Video',
-    contract.media === 'audio' ? ['Export'] : ['Export', 'ExportWithAudio'],
-  );
+  const delivery =
+    contract.media === 'image'
+      ? single('modules.Image', ['Preview'])
+      : contract.media === 'audio'
+        ? single('modules.Audio', ['Export'])
+        : single('modules.Video', ['Export', 'ExportWithAudio']);
   assert.equal(delivery.nodeId, output.nodeId);
-  if (contract.module === 'modules.DiffusersVideo') {
+  if (['modules.DiffusersVideo', 'modules.DiffusersImage'].includes(contract.module)) {
     const owner = single('modules.DiffusersRuntime', ['DiffusersExecutionRecipe']);
     assert.deepEqual(owner.fields.offload_mode, { source: 'literal', value: mode });
     if (!placementDuringLoad.has(modelType))
@@ -241,8 +268,9 @@ export function checkVideoResourceExecution(
       source: 'literal',
       value: [input.contentHash.slice('sha256:bytes:'.length)],
     });
-    assert.equal(graph.nodes[sampler.nodeId].params.reference_images.sourceId, image.nodeId);
-    assert.equal(graph.nodes[sampler.nodeId].params.reference_images.sourceKey, 'image');
+    const socket = graph.nodes[sampler.nodeId].params[contract.media === 'image' ? 'image' : 'reference_images'];
+    assert.equal(socket.sourceId, image.nodeId);
+    assert.equal(socket.sourceKey, 'image');
   }
   const [model] = baseline.models.items;
   for (const [key, value] of Object.entries({
@@ -268,6 +296,12 @@ export function checkVideoResourceExecution(
     assert.deepEqual(sampler.fields[key], { value, source: 'literal' });
   }
   if (contract.media === 'audio') assert.deepEqual(sampler.fields.output_type, { value: 'pt', source: 'literal' });
+  if (contract.media === 'image' || modelType === 'StableVideoDiffusionPipeline') {
+    const modeOwner = contract.media === 'image' ? loader : sampler;
+    const mode = graph.nodes[modeOwner.nodeId].params.mode.value;
+    assert.deepEqual(sampler.fields.executed_task, { value: mode, source: 'literal' });
+    assert.deepEqual(sampler.fields.output_type, { value: 'pil', source: 'literal' });
+  }
   return plan;
 }
 
@@ -326,6 +360,9 @@ export async function readNativeVideoResourceObservations(context) {
     'native-3d-resource-observations.v1.json',
     'native-motion-resource-observations.v1.json',
     'native-audio-resource-observations.v1.json',
+    'native-image-resource-observations.v1.json',
+    'native-image-edit-resource-observations.v1.json',
+    'native-windows-video-resource-observations.v1.json',
   ];
   const refs = names.flatMap((name) => {
     const path = join(release, name);
@@ -340,9 +377,11 @@ export async function readNativeVideoResourceObservations(context) {
     const descriptorFile = readCanonicalEvidenceFile(release, ref, 16384);
     const descriptor = JSON.parse(descriptorFile.bytes);
     assert.ok(
-      ['modiff.native-video-resource-observation.v1', 'modiff.native-audio-resource-observation.v1'].includes(
-        descriptor.format,
-      ),
+      [
+        'modiff.native-video-resource-observation.v1',
+        'modiff.native-audio-resource-observation.v1',
+        'modiff.native-image-resource-observation.v1',
+      ].includes(descriptor.format),
     );
     assert.equal(descriptor.schemaVersion, 1);
     const template = context.templates.find((t) => t.id === descriptor.templateId);
@@ -370,9 +409,9 @@ export async function readNativeVideoResourceObservations(context) {
     for (const item of baseline.inputs.items) {
       const roles = baseline.animationInputRoles || baseline.motionFamily;
       const type = baseline.motionFamily ? { kind: 'video' } : animationRoles[item.role];
-      const fileKey = roles ? item.role : 'image';
+      const fileKey = roles ? item.role : kind === 'image' ? 'firstReference' : 'image';
       const actual = member(fileKey),
-        upload = read(roles ? item.role + 'Upload' : 'upload');
+        upload = read(roles || kind === 'image' ? fileKey + 'Upload' : 'upload');
       assert.equal(upload.error, false);
       assert.equal(upload.media.sha256, descriptor[fileKey].sha256);
       assert.equal(upload.media.sizeBytes, actual.bytes.length);
@@ -431,7 +470,13 @@ export async function readNativeVideoResourceObservations(context) {
     const decoded = await decodedMediaHash(media.file, kind);
     assert.ok(member(kind).bytes.equals(media.bytes), 'The media changed while it was being decoded.');
     let inheritedWarnings = [];
-    if (kind === 'audio') {
+    if (kind === 'image') {
+      const reference = original[0].decodedOutput;
+      assert.match(reference.hash, /^sha256:decoded-rgba:[a-f0-9]{64}$/u);
+      assert.equal(decoded.width, reference.width);
+      assert.equal(decoded.height, reference.height);
+      assert.deepEqual(technicalMediaErrors(decoded, baseline.template.expectedOutput, kind), []);
+    } else if (kind === 'audio') {
       const reference = original[0].decodedOutput;
       assert.equal(reference.kind, 'audio');
       assert.match(reference.hash, /^sha256:decoded-audio-pcm-s16le-48000-stereo:[a-f0-9]{64}$/u);
@@ -461,7 +506,7 @@ export async function readNativeVideoResourceObservations(context) {
       recipe: { modelType: template.modelType, ...plan },
       evidence: {
         ...(inheritedWarnings.length ? { inheritedWarnings } : {}),
-        source: kind === 'audio' ? 'native_audio_resource_workload' : 'native_video_resource_workload',
+        source: 'native_' + kind + '_resource_workload',
         candidateId: null,
         artifact: model.repoId,
         artifactRevision: model.modelRevision,

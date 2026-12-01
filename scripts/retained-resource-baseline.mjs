@@ -104,10 +104,13 @@ function retainedInputGraph(graph, input) {
   const [consumer] = consumers;
   assert.ok(
     consumers.length === 1 &&
-      consumer.node.module === 'modules.DiffusersVideo' &&
-      ['Generate', 'GenerateVideoAudio'].includes(consumer.node.action) &&
-      consumer.input === 'reference_images' &&
-      consumer.output === 'image',
+      consumer.output === 'image' &&
+      ((consumer.node.module === 'modules.DiffusersVideo' &&
+        ['Generate', 'GenerateVideoAudio'].includes(consumer.node.action) &&
+        consumer.input === 'reference_images') ||
+        (consumer.node.module === 'modules.DiffusersImage' &&
+          consumer.node.action === 'Edit' &&
+          consumer.input === 'image')),
     'The generator must directly consume the original reference image.',
   );
   assert.ok(
@@ -236,8 +239,25 @@ export function projectRetainedResourceBaseline(
   { allowVideoUpscaler = false, allowAnimationInputs = false, allowMotion = false } = {},
 ) {
   const { template, lock, native } = job;
-  const { evidence, evidenceRoot, receipt } = native;
+  const { evidence: descriptor, evidenceRoot, receipt } = native;
   const read = (ref) => JSON.parse(readCanonicalEvidenceFile(evidenceRoot, ref).bytes.toString('utf8'));
+  let evidence = descriptor;
+  if (
+    descriptor.format === 'modiff.private.saved-image-edit-native-png.v1' &&
+    template.modelType === 'StableDiffusionXLInstructPix2PixPipeline'
+  ) {
+    evidence = read(descriptor.capture);
+    assert.equal(evidence.format, 'modiff.private.direct-image-edit-observation.v1');
+    assert.equal(evidence.workflowId, descriptor.workflowId);
+    assert.equal(evidence.inputs.length, 1);
+    const [input] = evidence.inputs,
+      uploaded = read(descriptor.inputUpload);
+    assert.equal(uploaded.error, false);
+    assert.equal(uploaded.path, input.sourceValue);
+    assert.equal(uploaded.media.kind, 'image');
+    assert.equal(uploaded.media.sha256, input.file.sha256);
+    assert.equal(uploaded.media.sizeBytes, input.file.bytes);
+  }
   const withAnimation =
     allowAnimationInputs &&
     template.modelType === 'WanAnimatePipeline' &&
