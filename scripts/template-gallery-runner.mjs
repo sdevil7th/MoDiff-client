@@ -18,7 +18,14 @@ import https from 'node:https';
 import net from 'node:net';
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { chromium } from 'playwright';
+import { checkedResourceInstall, sameRetainedInstalledSnapshot } from './retained-resource-snapshots.mjs';
+import {
+  guardRetainedResourceSubmission,
+  readResourceWorkloadBaseline,
+  RETAINED_BASELINE,
+} from './retained-resource-baseline.mjs';
 import {
   decodedMediaHash,
   finalizeReviewedDerivative,
@@ -191,6 +198,10 @@ export function parseArgs(argv) {
       args.recordResourceQualification = true;
       continue;
     }
+    if (entry === '--preflight-retained-resource') {
+      args.preflightRetainedResource = true;
+      continue;
+    }
     if (entry === '--keep-frontend') {
       args.keepFrontend = true;
       continue;
@@ -312,6 +323,9 @@ export function parseArgs(argv) {
   if (args.allowBlockedProbe && args.publish) {
     throw new Error('--allow-blocked-probe is qualification-only and cannot be combined with --publish.');
   }
+  if (args.preflightRetainedResource && !args.recordResourceQualification) {
+    throw new Error('--preflight-retained-resource requires --record-resource-qualification.');
+  }
   if (args.recordQualification && args.recordResourceQualification) {
     throw new Error('--record-qualification and --record-resource-qualification cannot be combined.');
   }
@@ -416,6 +430,9 @@ Options:
   --reviewed                 Coverage mode: run once, then pause for manual quality review.
   --record-qualification     Retain successful v2 locked-template runs as release execution evidence.
   --record-resource-qualification Retain one full locked-workload run as evidence for the explicit resource recipe.
+  --preflight-retained-resource  Check the installed model and intercept the first graph before it reaches the GPU.
+  --resource-reference-sha256 <hash> Use this registered full run of the current template as its resource-test reference.
+  --resource-snapshot-inventory <file> Check full installed file hashes against a reviewed immutable Hub download selection.
   --allow-blocked-probe      Run a blocked template for qualification evidence; incompatible with --publish.
   --runs <number>            Runs per gallery template (minimum 2); reviewed/source-only use 1.
   --start-run <number>       Resume at this run number; requires retained proof via --resume-media-dir.
@@ -895,16 +912,17 @@ async function recoverOutputFromBackendCache(page, { receipt, server, taskId, te
   );
 }
 
-async function completedTaskDetail(compact, taskId, server, fetchImpl) {
-  if (!server || compact.workflow_snapshot) return compact;
-  // Queue and session entries omit the executed workflow. Fetch it only after
-  // completion, so normal progress polling stays lightweight.
+async function completedRunDetail(compact, taskId, server, fetchImpl) {
+  if (!server) return null;
+  // A session can retain the graph but omit the worker's resource decision.
+  // Read the authoritative task once at completion, outside progress polling.
   const response = await fetchImpl(new URL(`/runs/${encodeURIComponent(taskId)}`, server), {
     signal: AbortSignal.timeout(10_000),
   });
-  if (response.status === 404) return compact;
+  if (response.status === 404) return null;
   if (!response.ok) throw new Error(`Could not read completed task ${taskId} (HTTP ${response.status}).`);
-  const { task } = await response.json();
+  const detail = await response.json();
+  const { task } = detail;
   const identityFields = ['attempt_index', 'client_run_id', 'run_input_hash', 'sid', 'workflow_tab_id'];
   if (
     task?.task_id !== taskId ||
@@ -913,10 +931,108 @@ async function completedTaskDetail(compact, taskId, server, fetchImpl) {
   ) {
     throw new Error(`Run detail does not match the completed task ${taskId}.`);
   }
-  return task;
+  return detail;
 }
 
-export async function waitForTaskTerminal(page, { taskId, server, timeoutMs = 120_000, fetchImpl = fetch }) {
+export function withCompletedOutputGraph(output, detail) {
+  if (output?.apiGraphSnapshot || detail?.task?.status !== 'completed' || !Array.isArray(detail.outputs)) return output;
+  const task = detail.task;
+  const bindings = {
+    taskId: 'task_id',
+    clientRunId: 'client_run_id',
+    runInputHash: 'run_input_hash',
+    workflowTabId: 'workflow_tab_id',
+    sid: 'sid',
+  };
+  if (
+    !Object.entries(bindings).every(
+      ([key, native]) => typeof output?.[key] === 'string' && output[key] && output[key] === task[native],
+    ) ||
+    !Number.isSafeInteger(output.attemptIndex) ||
+    output.attemptIndex < 0 ||
+    output.attemptIndex !== task.attempt_index ||
+    !/^sha256:bytes:[a-f\d]{64}$/u.test(output.mediaHash) ||
+    !/^sha256:collection:[a-f\d]{64}$/u.test(output.mediaCollectionHash)
+  )
+    return output;
+  const fields = [
+    'id',
+    'nodeId',
+    'fieldKey',
+    'templateId',
+    'displayType',
+    'url',
+    'mediaHash',
+    'mediaCollectionHash',
+    ...Object.keys(bindings),
+  ];
+  const matches = detail.outputs.filter((native) => {
+    const graph = native?.apiGraphSnapshot;
+    return (
+      fields.every((key) => typeof output[key] === 'string' && output[key] && native?.[key] === output[key]) &&
+      native.attemptIndex === output.attemptIndex &&
+      graph?.sid === output.sid &&
+      graph.nodes?.[output.nodeId] &&
+      ['workflowTabId', 'clientRunId', 'runInputHash'].every((key) => graph.runtimeHints?.[key] === output[key]) &&
+      ['formSnapshot', 'graphSnapshot', 'resolvedExecutionInputs'].every(
+        (key) => output[key] && isDeepStrictEqual(native[key], output[key]),
+      )
+    );
+  });
+  return matches.length === 1 ? { ...output, apiGraphSnapshot: matches[0].apiGraphSnapshot } : output;
+}
+
+export function completedVideoExport(outputs, task, templateId) {
+  if (
+    !Array.isArray(outputs) ||
+    ![
+      templateId,
+      task?.current_node,
+      task?.task_id,
+      task?.sid,
+      task?.workflow_tab_id,
+      task?.run_input_hash,
+      task?.client_run_id,
+    ].every((value) => typeof value === 'string' && value.length > 0) ||
+    !Number.isSafeInteger(task.attempt_index) ||
+    task.attempt_index < 0
+  )
+    return null;
+  const ownedFile = (value) => {
+    if (typeof value !== 'string' || !value.startsWith('/file?')) return null;
+    const query = new URLSearchParams(value.slice(6));
+    const file = query.get('file') ?? '';
+    return query.size === 1 && /^@data\/studio\/outputs\/[\w.-]+\.mp4$/iu.test(file) ? file : null;
+  };
+  const matches = outputs.filter((item) => {
+    const node = item?.apiGraphSnapshot?.nodes?.[task.current_node];
+    const path = ownedFile(item?.url);
+    return (
+      item?.nodeId === task.current_node &&
+      item.taskId === task.task_id &&
+      item.templateId === templateId &&
+      item.clientRunId === task.client_run_id &&
+      item.runInputHash === task.run_input_hash &&
+      item.attemptIndex === task.attempt_index &&
+      item.sid === task.sid &&
+      item.workflowTabId === task.workflow_tab_id &&
+      item.displayType === 'video' &&
+      node?.module === 'modules.Video' &&
+      node.action === 'Export' &&
+      path &&
+      Array.isArray(item.mediaItems) &&
+      item.mediaItems.length === 1 &&
+      ownedFile(item.mediaItems[0]?.url) === path
+    );
+  });
+  return matches.length === 1 ? matches[0] : null;
+}
+
+export async function waitForTaskTerminal(page, options) {
+  return (await waitForCompletedRun(page, options)).task;
+}
+
+async function waitForCompletedRun(page, { taskId, server, timeoutMs = 120_000, fetchImpl = fetch }) {
   const started = Date.now();
   let backendUnreachableStreak = 0;
   while (Date.now() - started < timeoutMs) {
@@ -931,7 +1047,7 @@ export async function waitForTaskTerminal(page, { taskId, server, timeoutMs = 12
       };
     }, taskId);
     if (observation?.run?.status === 'completed')
-      return completedTaskDetail(observation.run, taskId, server, fetchImpl);
+      return (await completedRunDetail(observation.run, taskId, server, fetchImpl)) ?? { task: observation.run };
     if (['failed', 'cancelled'].includes(observation?.run?.status)) {
       throw new Error(
         `Task ${taskId} became ${observation.run.status}: ${observation.run.error ?? observation.run.message ?? ''}`,
@@ -955,7 +1071,8 @@ export async function waitForTaskTerminal(page, { taskId, server, timeoutMs = 12
       backendUnreachableStreak = 0;
     }
     const receipt = await queueReceiptForTask(server, taskId);
-    if (receipt?.status === 'completed') return completedTaskDetail(receipt, taskId, server, fetchImpl);
+    if (receipt?.status === 'completed')
+      return (await completedRunDetail(receipt, taskId, server, fetchImpl)) ?? { task: receipt };
     throwForTerminalReceipt(receipt, taskId);
     await delay(500);
   }
@@ -1484,6 +1601,13 @@ async function waitForOutput(
     }
     throwForTerminalReceipt(receipt, taskId ?? 'unknown');
     if (receipt?.status === 'completed') {
+      // Projected stages can omit Studio roles on the saved canvas. The
+      // authoritative terminal node still identifies the final export.
+      if (preferredStudioRole === 'videoExport') {
+        const detail = await completedRunDetail(receipt, taskId, server, fetch);
+        const exported = completedVideoExport(detail?.outputs, detail?.task, templateId);
+        if (exported) return exported;
+      }
       const recovered = await recoverOutputFromBackendCache(page, { receipt, server, taskId, templateId });
       if (recovered) return recovered;
     }
@@ -1766,6 +1890,50 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
   let generatedComparisonBeforeMedia = '';
   const runtimeTemplate = templateRuntime.templates.find((item) => item.id === template.id);
   if (!runtimeTemplate) throw new Error(`Template runtime is missing ${template.id}.`);
+  let retainedBaseline;
+  let resourceSnapshotInventory;
+  if (args.recordResourceQualification) {
+    const contractPath =
+      process.env.MODIFF_RELEASE_CONTRACT || join(args.backendDir, 'data', 'release-contract.v1.json');
+    const contractTemplate = JSON.parse(readFileSync(contractPath, 'utf8')).templates.find((t) => t.id === template.id);
+    if (!contractTemplate) throw new Error(`Missing release contract template ${template.id}.`);
+    const baseline = await readResourceWorkloadBaseline({
+      clientRoot: ROOT,
+      backendRoot: args.backendDir,
+      template: contractTemplate,
+      runtime: templateRuntime,
+      referenceSha256: args['resource-reference-sha256'],
+    });
+    if (baseline.format === RETAINED_BASELINE) {
+      const repo = baseline.models.items[0].repoId;
+      const url = new URL('/model_fingerprints', args.server);
+      url.searchParams.set('modelType', template.modelType);
+      url.searchParams.set('repo', repo);
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Model fingerprint preflight returned HTTP ${response.status}.`);
+      const payload = await response.json();
+      const identity = selectInstalledModelIdentity(payload, repo);
+      const models = modelSetIdentity([identity]);
+      if (args['resource-snapshot-inventory']) {
+        const file = resolve(args['resource-snapshot-inventory']);
+        if (!statSync(file).isFile() || statSync(file).size > 1024 * 1024)
+          throw new Error('Expected a bounded local model inventory.');
+        resourceSnapshotInventory = JSON.parse(readFileSync(file, 'utf8'));
+      }
+      if (
+        models.hash !== baseline.models.hash &&
+        !sameRetainedInstalledSnapshot(baseline, {
+          models,
+          resourceInstall: checkedResourceInstall(payload, repo),
+          resourceSnapshotInventory,
+        })
+      )
+        throw new Error(`Installed checkpoint fingerprint differs from the retained run of ${template.id}.`);
+      retainedBaseline = baseline;
+    }
+    if (args.preflightRetainedResource && !retainedBaseline)
+      throw new Error('This preflight requires a reviewed retained workload.');
+  }
   if (args.startRun > 1) {
     const outputBase = args.sourceOnly && args.outputName ? args.outputName : safeFileName(template.id);
     const evidenceDir = join(mediaDir, 'evidence');
@@ -1839,18 +2007,38 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
   }
   for (let runIndex = args.startRun; runIndex <= args.runs; runIndex += 1) {
     try {
-      const run =
+      const queue = () =>
         runIndex === args.startRun && resumedPreparedGraph
-          ? await page.evaluate(
+          ? page.evaluate(
               (preparedGraph) => window.__MODIFF_E2E__?.runPreparedTemplateGraph(preparedGraph),
               resumedPreparedGraph,
             )
-          : await page.evaluate(() => window.__MODIFF_E2E__?.runActiveTemplate());
+          : page.evaluate(() => window.__MODIFF_E2E__?.runActiveTemplate());
+      const run = retainedBaseline
+        ? await guardRetainedResourceSubmission({
+            page,
+            baseline: retainedBaseline,
+            inspectOnly: args.preflightRetainedResource,
+            inputs: inputArtifacts,
+            recipe: {
+              dtype: args.dtype,
+              offloadMode: args['offload-mode'],
+              quantizationMode: args['quantization-mode'] ?? 'none',
+            },
+            queue,
+          })
+        : await queue();
+      if (args.preflightRetainedResource)
+        return {
+          templateId: template.id,
+          preflightVerified: true,
+          reason: 'Verified installed checkpoint, original workload and offload settings before inference.',
+        };
       if (!run || run.response?.error) {
         throw new Error(run?.response?.message || `Could not queue ${template.id} run ${runIndex}.`);
       }
 
-      const output = await waitForOutput(page, {
+      const browserOutput = await waitForOutput(page, {
         templateId: template.id,
         taskId: run.taskId,
         startedAt: run.startedAt,
@@ -1863,11 +2051,13 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
       // delivery node (notably frame-by-frame video upscaling). Bind the proof
       // to the terminal backend receipt before fetching or hashing any file so
       // a stale/intermediate cache URL cannot be published as the run result.
-      const terminalTask = await waitForTaskTerminal(page, {
+      const completed = await waitForCompletedRun(page, {
         taskId: run.taskId,
         server: args.server,
         timeoutMs: args.timeoutMs,
       });
+      const terminalTask = completed.task;
+      const output = withCompletedOutputGraph(browserOutput, completed);
       const fetched = await fetchOutput(output, args.frontendUrl);
       const extension = extensionForOutput(output, fetched.contentType);
       const outputBase = args.sourceOnly && args.outputName ? args.outputName : safeFileName(template.id);
@@ -2151,6 +2341,13 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
         taskId: run.taskId,
         expectedOutput: expectedOutputContractForCapture(runtimeTemplate, args),
       });
+      if (args.recordResourceQualification && args['resource-reference-sha256']) {
+        provenance.resourceReferenceSha256 = args['resource-reference-sha256'];
+      }
+      if (resourceSnapshotInventory) {
+        provenance.resourceSnapshotInventory = resourceSnapshotInventory;
+        provenance.resourceInstall = checkedResourceInstall(modelPayloads[0], retainedBaseline.models.items[0].repoId);
+      }
       if (backendSourceAfterError) {
         provenance.blockers.push(`backend source capture failed after execution: ${backendSourceAfterError}`);
       }
@@ -2536,7 +2733,10 @@ async function main() {
       )}\n`,
       'utf8',
     );
-    if (backendSourcePreflight.blockers.length > 0) {
+    // An intercepted preflight never submits inference or produces a receipt.
+    // Record remote deployment differences above, requiring the matching source
+    // as usual when even one real task is requested.
+    if (backendSourcePreflight.blockers.length > 0 && !args.preflightRetainedResource) {
       throw new Error(
         `Backend source preflight failed before generation. Restart the backend after the final source edit: ${backendSourcePreflight.blockers.join(' ')}`,
       );
@@ -2545,10 +2745,11 @@ async function main() {
     // browser exits. Wait for that graph before opening a second app session;
     // otherwise model loading can delay websocket bootstrap and make session
     // overlap look like a template failure.
-    await waitForQueueIdle(args.server, fetch, {
-      timeoutMs: args.queueWaitTimeoutMs,
-      pollMs: 1_000,
-    });
+    if (!args.preflightRetainedResource)
+      await waitForQueueIdle(args.server, fetch, {
+        timeoutMs: args.queueWaitTimeoutMs,
+        pollMs: 1_000,
+      });
     await requireAppDownloadsIdle(args.server, fetch, { timeoutMs: Math.min(args.queueWaitTimeoutMs, 120_000) });
     const frontend = await ensureFrontend(args, managedProcesses);
     if (args.installModel) {
@@ -2617,7 +2818,9 @@ async function main() {
           timeoutMs: Math.min(args.queueWaitTimeoutMs, 120_000),
         });
         const templateArgs = argsForTemplateInputs(args, template);
-        const shouldPrepare = shouldPrepareRuntimeForTemplate(previousTemplate, template, args.reuseRuntimeWithinModel);
+        const shouldPrepare =
+          !args.preflightRetainedResource &&
+          shouldPrepareRuntimeForTemplate(previousTemplate, template, args.reuseRuntimeWithinModel);
         const runtimePreparation = shouldPrepare
           ? await prepareRuntimeForTemplate(args.server, fetch, { timeoutMs: args.queueWaitTimeoutMs })
           : null;
@@ -2642,6 +2845,7 @@ async function main() {
               galleryCaptureOperationTimeoutMs(args.timeoutMs, args.runs),
             ),
           async (error, nextAttempt) => {
+            if (args.preflightRetainedResource) return { attempts: nextAttempt, reason: String(error) };
             // The renderer may disappear after the backend accepted a graph.
             // Wait for that attributed work to reach a terminal state, then
             // clear its node cache before retrying the same template in a new
@@ -2663,6 +2867,10 @@ async function main() {
         );
         const result = browserExecution.value;
         if (browserExecution.recovery) result.browserRecovery = browserExecution.recovery;
+        if (result.preflightVerified) {
+          results.push(result);
+          continue;
+        }
         if (args.recordQualification && !result.sourceOnly && !result.skipped) {
           const provenancePath = result.outputs?.at(-1)?.evidence?.provenance;
           if (!provenancePath) {
@@ -2755,14 +2963,15 @@ async function main() {
           }
         : await maybeGenerateManifest(args, artifactDir, mediaDir, results);
     const report = {
-      mode: args.sourceOnly ? 'source-only' : 'run',
+      mode: args.preflightRetainedResource ? 'resource-preflight' : args.sourceOnly ? 'source-only' : 'run',
       artifactDir,
       mediaDir,
       frontend,
       backend,
       server: args.server,
       templates: templates.length,
-      captured: results.filter((item) => !item.skipped).length,
+      captured: results.filter((item) => !item.skipped && !item.preflightVerified).length,
+      ...(args.preflightRetainedResource && { verified: results.filter((item) => item.preflightVerified).length }),
       skipped: results.filter((item) => item.skipped),
       results,
       manifestGeneration,

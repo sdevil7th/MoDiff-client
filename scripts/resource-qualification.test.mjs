@@ -14,6 +14,7 @@ import {
   validateResourceQualificationEvidence,
 } from './resource-qualification.mjs';
 import { resourceRouteBindingHash } from './resource-route-binding.mjs';
+import { readRegisteredResourceReference } from './retained-resource-baseline.mjs';
 import { retainedImageFamilyEvidence } from './retained-image-resource-coverage.mjs';
 import { fixedSpeechResourcePlan } from './retained-speech-resource-coverage.mjs';
 
@@ -416,6 +417,69 @@ test('accepts a full locked workload when only resource controls change', () => 
     contractTemplate,
   });
   assert.equal(result.recipe.offloadMode, 'model_cpu');
+});
+
+test('an independently registered reference is pinned to its actual proof, template, and workflow', () => {
+  const root = mkdtempSync(join(tmpdir(), 'modiff-resource-reference-'));
+  try {
+    const proof = provenance();
+    const proofPath = 'data/qualification/release/template-provenance/locked.json';
+    const dir = join(root, 'data/qualification/release');
+    mkdirSync(join(dir, 'template-provenance'), { recursive: true });
+    const body = JSON.stringify(proof);
+    writeFileSync(join(root, proofPath), body);
+    const hash = 'sha256:' + createHash('sha256').update(body).digest('hex');
+    const row = {
+      format: 'modiff.template-run-receipt.v2',
+      proofKind: 'real_backend_weights',
+      proofPath,
+      proofSha256: hash,
+      templateId: proof.template.id,
+      taskId: proof.taskId,
+      graphHash: proof.graphHash,
+      modelRevision: proof.modelRevision,
+      runtimeFingerprint: proof.runtimeFingerprint,
+      resourceCandidateId: proof.execution.resourceCandidateId ?? null,
+      outputHash: proof.mediaHash,
+      executionDurationSeconds: proof.execution.elapsedSeconds,
+      peakMemoryBytes: proof.execution.peakMemoryBytes,
+      catalogTemplateLockHash: proof.template.catalogTemplateLockHash,
+      promptSettingsHash: proof.template.promptSettingsHash,
+      canonicalWorkflowHash: 'test-workflow',
+    };
+    const save = (receipts) =>
+      writeFileSync(
+        join(dir, 'template-run-receipts.v2.json'),
+        JSON.stringify({ format: 'modiff.template-run-receipt-registry.v2', receipts }),
+      );
+    const template = {
+      id: row.templateId,
+      exactModelRevision: row.modelRevision,
+      graphHash: row.canonicalWorkflowHash,
+      lastSuccessfulRealRun: row,
+    };
+    const load = (ref = hash) =>
+      readRegisteredResourceReference({ clientRoot: root, backendRoot: root, template, referenceSha256: ref });
+    save([row]);
+    assert.deepEqual(load(), proof);
+    assert.throws(() => load('sha256:' + 'f'.repeat(64)), /unique registered/);
+    assert.throws(
+      () =>
+        validateResourceQualificationEvidence({
+          provenance: { ...proof, resourceReferenceSha256: hash },
+          baseline: proof,
+          contractTemplate: template,
+        }),
+      /distinct completed tasks/,
+    );
+    save([{ ...row, canonicalWorkflowHash: 'other' }]);
+    assert.throws(() => load());
+    save([row]);
+    writeFileSync(join(root, proofPath), body + ' ');
+    assert.throws(() => load(), /hash differs/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('a reviewed execution-class alias keeps the original recipe and cannot qualify a different pipeline', () => {

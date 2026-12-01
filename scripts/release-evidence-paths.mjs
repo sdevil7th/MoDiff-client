@@ -32,7 +32,7 @@ export function findGalleryEvidencePath(clientRoot, backendRoot, publicPath) {
 /** Read the exact retained baseline identified by a release receipt. A public
  * Gallery path names a reviewed bundle, not an absolute operating-system path.
  * Reading its original run does not supply absent native evidence. */
-export function readReleaseRunProvenance({ clientRoot, backendRoot, receipt }) {
+export function readLockedReleaseDocument({ clientRoot, backendRoot, receipt }) {
   const reference = receipt?.provenancePath;
   if (typeof reference !== 'string' || !reference || reference.length > 1024) {
     throw new Error('Locked-template baseline provenance path is missing or invalid.');
@@ -73,6 +73,11 @@ export function readReleaseRunProvenance({ clientRoot, backendRoot, receipt }) {
   if (typeof expectedHash !== 'string' || expectedHash !== observedHash) {
     throw new Error('Locked-template baseline provenance hash differs from the release receipt.');
   }
+  return body;
+}
+
+export function readReleaseRunProvenance({ clientRoot, backendRoot, receipt }) {
+  const body = readLockedReleaseDocument({ clientRoot, backendRoot, receipt });
   const reviewedBundle = body?.schemaVersion === 1 && body?.format === 'modiff.gallery.reviewed-provenance.v1';
   const provenance = reviewedBundle ? body.run : body;
   if (

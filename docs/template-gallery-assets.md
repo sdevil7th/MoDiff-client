@@ -288,16 +288,65 @@ receipt still wins, and stale receipts remain excluded. Original private run
 fields are never filled from a redacted projection or today's checkout.
 
 This permits reuse of complete original resource evidence without inference.
+
+For a reviewed retained Gallery recipe, `node scripts/resource-qualification-campaign.mjs --dry-run --inspect-retained`
+reopens the original native task and verifies the reviewed template, settings, graph, fixed seeds, and installed
+checkpoint fingerprint. This comparison currently supports a single generic image, audio or video pipeline with
+an explicit offload owner and unchanged precision. A single reference image is supported when its original
+bytes and direct Image Load → Generate Video with Audio connection are verified. An alternate app filename
+requires the same input role, size and SHA-256 at that same connection. A pending row means the original workload is
+available for comparison. It earns no qualification until a separate full resource run passes.
+
+Use `--preflight-retained-resource` with the Gallery runner's `--record-resource-qualification` and exact
+resource options to check the machine's installed snapshot and the graph Studio would submit.
+The browser intercepts that graph before it reaches the backend. The check preserves every executable connection,
+generation setting and deterministic policy, and only permits the pipeline and its resource recipe to change
+their offload controls. Successful preflights count under `verified`. A skipped result gives the mismatch
+and a failing exit code. Neither produces a new output or a resource receipt.
+
+When Studio's current executable graph differs, capture one full private reference with the ordinary template
+runner's `--record-qualification`. Pass its registered `proofSha256` to the subsequent resource run with
+`--resource-reference-sha256`. Both registration and report replay verify the exact reference bytes, current
+catalog and settings locks, workflow identity, immutable model, complete output and live proof. The reference
+and subsequent measurement must have distinct task IDs. Neither step publishes or replaces approved media.
+
+For a retained checkpoint copied or downloaded to a different filesystem, the reported model-set hash can
+change because it includes the cache modification time. The four reviewed selections in
+`config/retained-resource-hub-selections.v1.json` bind the original app's selected filenames and immutable
+revision to the publisher's file hashes. Capture every current file as `{name, size, sha256}` in a JSON
+object with `repoId`, `revision` and `files`. Pass that file with `--resource-snapshot-inventory`.
+Both installations must report complete, healthy snapshots of the same class set and size. Every current
+file must match the reviewed selection. The original task supplies its observed revision, selected files,
+size and install status. Only the current installation has this independent per-file hash audit.
+
+For a native Expert video benchmark, retain the original graph submission and acknowledgment,
+completed task, events, resolved inputs, private MP4, installed model observation and file inventory.
+Keep the worker's independent health responses from before and after the run. Both must identify
+the same process-start source inventory as the task. The reader verifies that the loader, generator
+and exporter executed, checks the measured GPU allocation, then decodes the exact saved MP4.
+Its dimensions, frame count, rate, duration and audio format must match the reviewed original. The
+same image, motion and sound quality checks apply to the repeat. An original clip shorter than the
+current Gallery minimum can qualify its exact private comparison. Publication rules still apply
+to any new Gallery submission. Expert runs with no Auto candidate qualify only their declared
+family, precision, placement and quantization combination.
+
 Reading a public baseline does not restore source attestation removed by
 redaction: the candidate run still needs the full provenance validator, unchanged
 workload, declared resource recipe and native measurements. Family qualification
 does not grant the separate exact-route two-proof lane, hardware qualification,
 Auto admission, visual approval or publication authority.
 
-For a native modular image run, the Gallery recorder requests the completed task
-detail when the queue has omitted the executed workflow. It checks the task and
-attempt identity before using that snapshot. An archived full detail can be
-replayed against the original output and execution events.
+The Gallery recorder requests the completed task detail once because session
+entries can include the graph while omitting the worker's resource decision.
+It checks the task and attempt identity before using that detail. An archived
+full detail can be replayed against the original output and execution events.
+If a compact Studio media record omitted the submitted graph, the recorder can
+recover it from that run's server-side media record. The task, attempt, media
+hashes, output identity, saved form, canvas and observed inputs must agree.
+When a projected video stage omits its export role, the recorder can recover
+the completed task's final `Video.Export`. It requires one output bound to the
+same task, attempt, template, session, workflow tab and input hash. The output
+and its single media entry must identify the same managed MP4.
 
 One file-backed comparison is available for native text-to-image component
 loading. Its reviewed anchors are in `scripts/resource-component-anchors.json`.
@@ -313,6 +362,19 @@ standalone root safetensors file because this loader selects only named
 component subfolders from `model_index.json`. Source or component overrides,
 alternate indexes and additional model inputs require independent review.
 
+Some older single-model acquisitions fingerprinted the SHA-256 of each file.
+For those baselines, a maintainer can hash every file in the installed snapshot
+used by the candidate and attach its name-sorted inventory to the task as
+`resourceArtifactSnapshot`. The reader verifies the pinned revision, byte totals,
+candidate task and model set, and reconstructs the original full-inventory digest.
+This comparison requires every original file, including non-weight files.
+
+For a family resource comparison, a single reference image, source video or
+control video may move between machines. The reader checks the full input
+digests and sizes, the native Load node's literal filename, and the unchanged
+remaining workload on both sides. Each receipt keeps its original path and
+workload hash. Exact Auto route bindings still require their original workload.
+
 For the retained DDIM, DDPM, Consistency and PixArt Sigma PAG image templates,
 the family report can also replay the original canonical execution evidence.
 It joins the reviewed template settings and decoded image to the pinned task
@@ -321,6 +383,13 @@ time measurements. The manual candidate ID is derived from those controls.
 This contributes one matching family configuration per observation. The
 independent exact-route and physical-platform qualifications keep their own
 evidence requirements.
+
+For image and video upscaling, the family report can check a separate repetition
+against the reviewed graph, original input and exact approved output bytes.
+The managed-weight digest and per-frame device and precision observations come
+from the new task. Its elapsed time and GPU peak stay attached to that task.
+The private observation index is `upscaler-resource-observations.v1.json` in
+the release evidence directory.
 
 The retained Whisper Tiny and Wav2Vec2 speech-to-text runs record the dtype and
 device at the executed loader, GPU peak and elapsed time. Their resident,
@@ -348,6 +417,17 @@ to the exported media, including the source clip for video-to-video. The
 AudioLDM2 sampler recorded 200 effective steps. Its generic steps field showed
 8, so use the recorded sampler value when comparing workloads.
 
+For saved runs that combine multiple inputs or models, the family report also
+checks each conditioning or motion adapter and its immutable revision, the
+connected sampler and the approved export. This distinguishes Canny and Depth
+even where Diffusers shares an execution class. For joint audio/video, animated
+video and Wan first/last-frame examples, the report binds the original source
+inventory to the executed loader. Some revisions recorded a single loading
+interval. Those require proof the owner was loaded afresh and that its selected
+placement hook had to succeed before the sampler could run. The report keeps
+the original duration and GPU peak. Layered-image and video adjustments must
+match the original decoded media and the approved derivative. A matching family
+configuration credits only the observed precision, placement and quantizer.
 Resource contracts distinguish the legacy catalog family from the selected
 backend execution class. `resourceRecipes.executionModelType` comes from the
 template's declared selection; an absent selection preserves the legacy type.
@@ -986,8 +1066,14 @@ Native BF16 ordinary Expert graphs can recover a manual loading identity only
 from a completed first attempt with exact task/session/workflow/form joins,
 complete consumed owner controls, a freshly activated adapter state matched to
 every declared ordered adapter, and the complete immutable installed model set.
-The supported graph is one connected text-to-image owner with an optional ordered
-LoRA chain, Guider and Spandrel upscale, and one or two Preview leaves. The manual
+The text-to-image graph has one connected owner with an optional ordered
+LoRA chain, Guider and Spandrel upscale, and one or two Preview leaves.
+A fresh single-reference Kontext edit can also establish its manual setting.
+The reader verifies the exact source file digest, the image loader's decoded
+dimensions and color mode, the connected VAE and image encoder, and the
+encoder's latent connection to the denoiser. The owner must select the
+image-conditioned workflow and report the same offload settings as the form.
+The manual
 recipe names the concrete captured loader class; a historical Studio chooser alias
 stays unchanged in the original form. Missing, reordered or contradictory adapter
 applications fail closed. The selected output must retain every ancestor; an unused base

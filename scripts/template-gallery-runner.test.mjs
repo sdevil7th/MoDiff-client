@@ -16,6 +16,8 @@ import {
   argsForTemplateInputs,
   acquireRunnerLock,
   clearRuntimeBetweenRuns,
+  withCompletedOutputGraph,
+  completedVideoExport,
   createGalleryBrowserSessionGuard,
   executionReceiptForProvenance,
   executionReceiptsForRun,
@@ -1689,6 +1691,20 @@ test('gallery capture retrieves the executed snapshot once after a compact compl
   };
   assert.deepEqual(await waitForTaskTerminal(page, options), full);
   assert.deepEqual(calls, ['http://127.0.0.1:8088/runs/sample']);
+  // Restored session entries can include the graph while omitting the worker's resource decision.
+  const sessionPage = { evaluate: async () => ({ run: full }) };
+  const workerDetail = {
+    ...full,
+    resourceCandidateId: null,
+    runtimePreparation: { resourceMode: 'expert', performed: false },
+  };
+  assert.deepEqual(
+    await waitForTaskTerminal(sessionPage, {
+      ...options,
+      fetchImpl: async () => Response.json({ task: workerDetail }),
+    }),
+    workerDetail,
+  );
   for (const mismatch of [
     { task_id: 'other' },
     { attempt_index: 1 },
@@ -1707,6 +1723,110 @@ test('gallery capture retrieves the executed snapshot once after a compact compl
     await waitForTaskTerminal(page, { ...options, fetchImpl: async () => new Response(null, { status: 404 }) }),
     compact,
   );
+});
+
+test('recovers only the attributed terminal video export from a projected stage without a visible studio role', () => {
+  const receipt = {
+    task_id: 'task',
+    current_node: 'final',
+    client_run_id: 'run',
+    run_input_hash: 'input',
+    attempt_index: 0,
+    sid: 'session',
+    workflow_tab_id: 'tab',
+  };
+  const path = '/file?file=%40data%2Fstudio%2Foutputs%2Ffinal.mp4';
+  const output = {
+    taskId: 'task',
+    nodeId: 'final',
+    templateId: 'example',
+    clientRunId: 'run',
+    runInputHash: 'input',
+    attemptIndex: 0,
+    sid: 'session',
+    workflowTabId: 'tab',
+    displayType: 'video',
+    url: path,
+    mediaItems: [{ url: path }],
+    graphSnapshot: { nodes: [] },
+    apiGraphSnapshot: { nodes: { final: { module: 'modules.Video', action: 'Export' } } },
+  };
+  const recover = (outputs) => completedVideoExport(outputs, receipt, 'example');
+  assert.deepEqual(recover([{ ...output, nodeId: 'shot' }, output]), output);
+  for (const change of [
+    { taskId: 'other' },
+    { nodeId: 'other' },
+    { attemptIndex: 1 },
+    { clientRunId: 'other' },
+    { templateId: 'other' },
+    { runInputHash: 'other' },
+    { sid: 'other' },
+    { workflowTabId: 'other' },
+    { displayType: 'image' },
+    { url: 'https://example.com/file' },
+    { mediaItems: [{ url: 'https://example.com/file' }] },
+    { mediaItems: [{ url: '/file?file=%40data%2Fstudio%2Foutputs%2Fother.mp4' }] },
+    { url: path + '&file=%40data%2Fstudio%2Foutputs%2Fother.mp4' },
+    { apiGraphSnapshot: { nodes: { final: { module: 'modules.Video', action: 'Load' } } } },
+  ])
+    assert.equal(recover([{ ...output, ...change }]), null);
+  assert.equal(recover([output, output]), null);
+  assert.equal(completedVideoExport([{ ...output, sid: undefined }], { ...receipt, sid: undefined }, 'example'), null);
+});
+
+test('recovers an omitted executable graph only from the same terminal media and observed inputs', () => {
+  const task = {
+    task_id: 'task',
+    client_run_id: 'run',
+    run_input_hash: 'inputs',
+    workflow_tab_id: 'tab',
+    sid: 'session',
+    attempt_index: 0,
+    status: 'completed',
+  };
+  const output = {
+    id: 'id',
+    taskId: 'task',
+    clientRunId: 'run',
+    runInputHash: 'inputs',
+    workflowTabId: 'tab',
+    sid: 'session',
+    attemptIndex: 0,
+    nodeId: 'preview',
+    fieldKey: 'preview',
+    templateId: 'template',
+    displayType: 'image',
+    mediaHash: 'sha256:bytes:' + 'a'.repeat(64),
+    mediaCollectionHash: 'sha256:collection:' + 'b'.repeat(64),
+    url: '/file?file=%40data%2Fstudio%2Foutputs%2Fresult.webp',
+    formSnapshot: { seed: 3 },
+    graphSnapshot: { nodes: [{ id: 'preview' }] },
+    resolvedExecutionInputs: { taskId: 'task', nodeId: 'preview', schemaVersion: 1 },
+  };
+  const graph = {
+    sid: 'session',
+    nodes: { preview: { module: 'modules.Image', action: 'Preview' } },
+    paths: [['preview']],
+    runtimeHints: { workflowTabId: 'tab', clientRunId: 'run', runInputHash: 'inputs' },
+  };
+  const native = { ...output, apiGraphSnapshot: graph };
+  const recover = (rows, receipt = task) => withCompletedOutputGraph(output, { task: receipt, outputs: rows });
+  assert.equal(recover([native]).apiGraphSnapshot, graph);
+  for (const change of [
+    { taskId: 'old' },
+    { id: 'different' },
+    { mediaHash: '' },
+    { nodeId: 'early' },
+    { url: 'other' },
+    { attemptIndex: 1 },
+    { formSnapshot: { seed: 4 } },
+    { resolvedExecutionInputs: {} },
+    { apiGraphSnapshot: { ...graph, sid: 'other' } },
+  ])
+    assert.equal(recover([{ ...native, ...change }]), output);
+  assert.equal(recover([native, native]), output);
+  assert.equal(recover([native], { ...task, status: 'running' }), output);
+  assert.equal(withCompletedOutputGraph(native, null), native);
 });
 
 test('gallery runner rejects cached audio/video generation receipts as vacuous duplicates', () => {

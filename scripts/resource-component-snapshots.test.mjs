@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
+import { modelSetIdentity, sha256Value } from './live-proof-provenance.mjs';
 import { sameResourceComponentSnapshots } from './resource-component-snapshots.mjs';
 
 const [anchor] = JSON.parse(readFileSync(new URL('./resource-component-anchors.json', import.meta.url), 'utf8'));
@@ -79,6 +80,62 @@ function pair() {
 test('matches independent pinned Hub files and the archived baseline subset for the native component loader', () => {
   const [baseline, candidate] = pair();
   assert.equal(sameResourceComponentSnapshots(baseline, candidate), true);
+});
+
+test('compares a freshly hashed whole snapshot with the historical saved body digest', () => {
+  const [baseline, candidate] = pair();
+  const files = [
+    { path: 'model_index.json', bytes: 16, sha256: 'a'.repeat(64) },
+    { path: 'transformer/weights.safetensors', bytes: 32, sha256: 'b'.repeat(64) },
+  ];
+  baseline.model.fingerprint = sha256Value('artifact-body-set-v1', files);
+  for (const p of [baseline, candidate]) {
+    p.model.revisions[0].size = 48;
+    p.models = modelSetIdentity([p.model]);
+  }
+  candidate.taskId = 'live-task';
+  delete candidate.resourceComponentSnapshots;
+  candidate.resourceArtifactSnapshot = {
+    schemaVersion: 1,
+    taskId: candidate.taskId,
+    modelSetHash: candidate.models.hash,
+    modelRevision: candidate.model.modelRevision,
+    files,
+  };
+  assert.equal(sameResourceComponentSnapshots(baseline, candidate), true);
+  for (const change of [
+    (p) => {
+      p.resourceArtifactSnapshot.files[1].sha256 = 'c'.repeat(64);
+    },
+    (p) => {
+      p.resourceArtifactSnapshot.files.pop();
+    },
+    (p) => {
+      p.resourceArtifactSnapshot.files.reverse();
+    },
+    (p) => {
+      p.resourceArtifactSnapshot.taskId = 'other-task';
+    },
+    (p) => {
+      p.resourceArtifactSnapshot.modelSetHash = baseline.models.hash;
+    },
+    (p) => {
+      p.resourceArtifactSnapshot.modelRevision = 'other/repository';
+    },
+    (p) => {
+      p.model.revisions[0].size = 47;
+    },
+    (p) => {
+      p.model.repoId = 'other/repository';
+    },
+    (p) => {
+      p.models.items.push(structuredClone(p.model));
+    },
+  ]) {
+    const invalid = structuredClone(candidate);
+    change(invalid);
+    assert.equal(sameResourceComponentSnapshots(baseline, invalid), false);
+  }
 });
 
 test('rejects even identically forged file hashes on both sides', () => {

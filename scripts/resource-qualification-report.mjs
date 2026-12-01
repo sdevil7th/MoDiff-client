@@ -7,10 +7,12 @@ import { exactCurrentResourceRouteFromManifest, loadCurrentResourceRouteManifest
 import { classifyResourceRecipeReleaseLanes } from './release-qualification-policy.mjs';
 import { resourceRecipeHash, validateResourceQualificationEvidence } from './resource-qualification.mjs';
 import { retainedRouteResourceProofs, validateRouteResourceWorkloadReceipt } from './route-resource-qualification.mjs';
-import { readReleaseRunProvenance } from './release-evidence-paths.mjs';
+import { readResourceWorkloadBaseline } from './retained-resource-baseline.mjs';
 import { readRetainedImageFamilyEvidence } from './retained-image-resource-coverage.mjs';
 import { readRetainedDirectResourceCoverage } from './retained-direct-resource-coverage.mjs';
 import { readRetainedLoaderResourceCoverage } from './retained-loader-resource-coverage.mjs';
+import { readUpscalerResourceObservations } from './upscaler-resource-observations.mjs';
+import { readNativeVideoResourceObservations } from './native-video-resource-observations.mjs';
 import { readRetainedSpeechFamilyEvidence } from './retained-speech-resource-coverage.mjs';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -149,12 +151,13 @@ if (existsSync(RECEIPT_REGISTRY_PATH)) {
     if (sha256File(proofPath) !== receipt.proofSha256) {
       throw new Error(`Resource qualification proof hash mismatch: ${String(receipt.proofPath)}`);
     }
-    const baseline = readReleaseRunProvenance({
+    const proof = readJson(proofPath);
+    const baseline = await readResourceWorkloadBaseline({
       clientRoot: CLIENT_ROOT,
       backendRoot: BACKEND_ROOT,
-      receipt: contractTemplate.lastSuccessfulRealRun,
+      template: contractTemplate,
+      referenceSha256: proof.resourceReferenceSha256,
     });
-    const proof = readJson(proofPath);
     const validated = validateResourceQualificationEvidence({
       provenance: proof,
       baseline,
@@ -238,6 +241,8 @@ if (existsSync(canonicalRegistry)) {
     readRetainedDirectResourceCoverage,
     readRetainedLoaderResourceCoverage,
     readRetainedSpeechFamilyEvidence,
+    readUpscalerResourceObservations,
+    readNativeVideoResourceObservations,
   ]) {
     for (const { recipe, evidence } of await readEvidence(inputs)) {
       const key = recipeKey(recipe);

@@ -94,8 +94,8 @@ function placementWitness(loader, dtype, mode, task, receipt, trace) {
       agrees(loader, 'quantization_mode', 'none', true) &&
       (agrees(loader, 'device_map', 'none', true) || residentMap) &&
       superseded(loader, 'device', device, device, 'connected-recipe') &&
-      superseded(loader, 'offload_mode', mode, mode, 'connected-recipe') &&
-      superseded(loader, 'auto_offload', mode !== 'none', mode !== 'none', 'connected-recipe')
+      superseded(loader, 'offload_mode', loader.node.params.offload_mode.value, mode, 'connected-recipe') &&
+      superseded(loader, 'auto_offload', loader.node.params.auto_offload.value, mode !== 'none', 'connected-recipe')
     );
   }
   // This source predates A/V loader field accounting. Accept only its successful
@@ -274,7 +274,10 @@ export function readRetainedLoaderObservation({ graph, task, completed, output, 
     resource && supplier(graph, recording.nodes, resource, 'quantization_config', 'PipelineQuantizationConfigV2');
   if (!quant) return null;
   const params = node.params;
-  const mode = params.offload_mode?.value;
+  const fallbackMode = params.offload_mode?.value;
+  // The image loader records both its own fallback and the connected recipe's
+  // effective setting. The native field accounting below must confirm both.
+  const mode = node.module === 'modules.DiffusersImage' ? resource.node.params.offload_mode?.value : fallbackMode;
   const dtype = params.dtype?.value;
   let model = receipt.modelSet[0];
   if (integratedControlRun(receipt)) model = integratedControlBase(graph, loader, output, sources, task, receipt);
@@ -294,8 +297,9 @@ export function readRetainedLoaderObservation({ graph, task, completed, output, 
     !['float32', 'bfloat16', 'float16'].includes(dtype) ||
     !agrees(loader, 'dtype', dtype) ||
     !MODES.includes(mode) ||
-    !agrees(loader, 'offload_mode', mode) ||
-    !agrees(loader, 'auto_offload', mode !== 'none') ||
+    !MODES.includes(fallbackMode) ||
+    !agrees(loader, 'offload_mode', fallbackMode) ||
+    !agrees(loader, 'auto_offload', fallbackMode !== 'none') ||
     !agrees(loader, 'device', measurement.device)
   )
     return null;

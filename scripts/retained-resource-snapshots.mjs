@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { modelSetIdentity } from './live-proof-provenance.mjs';
+import archives from '../config/retained-resource-hub-selections.v1.json' with { type: 'json' };
+
+// The recorded app download intent for Cloudbreak lists 43 files. Check the
+// install on the new machine against every publisher file in that selection.
+// Non-LFS blobs were fetched at the immutable revision, checked against their
+// Git object IDs, then SHA-256 hashed. The old task recorded a complete install,
+// its revision and byte count; it did not individually hash old weight files.
+
+export function checkedResourceInstall(payload, repoId) {
+  assert.ok(payload?.error === false && payload.source === 'modiff-backend');
+  const rows = payload.models.filter((m) => m.repoId === repoId);
+  assert.equal(rows.length, 1);
+  const [row] = rows;
+  assert.ok(row.installed === true && row.complete === true && row.repairRequired === false);
+  assert.deepEqual(row.missingFiles, []);
+  assert.deepEqual(row.corruptFiles, []);
+  assert.ok(Array.isArray(row.classNames) && row.classNames.length);
+  return {
+    repoId,
+    revision: row.selectedRevision,
+    fingerprint: row.fingerprint,
+    size: row.size,
+    classes: [...row.classNames].sort(),
+    reason: row.installReason,
+  };
+}
+
+export function sameRetainedInstalledSnapshot(baseline, candidate) {
+  try {
+    if (baseline.format !== 'modiff.reviewed-resource-workload.v1' || candidate.routeBinding) return false;
+    const { resourceSnapshotInventory: inventory, resourceInstall: install } = candidate;
+    const old = baseline.models,
+      now = candidate.models;
+    assert.equal(old.items.length, 1);
+    assert.equal(now.items.length, 1);
+    assert.deepEqual(now, modelSetIdentity(now.items));
+    assert.deepEqual(old, modelSetIdentity(old.items));
+    const a = old.items[0],
+      b = now.items[0];
+    const reviewed = archives.find(
+      (r) => r.originalModelSetHash === old.hash && r.repoId === a.repoId && r.revision === a.selectedRevision,
+    );
+    assert.ok(reviewed && inventory.repoId === a.repoId && inventory.revision === a.selectedRevision);
+    assert.ok(baseline.resourceInstall && install);
+    assert.deepEqual(install, baseline.resourceInstall);
+    assert.equal(install.repoId, a.repoId);
+    assert.equal(install.revision, a.selectedRevision);
+    assert.equal(install.fingerprint, a.fingerprint);
+    assert.equal(a.revisions.length, 1);
+    assert.equal(b.revisions.length, 1);
+    assert.deepEqual({ ...b, revisions: [{ ...b.revisions[0], lastModified: a.revisions[0].lastModified }] }, a);
+    assert.equal(install.size, a.revisions[0].size);
+    assert.ok(Array.isArray(inventory.files) && inventory.files.length <= 2048);
+    const files = inventory.files
+      .map(({ name, size, sha256 }) => [name, size, sha256])
+      .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+    assert.deepEqual(files, reviewed.files);
+    const physical = new Map(files.map(([, size, hash]) => [hash, size]));
+    return [...physical.values()].reduce((sum, n) => sum + n, 0) === install.size;
+  } catch {
+    return false;
+  }
+}

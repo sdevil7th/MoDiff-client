@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { modelSetIdentity, sha256Value } from './live-proof-provenance.mjs';
 
 const reviewedAnchors = JSON.parse(readFileSync(new URL('./resource-component-anchors.json', import.meta.url), 'utf8'));
 
@@ -68,8 +69,45 @@ function checkedFiles(snapshot, proof, modelIndexBytes, componentNames, publishe
   return layout;
 }
 
+// Some historical acquisitions recorded a digest of every file body. This
+// path requires the identical full inventory; it allows no missing files.
+function sameCompleteArtifactSnapshot(baseline, candidate) {
+  const evidence = candidate.resourceArtifactSnapshot;
+  assert.equal(evidence.schemaVersion, 1);
+  assert(candidate.taskId && evidence.taskId === candidate.taskId);
+  assert.equal(evidence.modelSetHash, candidate.models.hash);
+  assert.match(baseline.model.fingerprint, /^sha256:artifact-body-set-v1:[a-f0-9]{64}$/u);
+  assert.match(candidate.model.fingerprint, /^sha256:[a-f0-9]{64}$/u);
+  assert.match(baseline.model.selectedRevision, /^[a-f0-9]{40}$/u);
+  const { repoId, selectedRevision } = baseline.model;
+  const modelRevision = repoId + '@' + selectedRevision;
+  assert.equal(evidence.modelRevision, modelRevision);
+  assert(Array.isArray(evidence.files) && evidence.files.length > 0 && evidence.files.length <= 512);
+  let total = 0;
+  let previous = '';
+  for (const { path, bytes, sha256 } of evidence.files) {
+    assert(typeof path === 'string' && path.length <= 512 && /^[\w.-]+(?:\/[\w.-]+)*$/u.test(path));
+    assert(path > previous && !path.split('/').some((part) => ['.', '..'].includes(part)));
+    assert(Number.isSafeInteger(bytes) && bytes >= 0 && /^[a-f0-9]{64}$/u.test(sha256));
+    previous = path;
+    total += bytes;
+  }
+  assert(Number.isSafeInteger(total) && total > 0);
+  for (const proof of [baseline, candidate]) {
+    assert.deepEqual(proof.models, modelSetIdentity([proof.model]));
+    assert.equal(proof.model.repoId, repoId);
+    assert.equal(proof.model.selectedRevision, selectedRevision);
+    assert.equal(proof.model.modelRevision, modelRevision);
+    assert.equal(proof.model.revisions.length, 1);
+    assert.equal(proof.model.revisions[0].hash, selectedRevision);
+    assert.equal(proof.model.revisions[0].size, total);
+  }
+  return sha256Value('artifact-body-set-v1', evidence.files) === baseline.model.fingerprint;
+}
+
 export function sameResourceComponentSnapshots(baseline, candidate) {
   try {
+    if (candidate.resourceArtifactSnapshot) return sameCompleteArtifactSnapshot(baseline, candidate);
     const evidence = candidate.resourceComponentSnapshots;
     assert.equal(evidence.schemaVersion, 1);
     assert.equal(baseline.models.items.length, 1);

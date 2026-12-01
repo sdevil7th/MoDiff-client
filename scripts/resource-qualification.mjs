@@ -5,8 +5,15 @@ import { fileURLToPath } from 'node:url';
 
 import { validateRunProvenance } from './live-proof-provenance.mjs';
 import { normalizeResourceRouteBinding, resourceRouteBindingHash } from './resource-route-binding.mjs';
-import { readReleaseRunProvenance } from './release-evidence-paths.mjs';
+import {
+  assertRetainedOffloadSettings,
+  assertRetainedResourceGraph,
+  readResourceWorkloadBaseline,
+  RETAINED_BASELINE,
+} from './retained-resource-baseline.mjs';
 import { sameResourceComponentSnapshots } from './resource-component-snapshots.mjs';
+import { sameRetainedInstalledSnapshot } from './retained-resource-snapshots.mjs';
+import { sameResourceFileInputWorkload } from './resource-file-inputs.mjs';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const SCRIPT_DIR = dirname(SCRIPT_PATH);
@@ -190,6 +197,9 @@ function assertNonEmpty(value, label) {
 }
 
 export function validateResourceQualificationEvidence({ provenance, baseline, contractTemplate }) {
+  if (provenance?.resourceReferenceSha256 && provenance.taskId === baseline?.taskId) {
+    throw new Error('A registered reference and subsequent resource test require distinct completed tasks.');
+  }
   if (Number(provenance?.schemaVersion) < 2 || provenance?.format !== 'modiff.live-proof.provenance.v2') {
     throw new Error('Resource qualification requires a v2 live-proof provenance record.');
   }
@@ -217,7 +227,9 @@ export function validateResourceQualificationEvidence({ provenance, baseline, co
     (modelSetHash || baselineModelSetHash) &&
     (!modelSetHash ||
       !baselineModelSetHash ||
-      (modelSetHash !== baselineModelSetHash && !sameResourceComponentSnapshots(baseline, provenance)))
+      (modelSetHash !== baselineModelSetHash &&
+        !sameResourceComponentSnapshots(baseline, provenance) &&
+        !sameRetainedInstalledSnapshot(baseline, provenance)))
   ) {
     throw new Error('Resource proof does not use the locked template model set.');
   }
@@ -227,6 +239,16 @@ export function validateResourceQualificationEvidence({ provenance, baseline, co
     throw new Error('Resource proof routeBinding and routeBindingHash must both be present.');
   }
   const routeBinding = hasRouteBinding ? normalizeResourceRouteBinding(provenance.routeBinding) : null;
+  if (provenance.resourceReferenceSha256 && routeBinding) {
+    throw new Error('A separate private template reference can establish family coverage only.');
+  }
+  if (baseline.format === RETAINED_BASELINE) {
+    if (routeBinding) throw new Error('Retained template workload equivalence cannot establish an Auto route.');
+    assertRetainedResourceGraph(baseline, provenance.graph.canonicalGraph, provenance.inputs?.items ?? []);
+    assertRetainedOffloadSettings(provenance.graph.canonicalGraph, resourceRecipeFromProvenance(provenance));
+    if (provenance.taskId === baseline.sourceTaskId)
+      throw new Error('A subsequent resource test requires a distinct completed task.');
+  }
   const routeBindingHash = routeBinding ? resourceRouteBindingHash(routeBinding) : null;
   if (routeBinding && routeBindingHash !== provenance.routeBindingHash) {
     throw new Error('Resource proof routeBindingHash does not match its exact registered route binding.');
@@ -244,7 +266,16 @@ export function validateResourceQualificationEvidence({ provenance, baseline, co
   }
   const baselineWorkloadHash = resourceWorkloadHash(baseline);
   const workloadHash = resourceWorkloadHash(provenance);
-  if (workloadHash !== baselineWorkloadHash) {
+  if (
+    workloadHash !== baselineWorkloadHash &&
+    (routeBinding ||
+      !sameResourceFileInputWorkload(
+        baseline,
+        provenance,
+        normalizedResourceWorkload(baseline),
+        normalizedResourceWorkload(provenance),
+      ))
+  ) {
     throw new Error('Resource proof changed the locked workload, inputs, topology, prompt, or generation parameters.');
   }
 
@@ -326,10 +357,11 @@ export async function recordResourceQualification({
   const templateId = provenance?.template?.id;
   const contractTemplate = contract.templates?.find((template) => template.id === templateId);
   if (!contractTemplate) throw new Error(`Template ${String(templateId)} is not in the release contract.`);
-  const baseline = readReleaseRunProvenance({
+  const baseline = await readResourceWorkloadBaseline({
     clientRoot: CLIENT_ROOT,
     backendRoot: BACKEND_ROOT,
-    receipt: contractTemplate.lastSuccessfulRealRun,
+    template: contractTemplate,
+    referenceSha256: provenance.resourceReferenceSha256,
   });
   const validated = validateResourceQualificationEvidence({ provenance, baseline, contractTemplate });
 

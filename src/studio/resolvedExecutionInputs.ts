@@ -59,6 +59,20 @@ export type AppliedAdapters =
       stateSha256: string;
     }
   | { schemaVersion: 1; status: 'unavailable' | 'truncated'; reason: string };
+type InferencePlacement = {
+  schemaVersion: 1;
+  source: 'upscaler-inference';
+  modelClass: string;
+  floatingDtypes: string[];
+  devices: string[];
+  parameterCount: number;
+  nonFloatingParameters: number;
+  quantizedTensors: number;
+  hookedModules: number;
+  autocastEnabled: boolean;
+  batches: number;
+};
+
 export type ResolvedExecutionInputs = {
   schemaVersion: 1;
   source: 'backend-execution';
@@ -78,6 +92,7 @@ export type ResolvedExecutionInputs = {
     fieldAccounting?: ExecutionFieldAccounting;
     appliedAdapters?: AppliedAdapters;
     mediaEvidence?: BuiltinMediaEvidence;
+    inferencePlacement?: InferencePlacement;
   }[];
   summary: Record<string, InputValue> & {
     weightLoadingMode?: WeightLoadingMode;
@@ -653,6 +668,49 @@ function textGenerationInputValue(key: string, value: InputValue): boolean {
   }
 }
 
+function isInferencePlacement(value: unknown, scope: string): value is InferencePlacement {
+  if (scope !== 'Spandrel.Upscaler' && scope !== 'Video.UpscaleVideo') return false;
+  if (
+    !record(value) ||
+    !exactKeys(value, [
+      'schemaVersion',
+      'source',
+      'modelClass',
+      'floatingDtypes',
+      'devices',
+      'parameterCount',
+      'nonFloatingParameters',
+      'quantizedTensors',
+      'hookedModules',
+      'autocastEnabled',
+      'batches',
+    ])
+  )
+    return false;
+  const count = (n: unknown, min: number): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n >= min;
+  const tokens = (v: unknown, pattern: RegExp) =>
+    Array.isArray(v) &&
+    v.length <= 64 &&
+    v.every((x: unknown) => typeof x === 'string' && x.length <= 64 && pattern.test(x));
+  return (
+    value.schemaVersion === 1 &&
+    value.source === 'upscaler-inference' &&
+    typeof value.modelClass === 'string' &&
+    /^[A-Za-z_][A-Za-z_0-9]{0,127}$/u.test(value.modelClass) &&
+    tokens(value.floatingDtypes, /^[a-z][a-z0-9_]*$/u) &&
+    tokens(value.devices, /^[a-z][a-z0-9_]*(?::[0-9]+)?$/u) &&
+    Array.isArray(value.devices) &&
+    value.devices.length > 0 &&
+    count(value.parameterCount, 1) &&
+    count(value.nonFloatingParameters, 0) &&
+    value.nonFloatingParameters <= value.parameterCount &&
+    count(value.quantizedTensors, 0) &&
+    count(value.hookedModules, 0) &&
+    typeof value.autocastEnabled === 'boolean' &&
+    count(value.batches, 1)
+  );
+}
+
 export function coerceResolvedExecutionInputs(
   value: unknown,
   identity: { taskId?: string | null; nodeId: string; attemptIndex?: number },
@@ -685,6 +743,7 @@ export function coerceResolvedExecutionInputs(
   const accounting = new Map<string, ExecutionFieldAccounting>();
   const applications = new Map<string, AppliedAdapters>();
   const media = new Map<string, BuiltinMediaEvidence>();
+  const placements = new Map<string, InferencePlacement>();
   const candidates = new Map<string, Set<string>>();
   const unavailable = new Set<string>();
   for (const node of value.nodes) {
@@ -700,6 +759,10 @@ export function coerceResolvedExecutionInputs(
       return undefined;
     seen.add(node.nodeId);
     const scope = `${node.module.replace(/^modules\./u, '')}.${node.action}`;
+    if (hasOwn(node, 'inferencePlacement')) {
+      if (!isInferencePlacement(node.inferencePlacement, scope)) return undefined;
+      placements.set(node.nodeId, node.inferencePlacement);
+    }
     if (hasOwn(node, 'mediaEvidence')) {
       const parsed = parseBuiltinMediaEvidence(node.mediaEvidence, scope);
       if (!parsed) return undefined;
@@ -901,6 +964,7 @@ export function coerceResolvedExecutionInputs(
         omittedFields: node.omittedFields,
         ...(accounting.has(node.nodeId) ? { fieldAccounting: accounting.get(node.nodeId) } : {}),
         ...(applications.has(node.nodeId) ? { appliedAdapters: applications.get(node.nodeId) } : {}),
+        ...(placements.has(node.nodeId) ? { inferencePlacement: placements.get(node.nodeId) } : {}),
         ...(media.has(node.nodeId) ? { mediaEvidence: media.get(node.nodeId) } : {}),
       })),
       summary: value.summary,

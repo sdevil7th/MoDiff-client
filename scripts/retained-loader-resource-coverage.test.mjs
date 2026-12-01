@@ -364,6 +364,22 @@ test('accepts the post-placement resident CUDA map while preserving the requeste
   assert.equal(readRetainedLoaderObservation(data), null);
 });
 
+test('counts the connected image recipe when it overrides the loader fallback and both effective fields agree', () => {
+  const run = fixture();
+  const [loader, recipe] = run.output.resolvedExecutionInputs.nodes;
+  run.graph.nodes.recipe.params.offload_mode.value = 'none';
+  recipe.fields.offload_mode.value = 'none';
+  Object.assign(recipe.fieldAccounting.fields.offload_mode, { inputValue: 'none', value: 'none' });
+  loader.fieldAccounting.fields.offload_mode.value = 'none';
+  loader.fieldAccounting.fields.auto_offload.value = false;
+  assert.equal(readRetainedLoaderObservation(run)?.recipe.offloadMode, 'none');
+  loader.fieldAccounting.fields.auto_offload.value = true;
+  assert.equal(readRetainedLoaderObservation(run), null);
+  loader.fieldAccounting.fields.auto_offload.value = false;
+  recipe.fieldAccounting.fields.offload_mode.value = 'model_cpu';
+  assert.equal(readRetainedLoaderObservation(run), null);
+});
+
 test('legacy A/V placement requires the reviewed runtime and both measured phases', () => {
   const data = fixture();
   const fingerprint = 'sha256:backend-source-v1:b29a5b0d317aaa781ae2a5205b46b518eea5a3d68a214eb0968dba4ac0660af7';

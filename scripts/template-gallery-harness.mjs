@@ -1840,6 +1840,31 @@ export function technicalMediaErrors(
   retainedVideoPreview,
   nativeTurntable = false,
 ) {
+  return checkTechnicalMedia(decoded, expected, mediaType, retainedVideoPreview, nativeTurntable, false);
+}
+
+// A private resource repetition must keep the duration of the approved
+// workload, including older clips shorter than the current Gallery minimum.
+// Use the original decoded receipt after validating its template association.
+export function technicalResourceVideoErrors(decoded, expected, original) {
+  const errors = [];
+  if (original?.kind !== 'video' || !/^sha256:decoded-video-framemd5:[a-f0-9]{64}$/u.test(original.hash ?? ''))
+    return ['The original video has no decoded receipt.'];
+  for (const field of ['width', 'height', 'frames', 'fps', 'durationSeconds']) {
+    if (!(Number.isFinite(original[field]) && original[field] > 0 && decoded[field] === original[field]))
+      errors.push('The repeated video differs from the original ' + field + '.');
+  }
+  if (decoded.hasAudio !== Boolean(original.audio)) errors.push('The repeated video changed the audio track.');
+  if (
+    original.audio &&
+    (decoded.embeddedAudio?.channels !== original.audio.channels ||
+      decoded.embeddedAudio?.sourceSampleRate !== original.audio.sourceSampleRate)
+  )
+    errors.push('The repeated video changed the audio format.');
+  return [...errors, ...checkTechnicalMedia(decoded, expected, 'video', undefined, false, errors.length === 0)];
+}
+
+function checkTechnicalMedia(decoded, expected, mediaType, retainedVideoPreview, nativeTurntable, originalDuration) {
   const errors = [];
   for (const field of ['width', 'height', 'frames', 'sampleRate']) {
     const measured =
@@ -1910,6 +1935,7 @@ export function technicalMediaErrors(
     if (
       Number(decoded.durationSeconds ?? 0) < MINIMUM_TEMPLATE_VIDEO_SECONDS &&
       !retainedClip &&
+      !originalDuration &&
       !sourceVideoTimingMatches(expected.sourceTiming, decoded)
     ) {
       errors.push(`video duration must be at least ${MINIMUM_TEMPLATE_VIDEO_SECONDS} seconds`);

@@ -3380,3 +3380,38 @@ test('enhancement observation origins reject coercible arrays, objects and boole
     assert.equal(inputs.coerceResolvedExecutionInputs(capture, enhancementIdentity(capture)), undefined);
   }
 });
+
+test('an upscaler observation survives restore and remains scoped to the original operation', () => {
+  const capture = receipt();
+  capture.summary = {};
+  const observation = {
+    schemaVersion: 1,
+    source: 'upscaler-inference',
+    modelClass: 'RRDBNet',
+    floatingDtypes: ['float32'],
+    devices: ['cuda:0'],
+    parameterCount: 702,
+    nonFloatingParameters: 0,
+    quantizedTensors: 0,
+    hookedModules: 0,
+    autocastEnabled: false,
+    batches: 54,
+  };
+  capture.nodes = [
+    {
+      nodeId: 'upscale',
+      module: 'modules.Video',
+      action: 'UpscaleVideo',
+      fields: {},
+      omittedFields: {},
+      inferencePlacement: observation,
+    },
+  ];
+  const identity = { taskId: capture.taskId, attemptIndex: capture.attemptIndex, nodeId: capture.nodeId };
+  assert.deepEqual(inputs.coerceResolvedExecutionInputs(capture, identity), capture);
+  capture.nodes[0].module = 'modules.Custom';
+  assert.equal(inputs.coerceResolvedExecutionInputs(capture, identity), undefined);
+  capture.nodes[0].module = 'modules.Video';
+  observation.devices = ['cuda:0/unknown'];
+  assert.equal(inputs.coerceResolvedExecutionInputs(capture, identity), undefined);
+});
