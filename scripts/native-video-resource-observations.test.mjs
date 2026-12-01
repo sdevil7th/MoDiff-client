@@ -16,7 +16,11 @@ import {
   normalizeAnimationInputGraph,
   checkAnimationConsumption,
 } from './retained-video-conditioning.mjs';
-import { technicalMediaErrors, technicalResourceVideoErrors } from './template-gallery-harness.mjs';
+import {
+  technicalMediaErrors,
+  technicalQualificationMediaErrors,
+  technicalResourceVideoErrors,
+} from './template-gallery-harness.mjs';
 
 test('animation guides keep their identities and destinations across a change of filename', () => {
   const params = { mode: { value: 'character_animate' } };
@@ -341,6 +345,30 @@ test('private native turntable requires the original dimensions, timing and visu
   assert.match(technicalResourceVideoErrors(d, expect, s).join(' '), /resolution/);
   assert.match(technicalResourceVideoErrors({ ...d, width: 257 }, expect, s, true).join(' '), /original width/);
   assert.match(technicalResourceVideoErrors({ ...d, nearBlackRatio: 1 }, expect, s, true).join(' '), /near-black/);
+});
+
+test('private CogVideoX-2b comparisons preserve its reviewed 720 by 480 native workload', () => {
+  const revision = 'zai-org/CogVideoX-2b@1137dacfc2c9c012bed6a0793f4ecf2ca8e7ba01';
+  const shape = { width: 720, height: 480, fps: 8, frames: 25, durationSeconds: 3.13 };
+  const source = { ...original, ...shape };
+  const result = { ...decoded, ...shape };
+  const check = (candidate, baseline = source, checkpoint = revision) =>
+    technicalResourceVideoErrors(candidate, {}, baseline, false, false, checkpoint);
+  assert.deepEqual(check(result), []);
+  assert.match(check(result, source, 'other/repo').join(' '), /resolution/);
+  assert.match(check({ ...result, fps: 7 }).join(' '), /original fps/);
+  assert.match(check({ ...result, width: 704 }, { ...source, width: 704 }).join(' '), /resolution/);
+  assert.match(check({ ...result, nearBlackRatio: 1 }).join(' '), /near-black/);
+  assert.match(technicalMediaErrors(result, {}, 'video').join(' '), /resolution/);
+  const template = {
+    modelType: 'CogVideoXPipeline',
+    example: { expectedOutput: {}, retainedVideoPreview: { ...shape, mediaHash: source.hash } },
+  };
+  assert.deepEqual(technicalQualificationMediaErrors(result, template, revision, 'video'), []);
+  assert.match(
+    technicalQualificationMediaErrors(result, { ...template, modelType: 'Other' }, revision, 'video').join(' '),
+    /resolution/,
+  );
 });
 
 const audioIndex = join(release, 'native-audio-resource-observations.v1.json');

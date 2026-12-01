@@ -146,6 +146,8 @@ const provenancePath = DIRECT_PROVENANCE_PATH
   : required(join(ARTIFACT_ROOT, 'run-provenance.json'), 'Run provenance');
 const status = statusPath ? readJson(statusPath) : { step: 'success', proofMode: 'template' };
 const provenance = readJson(provenancePath);
+if (provenance.privateBenchmark !== undefined)
+  throw new Error('A private resource benchmark cannot qualify the original Gallery template.');
 if (status.step !== 'success') {
   throw new Error(`Live proof is not complete; current step is ${String(status.step ?? 'unknown')}.`);
 }

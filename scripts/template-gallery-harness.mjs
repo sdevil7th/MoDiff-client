@@ -1843,6 +1843,30 @@ export function technicalMediaErrors(
   return checkTechnicalMedia(decoded, expected, mediaType, retainedVideoPreview, nativeTurntable, false);
 }
 
+// A private repeated run can use the reviewed native delivery size. Only the
+// catalog supplies the original decoded hash and timing; a new output cannot
+// declare its own smaller reference. Public Gallery captures keep their gate.
+export function technicalQualificationMediaErrors(decoded, template, modelRevision, mediaType) {
+  const expected = template.example?.expectedOutput ?? {};
+  const preview = template.example?.retainedVideoPreview;
+  if (
+    mediaType !== 'video' ||
+    !preview ||
+    !['CogVideoXPipeline', 'CogVideoXVideoToVideoPipeline'].includes(template.modelType) ||
+    modelRevision !== COGVIDEOX_2B_REVISION
+  )
+    return technicalMediaErrors(decoded, expected, mediaType);
+  const original = {
+    ...preview,
+    kind: 'video',
+    hash: preview.mediaHash,
+    durationSeconds: Number((preview.frames / preview.fps).toFixed(2)),
+  };
+  return technicalResourceVideoErrors(decoded, expected, original, false, false, modelRevision);
+}
+
+const COGVIDEOX_2B_REVISION = 'zai-org/CogVideoX-2b@1137dacfc2c9c012bed6a0793f4ecf2ca8e7ba01';
+
 // A private resource repetition must keep the duration of the approved
 // workload, including older clips shorter than the current Gallery minimum.
 // Use the original decoded receipt after validating its template association.
@@ -1852,6 +1876,7 @@ export function technicalResourceVideoErrors(
   original,
   nativeTurntable = false,
   nativeShortMotion = false,
+  modelRevision,
 ) {
   const errors = [];
   if (original?.kind !== 'video' || !/^sha256:decoded-video-framemd5:[a-f0-9]{64}$/u.test(original.hash ?? ''))
@@ -1867,6 +1892,12 @@ export function technicalResourceVideoErrors(
       decoded.embeddedAudio?.sourceSampleRate !== original.audio.sourceSampleRate)
   )
     errors.push('The repeated video changed the audio format.');
+  const nativeCogVideoClip =
+    modelRevision === COGVIDEOX_2B_REVISION &&
+    original.width === 720 &&
+    original.height === 480 &&
+    original.frames === 25 &&
+    original.fps === 8;
   return [
     ...errors,
     ...checkTechnicalMedia(
@@ -1876,11 +1907,12 @@ export function technicalResourceVideoErrors(
       undefined,
       nativeTurntable,
       errors.length === 0,
-      nativeShortMotion &&
-        original.width === 512 &&
-        original.height === 512 &&
-        original.frames >= 8 &&
-        original.frames <= 16,
+      nativeCogVideoClip ||
+        (nativeShortMotion &&
+          original.width === 512 &&
+          original.height === 512 &&
+          original.frames >= 8 &&
+          original.frames <= 16),
     ),
   ];
 }
@@ -1892,7 +1924,7 @@ function checkTechnicalMedia(
   retainedVideoPreview,
   nativeTurntable,
   originalDuration,
-  nativeShortMotion = false,
+  nativeResourceDimensions = false,
 ) {
   const errors = [];
   for (const field of ['width', 'height', 'frames', 'sampleRate']) {
@@ -1973,7 +2005,7 @@ function checkTechnicalMedia(
     const longEdge = Math.max(Number(decoded.width ?? 0), Number(decoded.height ?? 0));
     if (
       !retainedClip &&
-      !(originalDuration && (nativeTurntable || nativeShortMotion)) &&
+      !(originalDuration && (nativeTurntable || nativeResourceDimensions)) &&
       (shortEdge < MINIMUM_TEMPLATE_VIDEO_SHORT_EDGE || longEdge < MINIMUM_TEMPLATE_VIDEO_LONG_EDGE)
     ) {
       errors.push(

@@ -333,6 +333,30 @@ runner's `--record-qualification`. Pass its registered `proofSha256` to the subs
 catalog and settings locks, workflow identity, immutable model, complete output and live proof. The reference
 and subsequent measurement must have distinct task IDs. Neither step publishes or replaces approved media.
 
+A CPU/float32 recipe can supply the workload for a separate private GPU image benchmark when its graph uses
+one Diffusers image pipeline, one sampler, one preview and explicit resource and precision settings. Capture
+the resident GPU reference using the ordinary Gallery runner with
+`--private-image-benchmark-source cpu-proof.json --private-image-benchmark-role reference --private-image-benchmark-device cuda:0 --dtype float16 --offload-mode none --resource-mode expert --quantization-mode none`.
+Use `--template` for the source recipe. Repeat with `--private-image-benchmark-role comparison` and each
+declared placement under test. The runner checks the graph before submitting. A different machine must
+preserve the executing backend and its node contract and, when the cache timestamps differ, supply the
+reviewed complete checkpoint file inventory. CPU process memory cannot establish a GPU memory measurement.
+
+To register privately, place the source, resident reference and comparison proofs and images in one
+directory. Make a `modiff.private-image-resource-package.v1` JSON record with `format`, `source`,
+`reference` and `comparisons` (an array). Each entry has `proof` and `image` file references containing
+`path` relative to the package, `bytes` and lowercase SHA-256 in `sha256`.
+`node scripts/register-private-image-resource-benchmark.mjs path/to/package.json` validates the native
+measurements, decodes all the images and stores the files in the local qualification area. Subsequent
+packages can add comparisons to the same reference. The resource report counts each measured family
+configuration. Gallery approvals and the original CPU recipe retain their own records.
+
+Private CogVideoX 2B repeats can keep the reviewed 720 × 480, 25-frame, 8 fps output. The comparator
+checks that exact pinned checkpoint and original timing, decoded frames, motion, contrast and audio.
+The Gallery media policy still applies to new previews. When a browser preview points to the same
+completed video export, the runner fetches the retained MP4 from the backend and checks its byte hash
+before decoding it.
+
 For a retained checkpoint copied or downloaded to a different filesystem, the reported model-set hash can
 change because it includes the cache modification time. The reviewed selections in
 `config/retained-resource-hub-selections.v1.json` bind the original app's selected filenames and immutable

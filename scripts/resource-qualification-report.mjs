@@ -14,6 +14,7 @@ import { readRetainedLoaderResourceCoverage } from './retained-loader-resource-c
 import { readUpscalerResourceObservations } from './upscaler-resource-observations.mjs';
 import { readNativeVideoResourceObservations } from './native-video-resource-observations.mjs';
 import { readNativeMusicResourceObservations } from './native-music-resource-observations.mjs';
+import { readPrivateImageResourceBenchmarks } from './private-image-resource-benchmark.mjs';
 import { readRetainedSpeechFamilyEvidence } from './retained-speech-resource-coverage.mjs';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -245,6 +246,7 @@ if (existsSync(canonicalRegistry)) {
     readUpscalerResourceObservations,
     readNativeVideoResourceObservations,
     readNativeMusicResourceObservations,
+    readPrivateImageResourceBenchmarks,
   ]) {
     for (const { recipe, evidence } of await readEvidence(inputs)) {
       const key = recipeKey(recipe);

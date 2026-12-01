@@ -22,6 +22,12 @@ import { isDeepStrictEqual } from 'node:util';
 import { chromium } from 'playwright';
 import { checkedResourceInstall, sameRetainedInstalledSnapshot } from './retained-resource-snapshots.mjs';
 import {
+  checkPrivateImageModelSet,
+  guardPrivateImageBenchmark,
+  privateImageBenchmarkGraph,
+  privateImageBenchmarkIdentity,
+} from './private-image-resource-benchmark.mjs';
+import {
   guardRetainedResourceSubmission,
   readResourceWorkloadBaseline,
   RETAINED_BASELINE,
@@ -31,6 +37,7 @@ import {
   finalizeReviewedDerivative,
   loadTemplateRuntime,
   technicalMediaErrors,
+  technicalQualificationMediaErrors,
 } from './template-gallery-harness.mjs';
 import {
   backendSourceEvidence,
@@ -332,6 +339,32 @@ export function parseArgs(argv) {
   if (args.recordResourceQualification && args.publish) {
     throw new Error('--record-resource-qualification cannot be combined with --publish.');
   }
+  if (args['private-image-benchmark-source']) {
+    const roles = ['reference', 'comparison'];
+    if (
+      !roles.includes(args['private-image-benchmark-role']) ||
+      !/^cuda:\d+$/u.test(args['private-image-benchmark-device'] ?? '') ||
+      !['float16', 'bfloat16'].includes(args.dtype) ||
+      !['none', 'model_cpu', 'sequential_cpu'].includes(args['offload-mode']) ||
+      args['quantization-mode'] !== 'none' ||
+      args['resource-mode'] !== 'expert' ||
+      (args['private-image-benchmark-role'] === 'reference' && args['offload-mode'] !== 'none') ||
+      args.templates.length !== 1 ||
+      args.publish ||
+      args.sourceOnly ||
+      args.recordQualification ||
+      args.recordResourceQualification ||
+      args.preflightRetainedResource ||
+      args.startRun !== 1
+    )
+      throw new Error(
+        'A private image benchmark needs one Expert GPU recipe, a reference or comparison role and no Gallery publication or registration.',
+      );
+    args.reviewed = true;
+    args.runs = 1;
+  } else if (args['private-image-benchmark-device'] || args['private-image-benchmark-role']) {
+    throw new Error('Private benchmark settings require a retained CPU source.');
+  }
   if (Object.hasOwn(args, 'dtype') && !['float32', 'float16', 'bfloat16'].includes(args.dtype)) {
     throw new Error('--dtype must be float32, float16 or bfloat16.');
   }
@@ -433,6 +466,9 @@ Options:
   --preflight-retained-resource  Check the installed model and intercept the first graph before it reaches the GPU.
   --resource-reference-sha256 <hash> Use this registered full run of the current template as its resource-test reference.
   --resource-snapshot-inventory <file> Check full installed file hashes against a reviewed immutable Hub download selection.
+  --private-image-benchmark-source <proof> Compare a full CPU image recipe privately at a different device and precision.
+  --private-image-benchmark-role <role> Use reference for the resident GPU reference, or comparison for an independent run.
+  --private-image-benchmark-device <device> Explicit GPU address, for example cuda:0. Use Expert mode and an explicit dtype/offload mode.
   --allow-blocked-probe      Run a blocked template for qualification evidence; incompatible with --publish.
   --runs <number>            Runs per gallery template (minimum 2); reviewed/source-only use 1.
   --start-run <number>       Resume at this run number; requires retained proof via --resume-media-dir.
@@ -1026,6 +1062,42 @@ export function completedVideoExport(outputs, task, templateId) {
     );
   });
   return matches.length === 1 ? matches[0] : null;
+}
+
+// The browser makes its preview URL absolute against Vite. A concurrent
+// completion may already have the same exported item retained by the worker,
+// with a byte digest and its authoritative /file URL.
+export function terminalGalleryMedia(output, detail, templateId, frontend, server) {
+  const exported = completedVideoExport(detail?.outputs, detail?.task, templateId);
+  if (
+    detail?.task?.status === 'completed' &&
+    exported?.id &&
+    /^sha256:bytes:[a-f0-9]{64}$/u.test(exported.mediaHash) &&
+    [
+      'id',
+      'taskId',
+      'clientRunId',
+      'attemptIndex',
+      'runInputHash',
+      'sid',
+      'workflowTabId',
+      'nodeId',
+      'displayType',
+    ].every((key) => output?.[key] === exported[key])
+  ) {
+    const file = new URL(exported.url, server);
+    const preview =
+      typeof output.url === 'string' && URL.canParse(output.url, frontend) ? new URL(output.url, frontend) : null;
+    if (
+      preview &&
+      [new URL(frontend).origin, new URL(server).origin].includes(preview.origin) &&
+      preview.pathname === file.pathname &&
+      [...preview.searchParams].length === 1 &&
+      preview.searchParams.get('file') === file.searchParams.get('file')
+    )
+      return { output: exported, origin: server, expectedDigest: exported.mediaHash };
+  }
+  return { output: withCompletedOutputGraph(output, detail), origin: frontend };
 }
 
 export async function waitForTaskTerminal(page, options) {
@@ -1686,6 +1758,7 @@ export function formOverridesForTemplate(template, args, definition = template) 
   }
   if (args['resource-mode']) overrides.resourceMode = String(args['resource-mode']);
   if (args.dtype) overrides.dtype = args.dtype;
+  if (args['private-image-benchmark-source']) overrides.device = args['private-image-benchmark-device'];
   if (args['quantization-mode']) overrides.quantizationMode = String(args['quantization-mode']);
   if (args['offload-mode']) {
     overrides.offloadMode = String(args['offload-mode']);
@@ -1901,6 +1974,43 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
   let generatedComparisonBeforeMedia = '';
   let retainedBaseline;
   let resourceSnapshotInventory;
+  let privateSource;
+  let privateGraph;
+  if (
+    (args.recordResourceQualification || args['private-image-benchmark-source']) &&
+    args['resource-snapshot-inventory']
+  ) {
+    const file = resolve(args['resource-snapshot-inventory']);
+    if (!statSync(file).isFile() || statSync(file).size > 1024 * 1024)
+      throw new Error('Expected a bounded local model inventory.');
+    resourceSnapshotInventory = JSON.parse(readFileSync(file, 'utf8'));
+  }
+  if (args['private-image-benchmark-source']) {
+    const path = resolve(args['private-image-benchmark-source']);
+    if (!statSync(path).isFile() || statSync(path).size > 4 * 1024 * 1024)
+      throw new Error('Expected a bounded local CPU source proof.');
+    privateSource = JSON.parse(readFileSync(path, 'utf8'));
+    privateGraph = privateImageBenchmarkGraph(
+      privateSource,
+      runtimeTemplate,
+      templateRuntime,
+      args['private-image-benchmark-device'],
+      args.dtype,
+      args['offload-mode'],
+    );
+    const repo = privateSource.models.items[0].repoId;
+    const url = new URL('/model_fingerprints', args.server);
+    url.searchParams.set('modelType', template.modelType);
+    url.searchParams.set('repo', repo);
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Model fingerprint preflight returned HTTP ${response.status}.`);
+    const payload = await response.json();
+    checkPrivateImageModelSet(privateSource, {
+      models: modelSetIdentity([selectInstalledModelIdentity(payload, repo)]),
+      resourceInstall: checkedResourceInstall(payload, repo),
+      resourceSnapshotInventory,
+    });
+  }
   if (args.recordResourceQualification) {
     const contractPath =
       process.env.MODIFF_RELEASE_CONTRACT || join(args.backendDir, 'data', 'release-contract.v1.json');
@@ -1923,12 +2033,6 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
       const payload = await response.json();
       const identity = selectInstalledModelIdentity(payload, repo);
       const models = modelSetIdentity([identity]);
-      if (args['resource-snapshot-inventory']) {
-        const file = resolve(args['resource-snapshot-inventory']);
-        if (!statSync(file).isFile() || statSync(file).size > 1024 * 1024)
-          throw new Error('Expected a bounded local model inventory.');
-        resourceSnapshotInventory = JSON.parse(readFileSync(file, 'utf8'));
-      }
       if (
         models.hash !== baseline.models.hash &&
         !sameRetainedInstalledSnapshot(baseline, {
@@ -2036,7 +2140,9 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
             },
             queue,
           })
-        : await queue();
+        : privateGraph
+          ? await guardPrivateImageBenchmark(page, privateGraph, queue)
+          : await queue();
       if (args.preflightRetainedResource)
         return {
           templateId: template.id,
@@ -2066,8 +2172,14 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
         timeoutMs: args.timeoutMs,
       });
       const terminalTask = completed.task;
-      const output = withCompletedOutputGraph(browserOutput, completed);
-      const fetched = await fetchOutput(output, args.frontendUrl);
+      const media = terminalGalleryMedia(browserOutput, completed, template.id, args.frontendUrl, args.server);
+      const output = media.output;
+      const fetched = await fetchOutput(output, media.origin);
+      if (
+        media.expectedDigest &&
+        'sha256:bytes:' + createHash('sha256').update(fetched.buffer).digest('hex') !== media.expectedDigest
+      )
+        throw new Error('The exported video file differs from the completed backend output digest.');
       const extension = extensionForOutput(output, fetched.contentType);
       const outputBase = args.sourceOnly && args.outputName ? args.outputName : safeFileName(template.id);
       const fileName = `${outputBase}.run${runIndex}${extension}`;
@@ -2084,7 +2196,7 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
           url: mediaItem.url,
           displayType: mediaItem.displayType ?? output.displayType,
         };
-        const itemFetched = await fetchOutput(itemOutput, args.frontendUrl);
+        const itemFetched = await fetchOutput(itemOutput, media.origin);
         if (fetchedOutputs.some(({ fetched: capturedOutput }) => capturedOutput.buffer.equals(itemFetched.buffer))) {
           continue;
         }
@@ -2239,11 +2351,19 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
         .find((event) => event?.type === 'graph_completed' && event?.task_id === run.taskId);
       const analyses = fetchedOutputs.map(({ filePath: capturedPath, fetched: capturedOutput }, outputIndex) => {
         const decoded = decodedOutputs[outputIndex];
-        const errors = technicalMediaErrors(
-          decoded,
-          expectedOutputContractForCapture(runtimeTemplate, args),
-          template.mediaType,
-        );
+        const errors =
+          !args.sourceOnly && (args.recordQualification || args.recordResourceQualification)
+            ? technicalQualificationMediaErrors(
+                decoded,
+                runtimeTemplate,
+                modelIdentities[0]?.modelRevision,
+                template.mediaType,
+              )
+            : technicalMediaErrors(
+                decoded,
+                expectedOutputContractForCapture(runtimeTemplate, args),
+                template.mediaType,
+              );
         return {
           ...decoded,
           mediaType: template.mediaType,
@@ -2353,9 +2473,25 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
       if (args.recordResourceQualification && args['resource-reference-sha256']) {
         provenance.resourceReferenceSha256 = args['resource-reference-sha256'];
       }
-      if (resourceSnapshotInventory) {
+      if (privateSource) {
+        if (!isDeepStrictEqual(provenance.graph.canonicalGraph, privateGraph))
+          throw new Error('The completed private benchmark differs from its guarded submitted graph.');
+        const device = args['private-image-benchmark-device'];
+        provenance.privateBenchmark = {
+          id: privateImageBenchmarkIdentity(privateSource, device, args.dtype),
+          sourceTask: privateSource.taskId,
+          role: args['private-image-benchmark-role'],
+          device,
+          dtype: args.dtype,
+          offloadMode: args['offload-mode'],
+        };
+      }
+      if (resourceSnapshotInventory && (retainedBaseline || privateSource)) {
         provenance.resourceSnapshotInventory = resourceSnapshotInventory;
-        provenance.resourceInstall = checkedResourceInstall(modelPayloads[0], retainedBaseline.models.items[0].repoId);
+        provenance.resourceInstall = checkedResourceInstall(
+          modelPayloads[0],
+          (retainedBaseline ?? privateSource).models.items[0].repoId,
+        );
       }
       if (backendSourceAfterError) {
         provenance.blockers.push(`backend source capture failed after execution: ${backendSourceAfterError}`);
@@ -2964,7 +3100,7 @@ async function main() {
           skipped: true,
           reason: 'Source-only capture never generates or publishes a gallery manifest.',
         }
-      : args.recordQualification || args.recordResourceQualification
+      : args.recordQualification || args.recordResourceQualification || args['private-image-benchmark-source']
         ? {
             skipped: true,
             reason:

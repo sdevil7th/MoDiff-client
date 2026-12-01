@@ -19,6 +19,7 @@ import {
   clearRuntimeBetweenRuns,
   withCompletedOutputGraph,
   completedVideoExport,
+  terminalGalleryMedia,
   createGalleryBrowserSessionGuard,
   executionReceiptForProvenance,
   executionReceiptsForRun,
@@ -1797,6 +1798,27 @@ test('recovers only the attributed terminal video export from a projected stage 
     assert.equal(recover([{ ...output, ...change }]), null);
   assert.equal(recover([output, output]), null);
   assert.equal(completedVideoExport([{ ...output, sid: undefined }], { ...receipt, sid: undefined }, 'example'), null);
+  const worker = 'http://127.0.0.1:8088',
+    ui = 'http://127.0.0.1:5173';
+  const native = { ...output, id: 'export1', mediaHash: 'sha256:bytes:' + 'a'.repeat(64) };
+  const detail = { task: { ...receipt, status: 'completed' }, outputs: [native] };
+  const browser = { ...native, mediaHash: undefined, url: ui + path };
+  assert.deepEqual(terminalGalleryMedia(browser, detail, 'example', ui, worker), {
+    output: native,
+    origin: worker,
+    expectedDigest: native.mediaHash,
+  });
+  for (const changed of [
+    { nodeId: 'other' },
+    { id: 'different' },
+    { url: ui + path.replace('final', 'other') },
+    { url: 'https://example.com' + path },
+  ])
+    assert.equal(terminalGalleryMedia({ ...browser, ...changed }, detail, 'example', ui, worker).origin, ui);
+  assert.equal(
+    terminalGalleryMedia(browser, { ...detail, task: { ...receipt, status: 'running' } }, 'example', ui, worker).origin,
+    ui,
+  );
 });
 
 test('recovers an omitted executable graph only from the same terminal media and observed inputs', () => {
