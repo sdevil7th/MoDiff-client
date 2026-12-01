@@ -8,6 +8,9 @@ import { classifyResourceRecipeReleaseLanes } from './release-qualification-poli
 import { resourceRecipeHash, validateResourceQualificationEvidence } from './resource-qualification.mjs';
 import { retainedRouteResourceProofs, validateRouteResourceWorkloadReceipt } from './route-resource-qualification.mjs';
 import { readReleaseRunProvenance } from './release-evidence-paths.mjs';
+import { readRetainedImageFamilyEvidence } from './retained-image-resource-coverage.mjs';
+import { readRetainedLoaderResourceCoverage } from './retained-loader-resource-coverage.mjs';
+import { readRetainedSpeechFamilyEvidence } from './retained-speech-resource-coverage.mjs';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const CLIENT_ROOT = resolve(SCRIPT_DIR, '..');
@@ -217,6 +220,28 @@ if (existsSync(RECEIPT_REGISTRY_PATH)) {
         routeBindingHash: validated.routeBindingHash,
         modelSetHash: validated.modelSetHash,
       });
+    }
+  }
+}
+
+const canonicalRegistry = join(BACKEND_ROOT, 'data/qualification/release/canonical-workflow-run-receipts.v1.json');
+if (existsSync(canonicalRegistry)) {
+  const inputs = {
+    templates: contract.templates,
+    registry: readJson(canonicalRegistry),
+    backendRoot: BACKEND_ROOT,
+    clientRoot: CLIENT_ROOT,
+  };
+  for (const readEvidence of [
+    readRetainedImageFamilyEvidence,
+    readRetainedLoaderResourceCoverage,
+    readRetainedSpeechFamilyEvidence,
+  ]) {
+    for (const { recipe, evidence } of await readEvidence(inputs)) {
+      const key = recipeKey(recipe);
+      if (requiredByKey.get(key)?.templates.includes(evidence.templateId) && !evidenceByKey.has(key)) {
+        evidenceByKey.set(key, evidence);
+      }
     }
   }
 }

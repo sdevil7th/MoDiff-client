@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+import { sameResourceComponentSnapshots } from './resource-component-snapshots.mjs';
+
+const [anchor] = JSON.parse(readFileSync(new URL('./resource-component-anchors.json', import.meta.url), 'utf8'));
+const rootExtras = new Set(['editing.jpg', 'others.jpg', 'realism.jpg', 'flux-2-klein-4b.safetensors']);
+
+function pair() {
+  const { repoId, revision, baselineModelSetHash } = anchor;
+  const modelIndex =
+    JSON.stringify(
+      {
+        _class_name: 'Flux2KleinPipeline',
+        _diffusers_version: '0.37.0.dev0',
+        is_distilled: true,
+        scheduler: ['diffusers', 'FlowMatchEulerDiscreteScheduler'],
+        text_encoder: ['transformers', 'Qwen3ForCausalLM'],
+        tokenizer: ['transformers', 'Qwen2TokenizerFast'],
+        transformer: ['diffusers', 'Flux2Transformer2DModel'],
+        vae: ['diffusers', 'AutoencoderKLFlux2'],
+      },
+      null,
+      2,
+    ) + '\n';
+  const allFiles = anchor.files.map(([name, size, sha256]) => ({ name, size, sha256 }));
+  const retained = allFiles.filter((file) => !rootExtras.has(file.name));
+  const baseHash = baselineModelSetHash,
+    newHash = 'sha256:model-set-v1:' + '2'.repeat(64);
+  function proof(files, hash, lastModified) {
+    const modelRevision = repoId + '@' + revision;
+    const model = {
+      repoId,
+      selectedRevision: revision,
+      modelRevision,
+      revisions: [{ hash: revision, size: files.reduce((sum, f) => sum + f.size, 0), lastModified }],
+      fingerprint: 'sha256:' + '3'.repeat(64),
+    };
+    const values = {
+      repo_id: { source: 'hub', value: repoId },
+      reviewed_variant: repoId,
+      revision,
+      workflow_id: 'text2image',
+      weight_format: 'native',
+      weight_loading_mode: 'cpu',
+      trust_remote_code: false,
+      model_type: 'Flux2KleinModularPipeline',
+    };
+    const params = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, { value }]));
+    return {
+      model,
+      models: { count: 1, hash, revisionLock: modelRevision, commitLock: modelRevision, items: [model] },
+      graph: {
+        canonicalGraph: {
+          nodes: [
+            { module: 'modules.ModularDiffusers', action: 'ModelsLoader', params },
+            ...['EncodePrompt', 'Denoise', 'DecodeLatents'].map((action) => ({
+              module: 'modules.ModularDiffusers',
+              action,
+            })),
+            { module: 'modules.Image', action: 'Preview' },
+          ],
+        },
+      },
+    };
+  }
+  const baseline = proof(retained, baseHash, 100),
+    candidate = proof(allFiles, newHash, 200);
+  candidate.resourceComponentSnapshots = {
+    schemaVersion: 1,
+    modelIndex,
+    baseline: { modelSetHash: baseHash, files: structuredClone(retained) },
+    candidate: { modelSetHash: newHash, files: structuredClone(allFiles) },
+  };
+  return [baseline, candidate];
+}
+
+test('matches independent pinned Hub files and the archived baseline subset for the native component loader', () => {
+  const [baseline, candidate] = pair();
+  assert.equal(sameResourceComponentSnapshots(baseline, candidate), true);
+});
+
+test('rejects even identically forged file hashes on both sides', () => {
+  const [baseline, candidate] = pair();
+  for (const side of ['baseline', 'candidate']) {
+    candidate.resourceComponentSnapshots[side].files.find(
+      (f) => f.name === 'transformer/diffusion_pytorch_model.safetensors',
+    ).sha256 = 'f'.repeat(64);
+  }
+  assert.equal(sameResourceComponentSnapshots(baseline, candidate), false);
+});
+
+test('requires the immutable baseline, original extent and byte-checked index, and actual component loading', () => {
+  const cases = {
+    'unknown original snapshot': (a, b) => {
+      a.models.hash = b.resourceComponentSnapshots.baseline.modelSetHash = 'sha256:model-set-v1:unreviewed';
+    },
+    'different revision': (_a, b) => {
+      b.model.revisions[0].hash = '5'.repeat(40);
+    },
+    'borrowed VAE': (_a, b) => {
+      b.graph.canonicalGraph.nodes[0].params.vae = { sourceId: 'external' };
+    },
+    'checkpoint loader': (_a, b) => {
+      b.graph.canonicalGraph.nodes[0].params.weight_format.value = 'gguf';
+    },
+    'quant override': (_a, b) => {
+      b.graph.canonicalGraph.nodes[0].params.quant_config = { value: 'int4' };
+    },
+    'different graph': (_a, b) => {
+      b.graph.canonicalGraph.nodes.pop();
+    },
+    'no file evidence': (_a, b) => {
+      delete b.resourceComponentSnapshots;
+    },
+    'changed model index': (_a, b) => {
+      b.resourceComponentSnapshots.modelIndex += ' ';
+    },
+    'missing component': (_a, b) => {
+      const files = b.resourceComponentSnapshots.candidate.files;
+      const i = files.findIndex((f) => f.name === 'vae/config.json');
+      b.model.revisions[0].size -= files[i].size;
+      files.splice(i, 1);
+    },
+    'extra model': (_a, b) => {
+      b.models.items.push(b.model);
+    },
+    'changed source inventory size': (a) => {
+      a.model.revisions[0].size++;
+    },
+    'invented root file': (_a, b) => {
+      b.resourceComponentSnapshots.candidate.files.find((f) => f.name === 'realism.jpg').name = 'other.jpg';
+    },
+    'invented load configuration': (_a, b) => {
+      b.resourceComponentSnapshots.candidate.files.find((f) => f.name === 'realism.jpg').name =
+        'modular_model_index.json';
+    },
+  };
+  for (const [description, mutate] of Object.entries(cases)) {
+    const [a, b] = pair();
+    mutate(a, b);
+    assert.equal(sameResourceComponentSnapshots(a, b), false, description);
+  }
+});

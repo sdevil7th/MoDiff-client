@@ -318,14 +318,18 @@ export function parseArgs(argv) {
   if (args.recordResourceQualification && args.publish) {
     throw new Error('--record-resource-qualification cannot be combined with --publish.');
   }
+  if (Object.hasOwn(args, 'dtype') && !['float32', 'float16', 'bfloat16'].includes(args.dtype)) {
+    throw new Error('--dtype must be float32, float16 or bfloat16.');
+  }
   if (
     args.recordResourceQualification &&
+    !args.dtype &&
     !args['resource-mode'] &&
     !args['offload-mode'] &&
     !args['quantization-mode']
   ) {
     throw new Error(
-      '--record-resource-qualification requires an explicit resource, offload, or quantization override.',
+      '--record-resource-qualification requires an explicit precision, resource, offload, or quantization override.',
     );
   }
   if (args.installModel && (args.sourceOnly || args.publish || args.templates.length > 0)) {
@@ -428,6 +432,7 @@ Options:
   --reference-audio <path>   Optional reference audio path when required by a template.
   --template-input-map <path> JSON object of per-template media inputs for same-model batch runs.
   --resource-mode <mode>     Optional bounded probe override: auto or expert.
+  --dtype <precision>        Use float32, float16 or bfloat16 for this run.
   --quantization-mode <mode> Optional bounded probe override, for example bnb_4bit.
   --offload-mode <mode>      Optional bounded probe override, for example group_cpu.
   --steps <number>           Optional bounded probe inference-step override.
@@ -890,7 +895,28 @@ async function recoverOutputFromBackendCache(page, { receipt, server, taskId, te
   );
 }
 
-export async function waitForTaskTerminal(page, { taskId, server, timeoutMs = 120_000 }) {
+async function completedTaskDetail(compact, taskId, server, fetchImpl) {
+  if (!server || compact.workflow_snapshot) return compact;
+  // Queue and session entries omit the executed workflow. Fetch it only after
+  // completion, so normal progress polling stays lightweight.
+  const response = await fetchImpl(new URL(`/runs/${encodeURIComponent(taskId)}`, server), {
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (response.status === 404) return compact;
+  if (!response.ok) throw new Error(`Could not read completed task ${taskId} (HTTP ${response.status}).`);
+  const { task } = await response.json();
+  const identityFields = ['attempt_index', 'client_run_id', 'run_input_hash', 'sid', 'workflow_tab_id'];
+  if (
+    task?.task_id !== taskId ||
+    task.status !== 'completed' ||
+    identityFields.some((key) => compact[key] != null && task[key] !== compact[key])
+  ) {
+    throw new Error(`Run detail does not match the completed task ${taskId}.`);
+  }
+  return task;
+}
+
+export async function waitForTaskTerminal(page, { taskId, server, timeoutMs = 120_000, fetchImpl = fetch }) {
   const started = Date.now();
   let backendUnreachableStreak = 0;
   while (Date.now() - started < timeoutMs) {
@@ -904,7 +930,8 @@ export async function waitForTaskTerminal(page, { taskId, server, timeoutMs = 12
         failure: state?.runIssues?.failure ?? null,
       };
     }, taskId);
-    if (observation?.run?.status === 'completed') return observation.run;
+    if (observation?.run?.status === 'completed')
+      return completedTaskDetail(observation.run, taskId, server, fetchImpl);
     if (['failed', 'cancelled'].includes(observation?.run?.status)) {
       throw new Error(
         `Task ${taskId} became ${observation.run.status}: ${observation.run.error ?? observation.run.message ?? ''}`,
@@ -928,7 +955,7 @@ export async function waitForTaskTerminal(page, { taskId, server, timeoutMs = 12
       backendUnreachableStreak = 0;
     }
     const receipt = await queueReceiptForTask(server, taskId);
-    if (receipt?.status === 'completed') return receipt;
+    if (receipt?.status === 'completed') return completedTaskDetail(receipt, taskId, server, fetchImpl);
     throwForTerminalReceipt(receipt, taskId);
     await delay(500);
   }
@@ -1534,6 +1561,7 @@ export function formOverridesForTemplate(template, args) {
     overrides.confirmedCommunityArtifact = String(args['confirmed-community-artifact']);
   }
   if (args['resource-mode']) overrides.resourceMode = String(args['resource-mode']);
+  if (args.dtype) overrides.dtype = args.dtype;
   if (args['quantization-mode']) overrides.quantizationMode = String(args['quantization-mode']);
   if (args['offload-mode']) {
     overrides.offloadMode = String(args['offload-mode']);
@@ -1615,6 +1643,22 @@ export function expectedOutputContractForCapture(runtimeTemplate, args) {
   // reviewed dependency media. They must still decode cleanly, but they are
   // not evidence that the parent public template met its locked release size.
   return args.sourceOnly ? {} : (runtimeTemplate.example?.expectedOutput ?? {});
+}
+
+export function verifyRequestedResourceSettings(provenance, args) {
+  const expected = {
+    dtype: args.dtype,
+    offloadMode: args['offload-mode'],
+    quantizationMode: args['quantization-mode'],
+  };
+  if (expected.offloadMode !== undefined) expected.autoOffload = expected.offloadMode !== 'none';
+  for (const [field, value] of Object.entries(expected)) {
+    if (value === undefined) continue;
+    const observed = provenance?.graph?.executionPlan?.[field];
+    if (observed !== value) {
+      throw new Error(`Saved run requested ${field}=${value} but recorded ${observed ?? 'no value'}.`);
+    }
+  }
 }
 
 export function preferredOutputRoleForTemplate(template) {
@@ -2653,6 +2697,7 @@ async function main() {
               `Template ${template.id} completed without a provenance file to record as resource evidence.`,
             );
           }
+          verifyRequestedResourceSettings(JSON.parse(readFileSync(provenancePath, 'utf8')), args);
           const qualification = spawnSync(process.execPath, [join(ROOT, 'scripts', 'resource-qualification.mjs')], {
             cwd: ROOT,
             encoding: 'utf8',

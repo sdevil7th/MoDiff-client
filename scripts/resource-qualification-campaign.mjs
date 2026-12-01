@@ -168,6 +168,8 @@ export function galleryArgsForResourceJob(job, args) {
     '--record-resource-qualification',
     '--resource-mode',
     'expert',
+    '--dtype',
+    job.dtype,
     '--offload-mode',
     job.offloadMode,
     '--quantization-mode',
@@ -194,11 +196,13 @@ function run(command, args, { inherit = false } = {}) {
 }
 
 function refreshCoverage({ inherit = false } = {}) {
-  const result = run('npm', ['run', 'release:qualification:generate'], { inherit });
-  if (result.error || result.status !== 0) {
-    throw new Error(
-      `Could not regenerate resource qualification coverage: ${result.error?.message ?? `exit ${result.status}`}.`,
-    );
+  for (const script of ['resource-qualification-report.mjs', 'release-candidate-report.mjs']) {
+    const result = run(process.execPath, [join(SCRIPT_DIR, script)], { inherit });
+    if (result.error || result.status !== 0) {
+      throw new Error(
+        `Could not regenerate ${script}: ${result.error?.message || result.stderr?.trim() || `exit ${result.status}`}.`,
+      );
+    }
   }
 }
 

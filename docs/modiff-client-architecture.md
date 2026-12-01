@@ -1497,6 +1497,13 @@ otherwise the run remains valid in Expert mode but its publication proof is
 explicitly unbound. Missing WebCrypto follows the same non-blocking/unbound
 path.
 
+Maintainers can preview outstanding resource workloads with
+`npm run release:resources:run -- --dry-run --include-quantized` in the client
+checkout. A pending job has a reference workload. Check the exact model's fit
+on the target host before running it. Each job passes its declared precision,
+offload mode and quantization to the Gallery runner. Registration compares
+those requests with the captured execution plan and reports any discrepancy.
+
 The Node release scripts keep family resource coverage and exact-route
 qualification separate. `live-proof-provenance.mjs` locks the route-binding
 hash and full model-set hash. The standard `resource-qualification.mjs` lane

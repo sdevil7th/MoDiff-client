@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { validateRunProvenance } from './live-proof-provenance.mjs';
 import { normalizeResourceRouteBinding, resourceRouteBindingHash } from './resource-route-binding.mjs';
 import { readReleaseRunProvenance } from './release-evidence-paths.mjs';
+import { sameResourceComponentSnapshots } from './resource-component-snapshots.mjs';
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const SCRIPT_DIR = dirname(SCRIPT_PATH);
@@ -212,7 +213,12 @@ export function validateResourceQualificationEvidence({ provenance, baseline, co
   }
   const baselineModelSetHash = baseline?.models?.hash ?? null;
   const modelSetHash = provenance?.models?.hash ?? null;
-  if ((modelSetHash || baselineModelSetHash) && (!modelSetHash || modelSetHash !== baselineModelSetHash)) {
+  if (
+    (modelSetHash || baselineModelSetHash) &&
+    (!modelSetHash ||
+      !baselineModelSetHash ||
+      (modelSetHash !== baselineModelSetHash && !sameResourceComponentSnapshots(baseline, provenance)))
+  ) {
     throw new Error('Resource proof does not use the locked template model set.');
   }
   const hasRouteBinding = provenance?.routeBinding !== undefined && provenance?.routeBinding !== null;

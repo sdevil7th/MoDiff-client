@@ -14,6 +14,225 @@ import {
   validateResourceQualificationEvidence,
 } from './resource-qualification.mjs';
 import { resourceRouteBindingHash } from './resource-route-binding.mjs';
+import { retainedImageFamilyEvidence } from './retained-image-resource-coverage.mjs';
+import { fixedSpeechResourcePlan } from './retained-speech-resource-coverage.mjs';
+
+test('speech placement requires the native owner, exact artifact and attested loader path', () => {
+  const repo = 'facebook/wav2vec2-base-960h';
+  const revision = '22aad52d435eb6dbaf354bdad9b0da84ce7d6156';
+  const proof = {
+    receipt: {
+      workflowId: 'HuggingFaceCTCSpeechRecognitionModel:speech_to_text',
+      taskId: 'test',
+      backendSourceFingerprint: 'src',
+      modelSet: [{ repoId: repo, revision }],
+      resourceCandidateId: null,
+    },
+    identity: {
+      fingerprint: 'src',
+      files: [
+        {
+          path: 'modules/HuggingFaceSpeech/main.py',
+          sha256: '9f8adda57d405b29c0340f492950fbc57b1bbdbd7979c3cb116ad110ff5c6345',
+        },
+        { path: 'utils/torch_utils.py', sha256: '7732c626f38cf6ddb6bf1ceecf71eba2df5b33f7e2eb6c8f248a49d2153501be' },
+      ],
+    },
+    run: {
+      task: {
+        task_id: 'test',
+        status: 'completed',
+        runtimeMeasurement: { device: 'cuda:0', backend: 'cuda' },
+        resourceCandidateId: null,
+        runtimeFingerprint: {
+          backendSource: { fingerprint: 'src' },
+          packages: { torch: '2.11.0+cu128', transformers: '5.18.0' },
+        },
+      },
+      outputs: [
+        {
+          resolvedExecutionInputs: {
+            nodes: [
+              {
+                module: 'modules.HuggingFaceSpeech',
+                action: 'LoadCTCSpeechRecognitionModel',
+                fields: {
+                  device: { value: 'cuda:0', source: 'literal' },
+                  dtype: { value: 'float32', source: 'literal' },
+                },
+              },
+            ],
+            summary: { repo, revision, dtype: 'float32', device: 'cuda:0', modelType: 'AutoModelForCTC' },
+          },
+        },
+      ],
+    },
+  };
+  assert.deepEqual(fixedSpeechResourcePlan(proof), {
+    dtype: 'float32',
+    device: 'cuda:0',
+    offloadMode: 'none',
+    quantizationMode: 'none',
+  });
+  for (const mutate of [
+    (f) => {
+      f.run.outputs[0].resolvedExecutionInputs.nodes.length = 0;
+    },
+    (f) => {
+      f.run.outputs[0].resolvedExecutionInputs.nodes[0].fields.dtype.value = 'float16';
+    },
+    (f) => {
+      f.identity.files[0].sha256 = 'b'.repeat(64);
+    },
+    (f) => {
+      f.identity.files.pop();
+    },
+    (f) => {
+      f.receipt.modelSet[0].revision = 'c'.repeat(40);
+    },
+    (f) => {
+      f.run.task.runtimeFingerprint.packages.transformers = 'unknown';
+    },
+    (f) => {
+      f.run.task.runtimeMeasurement.device = 'cpu';
+    },
+  ]) {
+    const changed = structuredClone(proof);
+    mutate(changed);
+    assert.throws(() => fixedSpeechResourcePlan(changed));
+  }
+});
+
+test('retained Expert measurements qualify only the declared reviewed workload', () => {
+  const modelType = 'DDIMPipeline';
+  const workflowId = modelType + ':unconditional_image';
+  const settings = { dtype: 'float32', quantizationMode: 'none', offloadMode: 'none', autoOffload: false };
+  const candidateId = 'manual-resource-v1:' + modelType + '|float32|none|none';
+  const task = {
+    graphHash: 'graph',
+    canonicalWorkflowHash: 'workflow',
+    capturedAt: '2026-11-14T06:55:56Z',
+    runtimeFingerprint: 'runtime',
+    backendContractFingerprint: 'contract',
+    backendSourceFingerprint: 'source',
+    executionDurationSeconds: 4,
+    peakMemoryBytes: 8192,
+  };
+  const receipt = {
+    ...task,
+    workflowId,
+    proofKind: 'real_backend_weights',
+    taskId: 'task',
+    modelSetHash: 'models',
+    outputHash: 'collection',
+    resourceCandidateId: candidateId,
+  };
+  const template = {
+    id: 'ddim_cifar10_preview',
+    canonicalWorkflowId: workflowId,
+    modelType,
+    exactModelRevision: 'org/model@' + 'f'.repeat(40),
+    graphHash: 'workflow',
+    resourceRecipes: { declaredRecipes: [settings] },
+  };
+  template.lastSuccessfulRealRun = {
+    ...task,
+    templateId: template.id,
+    evidenceMatch: 'current_reviewed_retained_recipe',
+    proofFormat: 'modiff.gallery.retained-template-provenance.v1',
+    modelRevision: template.exactModelRevision,
+    catalogTemplateLockHash: 'tpl_aa001122',
+    promptSettingsHash: 'ps_aabb1122',
+    mediaHash: 'pixels',
+  };
+  const evidenceSha256 = 'a'.repeat(64);
+  const fixture = {
+    template,
+    lock: {
+      workflowId,
+      retainedGraphHash: 'graph',
+      originalReceiptSha256: evidenceSha256,
+      reviewedCatalogLock: { templateLockHash: 'tpl_aa001122', promptSettingsHash: 'ps_aabb1122' },
+    },
+    registered: { ...receipt, evidenceSha256, evidenceBytes: 3, evidencePath: 'files/evidence.json' },
+    native: {
+      receipt,
+      descriptorBytes: Buffer.from('abc'),
+      provenance: {
+        modelRevision: template.exactModelRevision,
+        blockers: [],
+        output: { count: 1, collectionHash: 'collection', items: [{ decodedSha256: 'pixels' }] },
+        graph: {
+          executionPlan: {
+            ...settings,
+            source: 'executed-canonical-accounting-v1',
+            resolvedResourceMode: 'expert',
+            modelType,
+            device: 'cuda:0',
+          },
+        },
+        execution: {
+          resourceCandidateId: candidateId,
+          measurement: {
+            backend: 'cuda',
+            device: 'cuda:0',
+            elapsedSeconds: 4,
+            peakAllocatedBytes: 8192,
+            processRssBytes: 19200,
+          },
+        },
+      },
+    },
+  };
+  const result = retainedImageFamilyEvidence(fixture);
+  assert.equal(result.evidence.source, 'retained_canonical_workload');
+  assert.equal(result.evidence.peakMemoryBytes, 8192);
+  assert.equal(result.evidence.routeBindingHash, null);
+  for (const change of [
+    (f) => {
+      f.template.lastSuccessfulRealRun.graphHash = 'another-graph';
+    },
+    (f) => {
+      f.template.lastSuccessfulRealRun.mediaHash = 'other-pixels';
+    },
+    (f) => {
+      f.template.lastSuccessfulRealRun.promptSettingsHash = 'changed';
+    },
+    (f) => {
+      delete f.lock.reviewedCatalogLock.templateLockHash;
+      delete f.template.lastSuccessfulRealRun.catalogTemplateLockHash;
+    },
+    (f) => {
+      delete f.lock.reviewedCatalogLock.promptSettingsHash;
+      delete f.template.lastSuccessfulRealRun.promptSettingsHash;
+    },
+    (f) => {
+      f.template.exactModelRevision = 'other-model';
+    },
+    (f) => {
+      f.template.resourceRecipes.declaredRecipes = [];
+    },
+    (f) => {
+      f.native.provenance.execution.measurement.peakAllocatedBytes = 0;
+    },
+    (f) => {
+      f.native.provenance.graph.executionPlan.source = 'requested';
+    },
+    (f) => {
+      f.native.provenance.graph.executionPlan.offloadMode = 'model_cpu';
+    },
+    (f) => {
+      f.registered.evidenceSha256 = 'b'.repeat(64);
+    },
+    (f) => {
+      f.registered.taskId = 'another-task';
+    },
+  ]) {
+    const changed = structuredClone(fixture);
+    change(changed);
+    assert.throws(() => retainedImageFamilyEvidence(changed));
+  }
+});
 
 const backendSourceFiles = [{ path: 'main.py', sha256: 'c'.repeat(64) }];
 const backendSourceGitCommit = 'd'.repeat(40);

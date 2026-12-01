@@ -35,6 +35,7 @@ import {
   parseArgs,
   prepareRuntimeForTemplate,
   requireAppDownloadsIdle,
+  verifyRequestedResourceSettings,
   runWithGalleryBrowserRecovery,
   shouldPrepareRuntimeForTemplate,
   taskProgressFingerprint,
@@ -1259,6 +1260,30 @@ test('blocked-template registrar lookup is forwarded only by explicit qualificat
   );
 });
 
+test('a precision-only resource check applies the requested dtype to the template', () => {
+  const args = parseArgs(['node', 'runner', '--record-resource-qualification', '--dtype', 'float16']);
+  const result = formOverridesForTemplate({ mode: 'text_to_image', dtype: 'float32' }, args);
+  assert.deepEqual(result.overrides, { dtype: 'float16' });
+  assert.throws(() => parseArgs(['node', 'runner', '--dtype', 'invalid']), /dtype/);
+});
+
+test('resource capture rejects an unobserved or different requested setting before registration', () => {
+  const args = { dtype: 'float16', 'offload-mode': 'model_cpu', 'quantization-mode': 'none' };
+  const plan = { dtype: 'float16', offloadMode: 'model_cpu', autoOffload: true, quantizationMode: 'none' };
+  verifyRequestedResourceSettings({ graph: { executionPlan: plan } }, args);
+  for (const [key, value] of Object.entries({
+    dtype: 'float32',
+    offloadMode: 'none',
+    autoOffload: false,
+    quantizationMode: undefined,
+  })) {
+    assert.throws(
+      () => verifyRequestedResourceSettings({ graph: { executionPlan: { ...plan, [key]: value } } }, args),
+      /requested/,
+    );
+  }
+});
+
 test('resource qualification capture is a single non-publishing locked-workload run', () => {
   const args = parseArgs([
     'node',
@@ -1282,7 +1307,7 @@ test('resource qualification capture is a single non-publishing locked-workload 
 test('resource qualification requires an explicit recipe override', () => {
   assert.throws(
     () => parseArgs(['node', 'runner', '--template', 'flux_schnell_text_to_image', '--record-resource-qualification']),
-    /requires an explicit resource, offload, or quantization override/,
+    /requires an explicit precision, resource, offload, or quantization override/,
   );
 });
 
@@ -1639,6 +1664,49 @@ test('gallery runner waits for the attributed task terminal receipt after media 
   const terminal = await waitForTaskTerminal(page, { taskId: 'task-proof', timeoutMs: 1000 });
   assert.equal(terminal.status, 'completed');
   assert.equal(terminal.task_id, 'task-proof');
+});
+
+test('gallery capture retrieves the executed snapshot once after a compact completion', async () => {
+  const compact = {
+    task_id: 'sample',
+    status: 'completed',
+    sid: 'session',
+    attempt_index: 0,
+    client_run_id: 'request',
+    run_input_hash: 'inputs',
+    has_workflow_snapshot: true,
+  };
+  const full = { ...compact, workflow_snapshot: { nodes: [{ id: 'model' }] } };
+  const page = { evaluate: async () => ({ run: compact }) };
+  const calls = [];
+  const options = {
+    taskId: compact.task_id,
+    server: 'http://127.0.0.1:8088',
+    fetchImpl: async (url) => {
+      calls.push(String(url));
+      return Response.json({ task: full });
+    },
+  };
+  assert.deepEqual(await waitForTaskTerminal(page, options), full);
+  assert.deepEqual(calls, ['http://127.0.0.1:8088/runs/sample']);
+  for (const mismatch of [
+    { task_id: 'other' },
+    { attempt_index: 1 },
+    { run_input_hash: 'other' },
+    { status: 'running' },
+  ]) {
+    await assert.rejects(
+      waitForTaskTerminal(page, {
+        ...options,
+        fetchImpl: async () => Response.json({ task: { ...full, ...mismatch } }),
+      }),
+      /does not match the completed task/,
+    );
+  }
+  assert.deepEqual(
+    await waitForTaskTerminal(page, { ...options, fetchImpl: async () => new Response(null, { status: 404 }) }),
+    compact,
+  );
 });
 
 test('gallery runner rejects cached audio/video generation receipts as vacuous duplicates', () => {

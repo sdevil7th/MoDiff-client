@@ -294,6 +294,45 @@ workload, declared resource recipe and native measurements. Family qualification
 does not grant the separate exact-route two-proof lane, hardware qualification,
 Auto admission, visual approval or publication authority.
 
+For a native modular image run, the Gallery recorder requests the completed task
+detail when the queue has omitted the executed workflow. It checks the task and
+attempt identity before using that snapshot. An archived full detail can be
+replayed against the original output and execution events.
+
+One file-backed comparison is available for native text-to-image component
+loading. Its reviewed anchors are in `scripts/resource-component-anchors.json`.
+To add an anchor, compare both complete, independently hashed local inventories
+with the immutable upstream tree. Verify each LFS size and SHA-256 against its
+pointer. For an ordinary Git blob, verify its Git object ID before computing
+its SHA-256. Record the original baseline model-set hash and the SHA-256 of the
+name-sorted JSON array of `[relativePath, size, sha256]` rows for that baseline.
+This binds the original subset even if a candidate supplies two altered lists.
+The current comparison checks the native five-action graph and its loader on
+both machines. It permits differences confined to root illustrations and a
+standalone root safetensors file because this loader selects only named
+component subfolders from `model_index.json`. Source or component overrides,
+alternate indexes and additional model inputs require independent review.
+
+For the retained DDIM, DDPM, Consistency and PixArt Sigma PAG image templates,
+the family report can also replay the original canonical execution evidence.
+It joins the reviewed template settings and decoded image to the pinned task
+descriptor and checks its executed Expert settings and terminal GPU memory and
+time measurements. The manual candidate ID is derived from those controls.
+This contributes one matching family configuration per observation. The
+independent exact-route and physical-platform qualifications keep their own
+evidence requirements.
+
+The retained Whisper Tiny and Wav2Vec2 speech-to-text runs record the dtype and
+device at the executed loader, GPU peak and elapsed time. Their resident,
+unquantized family recipes also depend on the reviewed process-source hashes.
+Both loaders pass the explicit dtype to Transformers and move the whole model
+to the recognizer device. The pinned Hub configurations for
+`openai/whisper-tiny@169d4a4341b33bc18d8881c4b69c2e104e1cc0af` and
+`facebook/wav2vec2-base-960h@22aad52d435eb6dbaf354bdad9b0da84ce7d6156`
+have no quantization configuration. The report identifies this source-backed
+evidence separately and preserves the original null Auto candidate ID. It
+replays the private WAV and transcript evidence locally.
+
 Resource contracts distinguish the legacy catalog family from the selected
 backend execution class. `resourceRecipes.executionModelType` comes from the
 template's declared selection; an absent selection preserves the legacy type.
