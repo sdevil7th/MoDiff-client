@@ -13,6 +13,7 @@ import { readRetainedDirectResourceCoverage } from './retained-direct-resource-c
 import { readRetainedLoaderResourceCoverage } from './retained-loader-resource-coverage.mjs';
 import { readUpscalerResourceObservations } from './upscaler-resource-observations.mjs';
 import { readNativeVideoResourceObservations } from './native-video-resource-observations.mjs';
+import { readLayerResourceComparisons } from './native-layer-resource-observations.mjs';
 import { readNativeMusicResourceObservations } from './native-music-resource-observations.mjs';
 import { readNativeFirstLastResourceObservations } from './native-flf-resource-observations.mjs';
 import { readPrivateImageResourceBenchmarks } from './private-image-resource-benchmark.mjs';
@@ -247,6 +248,7 @@ if (existsSync(canonicalRegistry)) {
     readUpscalerResourceObservations,
     readNativeVideoResourceObservations,
     readNativeMusicResourceObservations,
+    readLayerResourceComparisons,
     readNativeFirstLastResourceObservations,
     readPrivateImageResourceBenchmarks,
   ]) {

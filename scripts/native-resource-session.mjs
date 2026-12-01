@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 
 // Tie the submitted graph to a single fresh Expert task and its terminal output.
-export function checkNativeResourceSession({ request, ack, events, raw }, { originalTaskId, type, displayType }) {
+export function checkNativeResourceSession(
+  { request, ack, events, raw },
+  { originalTaskId, type, displayType, expectedMediaCount = 1 },
+) {
   const { task, outputs } = raw;
   assert.notEqual(task.task_id, originalTaskId);
   assert.equal(task.status, 'completed');
@@ -46,6 +49,7 @@ export function checkNativeResourceSession({ request, ack, events, raw }, { orig
   assert.equal(output.displayType, displayType);
   assert.equal(output.modelType, type);
   assert.equal(output.attemptIndex, 0);
-  assert.equal(output.mediaItems.length, 1);
+  assert.ok(Number.isSafeInteger(expectedMediaCount) && expectedMediaCount > 0);
+  assert.equal(output.mediaItems.length, expectedMediaCount);
   return { task, output };
 }

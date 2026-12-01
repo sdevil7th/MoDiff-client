@@ -47,7 +47,7 @@ function chainOwners(api) {
   return path;
 }
 
-function verifyLayerInputs(output, api, path, input) {
+export function verifyLayerInputs(output, api, path, input) {
   const [, , loaderId, sourceId, splitId, previewId] = path;
   const inputReceipt = output.resolvedExecutionInputs;
   assert.equal(inputReceipt.schemaVersion, 1);
@@ -257,7 +257,7 @@ export async function readLayerDecompositionEvidence({
   };
 }
 
-async function verifyLayerCollection(output, refs, layers, read) {
+export async function verifyLayerCollection(output, refs, layers, read) {
   assert.equal(refs.length, layers.length);
   assert.equal(output.mediaItems.length, layers.length);
   const hashes = output.mediaItems.map(({ mediaHash }) => mediaHash);
