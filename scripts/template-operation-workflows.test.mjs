@@ -653,10 +653,12 @@ test('modular Expert quantization survives template creation, Model Setup groupi
         row.spec,
         model,
       );
+    const device = declaredFixtureDevice(row);
     const expert = {
       resourceMode: 'expert',
+      device,
       quantizationMode: 'bnb_4bit',
-      offloadMode: 'model_cpu',
+      offloadMode: device.startsWith('cuda') ? 'model_cpu' : 'none',
       dtype: 'bfloat16',
     };
     const exportSaved = (graph) =>
@@ -679,6 +681,12 @@ test('modular Expert quantization survives template creation, Model Setup groupi
     assert.equal(suppliers.length, 1);
     const supplier = suppliers[0];
     const loader = saved.find((node) => node.action === 'ModelsLoader');
+    assert.equal(loader.params.device.value, device);
+    assert.equal(loader.params.offload_mode.value, expert.offloadMode);
+    assert.throws(
+      () => exportSaved(build({ ...expert, device: 'cpu:0', offloadMode: 'model_cpu' })),
+      /cannot use model_cpu offload/,
+    );
     assert.deepEqual(supplier.params.model_id.value, loader.params.repo_id.value);
     assert.equal(loader.params.quant_config.sourceKey, 'quantization_config');
     assert.ok(loader.params.quant_config.sourceId);
