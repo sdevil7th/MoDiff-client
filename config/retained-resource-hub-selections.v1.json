@@ -2840,5 +2840,91 @@
         "d51dca0073366a675108d5b83c3b7ef941cf2214c9a1c95c23f1e9a228ddbdb0"
       ]
     ]
+  },
+  {
+    "repoId": "black-forest-labs/FLUX.1-Fill-dev",
+    "revision": "358293da0354175698b67ec8299acf928313a78a",
+    "originalModelSetHash": "sha256:model-set-v1:118498220507d2a1f512ea90d8b7169edbcab5b42779cb00c848d2f49a4c62f3",
+    "v2Baseline": {
+      "templateId": "flux_fill_inpaint",
+      "taskId": "olRjZcELAOH1",
+      "proofLockHash": "sha256:live-proof-lock-v1:a18c87c4d63375d9400f0df10be53ada6fba1a4699276bf4e731535496246c51",
+      "referenceSha256": "sha256:ab9a13d4f13838b0744e4fb8a6636d6dce0c2ad723c98c745e61ac38ed6fda23",
+      "originalInstall": {
+        "repoId": "black-forest-labs/FLUX.1-Fill-dev",
+        "revision": "358293da0354175698b67ec8299acf928313a78a",
+        "fingerprint": "sha256:3fab04376ef80baa475b79ea6548f07c2fb7ce909d9ebdec1880fd36b5d9ab03",
+        "size": 33916013136,
+        "classes": [
+          "AutoencoderKL",
+          "CLIPTextModel",
+          "FlowMatchEulerDiscreteScheduler",
+          "FluxFillPipeline",
+          "FluxTransformer2DModel",
+          "T5EncoderModel"
+        ],
+        "reason": "All sharded weight index references are present."
+      }
+    },
+    "files": [
+      [".gitattributes", 1571, "bb9ab5a8fee2bc0fbd8b8508b0d2695ab108e69e72719ce2ba4c56fb0daf74f3"],
+      ["LICENSE.md", 18621, "6f7b3d94ddd94380a4dc2d1211ed57883d320dea96f4393b34d4a454041029e1"],
+      ["README.md", 4096, "0e2e7313d0db6bcf94078a953b51ad8d05b5c69c9081c8184abed4de8f290c19"],
+      ["model_index.json", 540, "bad7cc444351a432f8d981b508e1cb569545a6078a9274b0a72a06a6e25d089a"],
+      ["scheduler/scheduler_config.json", 299, "6b5905c111d5e61acd8a0c91938dae5f0838f1e4c860f96d95ddbf4652d4e29e"],
+      ["text_encoder/config.json", 561, "204a02c78f2a8de3da946187559681c77a688d2fa9db41e9b3b955ee644e5c72"],
+      ["text_encoder/model.safetensors", 246144352, "893d67a23f4693ed42cdab4cbad7fe3e727cf59609c40da28a46b5470f9ed082"],
+      ["text_encoder_2/config.json", 741, "eb1bbf7f5b360baf88505d979fc02b47f7e82603639eb1835cdd2447b784cfb3"],
+      [
+        "text_encoder_2/model-00001-of-00002.safetensors",
+        4994582224,
+        "ec87bffd1923e8b2774a6d240c922a41f6143081d52cf83b8fe39e9d838c893e"
+      ],
+      [
+        "text_encoder_2/model-00002-of-00002.safetensors",
+        4530066360,
+        "a5640855b301fcdbceddfa90ae8066cd9414aff020552a201a255ecf2059da00"
+      ],
+      [
+        "text_encoder_2/model.safetensors.index.json",
+        19885,
+        "3bacec0f0cf392399d4a385908f67dd73df99c9e9cfee669f148858ba9fbdb0a"
+      ],
+      ["tokenizer/merges.txt", 524619, "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a"],
+      ["tokenizer/special_tokens_map.json", 588, "2cdb3b8331a60c92fc1e55a13e9fd61fd2293c5a51275fdcccd62b780052530e"],
+      ["tokenizer/tokenizer_config.json", 705, "6bdcee9ccce2a16ca2b4c0c5ed00b42c50ea225f4472a8c4c1e963a2902c2881"],
+      ["tokenizer/vocab.json", 1059962, "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349"],
+      ["tokenizer_2/special_tokens_map.json", 2543, "7a1985a994c41886db38c719d2a3d2f40606663cc19d7c5d6a85d349320e06d2"],
+      ["tokenizer_2/spiece.model", 791656, "d60acb128cf7b7f2536e8f38a5b18a05535c9e14c7a355904270e15b0945ea86"],
+      ["tokenizer_2/tokenizer.json", 2424235, "f5dfec163765e18e270537fe896c49f5fad74db1525641d9b255a3008b999596"],
+      ["tokenizer_2/tokenizer_config.json", 20817, "1a3d2db64215ed77854dd4208aac5f8361c1b5471cabd19c0ef1472d1a895eb0"],
+      ["transformer/config.json", 393, "d2fed8083b78160ed165899818f0f274f415c3bd188f6a85a8ba90e5ff733a5d"],
+      [
+        "transformer/diffusion_pytorch_model-00001-of-00003.safetensors",
+        9985006384,
+        "4cef6b166b2163ba9a01ccb68bf53054556852b69b32c0565dfe0741d28982d7"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00002-of-00003.safetensors",
+        9949328904,
+        "cd99fdd45ac404a9c98c939bdc986647cd5160ca48b8e679e81d3d59c2b9a1e0"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00003-of-00003.safetensors",
+        3870584832,
+        "ed878852603579083b4a4ea80544504faca9f42ebd41aaa103c3023ee2ebfbd5"
+      ],
+      [
+        "transformer/diffusion_pytorch_model.safetensors.index.json",
+        121262,
+        "9717b32f6bc87a97e4c68fd5dd0c9e5088e4c33cad4ac90414ae9f9e8b7a89b3"
+      ],
+      ["vae/config.json", 774, "cf221e3f010a878b61ce41922fc875696cc0c8151004988a765396a9246262c3"],
+      [
+        "vae/diffusion_pytorch_model.safetensors",
+        335306212,
+        "8c717328c8ad41faab2ccfd52ae17332505c6833cf176aad56e7b58f2c4d4c94"
+      ]
+    ]
   }
 ]
