@@ -422,6 +422,13 @@ size and SHA-256. The reader follows the source through normalization to the gen
 ordered execution path. Moving that file to a different machine preserves its identity only while
 the role, bytes, wiring and remaining workload agree. A changed graph needs a fresh reference.
 
+The Wan TI2V and ACE-Step soundtrack comparison varies placement on the video loader and its
+own execution recipe. Both models must match the original pinned file inventories. The audio
+loader stays on model CPU offload. The reader follows each generator to the same video export,
+including audio duration fitting, and checks fresh execution and the audio sampler's effective
+controls. The encoded file must decode with the original video timing and audio format. GPU peak
+and elapsed time describe the complete two-model workflow.
+
 Private Windows audio comparisons validate the active step and guidance settings at the sampler, the
 completed task, measured GPU peak, and the decoded WAV’s channels, sample rate and duration against
 the original run. The reader distinguishes resident and sequential placement. AudioLDM2 uses float16.

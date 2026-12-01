@@ -24,6 +24,7 @@ import { checkedResourceInstall } from './retained-resource-snapshots.mjs';
 import { canonicalTemplateInputRole } from './template-default-inputs.mjs';
 import { normalizedResourceInputGraph } from './resource-file-inputs.mjs';
 import { reviewedVideoUpscaler } from './retained-video-upscaler-dependency.mjs';
+import { retainedSoundtrackModels, videoSoundtrackOwners } from './retained-video-soundtrack.mjs';
 import { normalizeAnimationInputGraph } from './retained-video-conditioning.mjs';
 import { checkRegisteredImageConditioningReference } from './registered-image-conditioning-reference.mjs';
 
@@ -39,14 +40,15 @@ const readJson = (path) => JSON.parse(readFileSync(path, 'utf8'));
 
 // Only the values of these three *owned* controls may vary. The wires, other
 // controls (including attention and cache), model selection and seed stay locked.
-export function retainedResourceGraphSignature(graph) {
+export function retainedResourceGraphSignature(graph, fixedSoundtrack = false) {
   const nodes = graph?.nodes;
   assert.ok(Array.isArray(nodes) && nodes.length, 'Missing original executable graph.');
-  const loader = nodes.filter((n) => n.action === 'LoadPipeline' && loaders.has(n.module));
+  const primary = fixedSoundtrack ? videoSoundtrackOwners(graph).primary : undefined;
+  const loader = primary ? [primary.loader] : nodes.filter((n) => n.action === 'LoadPipeline' && loaders.has(n.module));
   assert.equal(loader.length, 1, 'A single generic pipeline resource owner is required.');
-  const recipes = nodes.filter(
-    (n) => n.module === 'modules.DiffusersRuntime' && n.action === 'DiffusersExecutionRecipe',
-  );
+  const recipes = primary
+    ? [primary.recipe]
+    : nodes.filter((n) => n.module === 'modules.DiffusersRuntime' && n.action === 'DiffusersExecutionRecipe');
   assert.equal(recipes.length, 1, 'A single execution recipe is required.');
   const link = loader[0].params.execution_recipe;
   assert.ok(
@@ -137,7 +139,8 @@ export function assertRetainedResourceGraph(baseline, graph, inputs = []) {
     assert.equal(before.byteSize, after.byteSize);
     compared = retainedInputGraph(graph, after);
   } else assert.equal(inputs.length, 0, 'This retained workload has no external file inputs.');
-  if (retainedResourceGraphSignature(compared) === baseline.graphSignature) return;
+  if (retainedResourceGraphSignature(compared, Boolean(baseline.auxiliarySoundtrack)) === baseline.graphSignature)
+    return;
   const original = baseline.graph?.canonicalGraph;
   const changes = [];
   if (original) {
@@ -168,14 +171,15 @@ export function assertRetainedResourceGraph(baseline, graph, inputs = []) {
   );
 }
 
-export function assertRetainedOffloadSettings(graph, recipe) {
-  const loader = graph.nodes.find((n) => n.action === 'LoadPipeline' && loaders.has(n.module));
-  const owner = graph.nodes.find(
-    (n) => n.module === 'modules.DiffusersRuntime' && n.action === 'DiffusersExecutionRecipe',
-  );
-  const quant = graph.nodes.filter(
-    (n) => n.module === 'modules.DiffusersRuntime' && n.action === 'PipelineQuantizationConfigV2',
-  );
+export function assertRetainedOffloadSettings(graph, recipe, fixedSoundtrack = false) {
+  const primary = fixedSoundtrack ? videoSoundtrackOwners(graph).primary : undefined;
+  const loader = primary?.loader ?? graph.nodes.find((n) => n.action === 'LoadPipeline' && loaders.has(n.module));
+  const owner =
+    primary?.recipe ??
+    graph.nodes.find((n) => n.module === 'modules.DiffusersRuntime' && n.action === 'DiffusersExecutionRecipe');
+  const quant = primary
+    ? [primary.quant]
+    : graph.nodes.filter((n) => n.module === 'modules.DiffusersRuntime' && n.action === 'PipelineQuantizationConfigV2');
   assert.equal(quant.length, 1, 'One explicit quantization configuration is required.');
   assert.equal(quant[0].params.backend?.value, 'none', 'Quantized resource tests require separate validation.');
   assert.equal(recipe.quantizationMode, 'none');
@@ -205,7 +209,7 @@ export async function guardRetainedResourceSubmission({
       assert.ok(!checked, 'Expected exactly one submitted graph.');
       const graph = canonicalGraphIdentity(route.request().postDataJSON()).canonicalGraph;
       assertRetainedResourceGraph(baseline, graph, inputs);
-      assertRetainedOffloadSettings(graph, recipe);
+      assertRetainedOffloadSettings(graph, recipe, Boolean(baseline.auxiliarySoundtrack));
       checked = true;
     } catch (error) {
       failure = error;
@@ -237,7 +241,7 @@ export function projectRetainedResourceBaseline(
   job,
   bundle,
   runtime,
-  { allowVideoUpscaler = false, allowAnimationInputs = false, allowMotion = false } = {},
+  { allowVideoUpscaler = false, allowAnimationInputs = false, allowMotion = false, allowSoundtrack = false } = {},
 ) {
   const { template, lock, native } = job;
   const { evidence: descriptor, evidenceRoot, receipt } = native;
@@ -279,6 +283,14 @@ export function projectRetainedResourceBaseline(
   const motionModels = motionFamily
     ? retainedMotionModels(motionFamily, identity.canonicalGraph, expected, observedModels)
     : null;
+  const soundtrackModels =
+    allowSoundtrack &&
+    template.modelType === 'WanTI2VPipeline' &&
+    template.canonicalWorkflowId === 'WanTI2VPipeline:text_to_video' &&
+    observedModels.length === 2
+      ? retainedSoundtrackModels(identity.canonicalGraph, expected, observedModels)
+      : null;
+  const modeledBranches = motionModels ?? soundtrackModels;
   assert.ok(
     Array.isArray(evidence.inputs) &&
       (withAnimation ? evidence.inputs.length === 3 : evidence.inputs.length <= (motionFamily ? 2 : 1)),
@@ -288,18 +300,18 @@ export function projectRetainedResourceBaseline(
     allowVideoUpscaler && template.modelType === 'WanVACEPipeline' && evidence.modelObservations?.length === 2;
   assert.equal(
     evidence.modelObservations?.length,
-    motionModels?.length ?? (needsUpscaler ? 2 : 1),
+    modeledBranches?.length ?? (needsUpscaler ? 2 : 1),
     'The comparison requires one complete observation for every selected model.',
   );
-  const payload = motionModels
-    ? observedModels.find((raw) => raw.models.some((m) => m.repoId === motionModels[0].resourceInstall.repoId))
+  const payload = modeledBranches
+    ? observedModels.find((raw) => raw.models.some((m) => m.repoId === modeledBranches[0].resourceInstall.repoId))
     : observedModels[0];
   assert.equal(
     expected.length,
-    motionModels?.length ?? (needsUpscaler ? 2 : 1),
+    modeledBranches?.length ?? (needsUpscaler ? 2 : 1),
     'Multiple model snapshots need their own reviewed binding.',
   );
-  const { repoId, revision } = motionModels?.[0].resourceInstall ?? expected[0];
+  const { repoId, revision } = modeledBranches?.[0].resourceInstall ?? expected[0];
   assert.equal(payload.models.filter((m) => m.installed && m.repoId === repoId).length, 1);
   const model = selectInstalledModelIdentity(payload, repoId);
   assert.equal(model?.selectedRevision, revision);
@@ -389,6 +401,7 @@ export function projectRetainedResourceBaseline(
         : inputItems.length
           ? retainedInputGraph(graph, inputItems[0])
           : graph,
+    Boolean(soundtrackModels),
   );
   return {
     format: RETAINED_BASELINE,
@@ -405,6 +418,7 @@ export function projectRetainedResourceBaseline(
     resourceInstall: checkedResourceInstall(payload, repoId),
     ...(motionFamily ? { motionFamily, motionModels } : {}),
     ...(auxiliaryUpscaler ? { auxiliaryUpscaler } : {}),
+    ...(soundtrackModels ? { auxiliarySoundtrack: soundtrackModels[1] } : {}),
     ...(withAnimation ? { animationInputRoles: true } : {}),
     inputs: { count: inputItems.length, hash: sha256Value('input-artifacts-v1', inputItems), items: inputItems },
     graph: { canonicalGraph: graph },
@@ -462,6 +476,7 @@ export async function readResourceWorkloadBaseline({
   allowVideoUpscaler = false,
   allowAnimationInputs = false,
   allowMotion = false,
+  allowSoundtrack = false,
 }) {
   if (referenceSha256 !== undefined)
     return readRegisteredResourceReference({ clientRoot, backendRoot, template, referenceSha256 });
@@ -481,7 +496,12 @@ export async function readResourceWorkloadBaseline({
     matches[0],
     () => true,
     (job) =>
-      projectRetainedResourceBaseline(job, bundle, catalog, { allowVideoUpscaler, allowAnimationInputs, allowMotion }),
+      projectRetainedResourceBaseline(job, bundle, catalog, {
+        allowVideoUpscaler,
+        allowAnimationInputs,
+        allowMotion,
+        allowSoundtrack,
+      }),
   );
   assert.equal(results.length, 1, 'No unique verified original workload.');
   return results[0];

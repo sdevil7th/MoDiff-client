@@ -1,4 +1,5 @@
-import { isMotionPipeline, verifiedMotionCheckpoint, checkMotionConsumption } from './retained-motion-resource.mjs';
+import { isMotionPipeline, checkMotionConsumption } from './retained-motion-resource.mjs';
+import { checkSoundtrackExecution } from './retained-video-soundtrack.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -14,7 +15,11 @@ import {
   assertRetainedResourceGraph,
   readResourceWorkloadBaseline,
 } from './retained-resource-baseline.mjs';
-import { checkedResourceInstall, sameRetainedInstalledSnapshot } from './retained-resource-snapshots.mjs';
+import {
+  checkedResourceInstall,
+  sameRetainedInstalledSnapshot,
+  verifiedAuxiliaryCheckpoint,
+} from './retained-resource-snapshots.mjs';
 import { verifiedVideoUpscalerModelSet } from './retained-video-upscaler-dependency.mjs';
 import { projectWanVideoStages } from './retained-wan-video-stages.mjs';
 import { animationRoles, checkAnimationConsumption } from './retained-video-conditioning.mjs';
@@ -108,6 +113,7 @@ const audioContract = {
   media: 'audio',
 };
 function workloadContract(modelType, task) {
+  if (modelType === 'WanTI2VPipeline') return { ...videoContract, modes: ['none', 'model_cpu'] };
   if (modelType === 'LattePipeline') return { ...videoContract, dtype: 'float16' };
   if (modelType === 'WanVideoPipeline')
     return {
@@ -177,8 +183,9 @@ export function checkVideoResourceExecution(
   assert.ok(contract.modes.includes(mode));
   const plan = { dtype: contract.dtype, offloadMode: mode, quantizationMode: 'none' };
   const canonical = canonicalGraphIdentity(graph).canonicalGraph;
+  if (modelType === 'WanTI2VPipeline') assert.ok(baseline.auxiliarySoundtrack);
   assertRetainedResourceGraph(baseline, canonical, inputs);
-  assertRetainedOffloadSettings(canonical, plan);
+  assertRetainedOffloadSettings(canonical, plan, Boolean(baseline.auxiliarySoundtrack));
   const completion = events.filter((e) => e.type === 'graph_completed');
   assert.equal(completion.length, 1);
   const [terminal] = completion;
@@ -266,8 +273,10 @@ export function checkVideoResourceExecution(
         : single('modules.Video', ['Export', 'ExportWithAudio']);
   assert.equal(delivery.nodeId, output.nodeId);
   if (['modules.DiffusersVideo', 'modules.DiffusersImage'].includes(contract.module)) {
-    const owner = single('modules.DiffusersRuntime', ['DiffusersExecutionRecipe']);
-    assert.deepEqual(owner.fields.offload_mode, { source: 'literal', value: mode });
+    const recipeFields = baseline.auxiliarySoundtrack
+      ? checkSoundtrackExecution(graph, observed, events)
+      : single('modules.DiffusersRuntime', ['DiffusersExecutionRecipe']).fields;
+    assert.deepEqual(recipeFields.offload_mode, { source: 'literal', value: mode });
     if (!placementDuringLoad.has(modelType))
       assert.ok(
         events.some(
@@ -463,6 +472,7 @@ export async function readNativeVideoResourceObservations(context) {
       ...context,
       template,
       allowVideoUpscaler: true,
+      allowSoundtrack: true,
       allowAnimationInputs: true,
       allowMotion: true,
     });
@@ -540,12 +550,14 @@ export async function readNativeVideoResourceObservations(context) {
         }),
         'Current installed files do not match the pinned original model.',
       );
-    const installedModels = baseline.motionFamily
+    const auxiliaryModels =
+      baseline.motionModels?.slice(1) ?? (baseline.auxiliarySoundtrack ? [baseline.auxiliarySoundtrack] : []);
+    const installedModels = auxiliaryModels.length
       ? modelSetIdentity([
           current.items[0],
-          ...baseline.motionModels
-            .slice(1)
-            .map((m, i) => verifiedMotionCheckpoint(m, read('auxiliaryInstall' + i), read('auxiliaryInventory' + i))),
+          ...auxiliaryModels.map((m, i) =>
+            verifiedAuxiliaryCheckpoint(m, read('auxiliaryInstall' + i), read('auxiliaryInventory' + i)),
+          ),
         ])
       : baseline.auxiliaryUpscaler
         ? verifiedVideoUpscalerModelSet(
@@ -577,6 +589,10 @@ export async function readNativeVideoResourceObservations(context) {
       assert.equal(decoded.durationSeconds, reference.durationSeconds);
       assert.deepEqual(technicalMediaErrors(decoded, baseline.template.expectedOutput, kind), []);
     } else {
+      if (baseline.auxiliarySoundtrack) {
+        assert.ok(original[0].decodedOutput.audio?.channels > 0);
+        assert.equal(decoded.hasAudio, true);
+      }
       const errors = technicalResourceVideoErrors(
         decoded,
         baseline.template.expectedOutput,

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { modelSetIdentity } from './live-proof-provenance.mjs';
+import { modelSetIdentity, selectInstalledModelIdentity } from './live-proof-provenance.mjs';
 import archives from '../config/retained-resource-hub-selections.v1.json' with { type: 'json' };
 
 // The recorded app download intent for Cloudbreak lists 43 files. Check the
@@ -25,6 +25,19 @@ export function checkedResourceInstall(payload, repoId) {
     classes: [...row.classNames].sort(),
     reason: row.installReason,
   };
+}
+
+export function verifiedAuxiliaryCheckpoint(original, payload, inventory) {
+  const repo = original.resourceInstall.repoId;
+  const models = modelSetIdentity([selectInstalledModelIdentity(payload, repo)]);
+  assert.ok(
+    sameRetainedInstalledSnapshot(
+      { format: 'modiff.reviewed-resource-workload.v1', ...original },
+      { models, resourceInstall: checkedResourceInstall(payload, repo), resourceSnapshotInventory: inventory },
+    ),
+    'Auxiliary model installation differs from the reviewed checkpoint.',
+  );
+  return models.items[0];
 }
 
 export function sameRetainedInstalledSnapshot(baseline, candidate) {

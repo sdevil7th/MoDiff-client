@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { modelSetIdentity, selectInstalledModelIdentity } from './live-proof-provenance.mjs';
-import { checkedResourceInstall, sameRetainedInstalledSnapshot } from './retained-resource-snapshots.mjs';
+import { checkedResourceInstall } from './retained-resource-snapshots.mjs';
 
 const primary = ['stable-diffusion-v1-5/stable-diffusion-v1-5', '451f4fe16113bff5a5d2269ed5ad43b0592e9a14'];
 const motion = ['guoyww/animatediff-motion-adapter-v1-5-2', '6167b88ffe39b4441fdf2113e77b99a6f56b7906'];
@@ -124,19 +124,6 @@ export function normalizeMotionInputs(graph, family, source, inputs) {
   return copy;
 }
 export const motionSourceRoles = (graph, family) => rolePaths(graph, family).map(({ role, path }) => ({ role, path }));
-export function verifiedMotionCheckpoint(original, payload, inventory) {
-  const repo = original.resourceInstall.repoId,
-    models = modelSetIdentity([selectInstalledModelIdentity(payload, repo)]);
-  const resourceInstall = checkedResourceInstall(payload, repo);
-  assert.ok(
-    sameRetainedInstalledSnapshot(
-      { format: 'modiff.reviewed-resource-workload.v1', ...original },
-      { models, resourceInstall, resourceSnapshotInventory: inventory },
-    ),
-  );
-  return models.items[0];
-}
-
 export function checkMotionConsumption(graph, family, inputs, observed, events) {
   const loader = observed.nodes.find((n) => n.module === 'modules.DiffusersVideo' && n.action === 'LoadPipeline');
   const generator = observed.nodes.find((n) => n.module === 'modules.DiffusersVideo' && n.action === 'Generate');
