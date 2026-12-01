@@ -1992,12 +1992,17 @@ def command_download(args: argparse.Namespace) -> int:
         )
     manifest = assert_remote_manifest_matches(repo_id, revision)
     _, _, snapshot_download = require_hub()
+    from huggingface_hub import is_offline_mode
+
     snapshot = Path(
         snapshot_download(
             repo_id=repo_id,
             repo_type="dataset",
             revision=revision,
             token=False,
+            # Older or transferred snapshots can lack a cached tree listing.
+            # Skip the remote listing offline and check the bytes below.
+            local_files_only=is_offline_mode(),
             allow_patterns=["template-gallery/**", "_modiff/template-assets.v1.json"],
         )
     )

@@ -5,6 +5,11 @@ while Git contains only code, metadata, and SHA-256 identities. Runtime URLs
 are pinned to one immutable Dataset commit. Public users do not need a Hugging
 Face token.
 
+On an offline install, set `HF_HUB_OFFLINE=1` and point `HF_HUB_CACHE` to the
+cache containing the pinned Dataset snapshot. Gallery setup verifies its rights
+records and every listed asset before copying files, including for snapshots
+transferred from another machine without a cached Hub tree listing.
+
 The browser groups recipes by task and lists **Advanced & planning** last. This group contains recipes that explicitly declare a custom experimental creator, plus planning-only drafts. Recipes with private previews retain their task categories. Declared creator recipes also appear in their relevant task categories. Model and operation filters follow the recipes in the current results, including independently named checkpoints that use the same execution pipeline.
 
 **Recommended** combines curated examples across media with each task category’s featured recipes. **Getting started** includes every recipe marked Starter. **Low VRAM** collects recipes explicitly classified or tagged for low-memory use. These collections overlap with task categories so an image workflow can appear under both Image and Getting started. Use **Ready on this machine** to filter by the current setup.

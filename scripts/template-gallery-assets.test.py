@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import sys
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -1460,6 +1461,7 @@ class TemplateGalleryAssetTests(unittest.TestCase):
             destination = root / "destination"
             snapshot_download = Mock(return_value=str(snapshot))
             with (
+                patch.dict(sys.modules, {"huggingface_hub": SimpleNamespace(is_offline_mode=lambda: True)}),
                 patch.object(assets, "SOURCE_CONFIG_PATH", source_config),
                 patch.object(
                     assets, "assert_remote_manifest_matches", return_value=manifest
@@ -1479,6 +1481,8 @@ class TemplateGalleryAssetTests(unittest.TestCase):
                         replace=False,
                     )
                 )
+            self.assertTrue(snapshot_download.call_args.kwargs["local_files_only"])
+            self.assertIs(snapshot_download.call_args.kwargs["token"], False)
             restored = destination / "template-gallery" / "example.bin"
             self.assertEqual(restored.read_bytes(), payload)
             self.assertFalse(cached_asset.samefile(restored))
@@ -1508,7 +1512,9 @@ class TemplateGalleryAssetTests(unittest.TestCase):
                 target.write(b"partial")
                 raise OSError("simulated disk failure")
 
+            snapshot_download = Mock(return_value=str(snapshot))
             with (
+                patch.dict(sys.modules, {"huggingface_hub": SimpleNamespace(is_offline_mode=lambda: False)}),
                 patch.object(assets, "SOURCE_CONFIG_PATH", source_config),
                 patch.object(
                     assets, "assert_remote_manifest_matches", return_value=manifest
@@ -1516,7 +1522,7 @@ class TemplateGalleryAssetTests(unittest.TestCase):
                 patch.object(
                     assets,
                     "require_hub",
-                    return_value=(None, None, Mock(return_value=str(snapshot))),
+                    return_value=(None, None, snapshot_download),
                 ),
                 patch.object(assets.shutil, "copyfileobj", side_effect=fail_copy),
             ):
@@ -1531,6 +1537,7 @@ class TemplateGalleryAssetTests(unittest.TestCase):
                             replace=True,
                         )
                     )
+            self.assertFalse(snapshot_download.call_args.kwargs["local_files_only"])
             self.assertEqual(existing.read_bytes(), b"keep this old asset")
             self.assertEqual(list(existing.parent.glob(".example.bin.*.tmp")), [])
 
