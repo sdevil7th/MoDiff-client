@@ -1974,6 +1974,7 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
   let generatedComparisonBeforeMedia = '';
   let retainedBaseline;
   let resourceSnapshotInventory;
+  let snapshotRepo;
   let privateSource;
   let privateGraph;
   if (
@@ -2023,7 +2024,10 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
       runtime: templateRuntime,
       referenceSha256: args['resource-reference-sha256'],
     });
-    if (baseline.format === RETAINED_BASELINE) {
+    const retained = baseline.format === RETAINED_BASELINE;
+    if (retained || (args['resource-reference-sha256'] && resourceSnapshotInventory)) {
+      if (!retained && baseline.models.items.length !== 1)
+        throw new Error('A registered-reference inventory comparison requires one checkpoint.');
       const repo = baseline.models.items[0].repoId;
       const url = new URL('/model_fingerprints', args.server);
       url.searchParams.set('modelType', template.modelType);
@@ -2039,10 +2043,12 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
           models,
           resourceInstall: checkedResourceInstall(payload, repo),
           resourceSnapshotInventory,
+          resourceReferenceSha256: args['resource-reference-sha256'],
         })
       )
         throw new Error(`Installed checkpoint fingerprint differs from the retained run of ${template.id}.`);
-      retainedBaseline = baseline;
+      snapshotRepo = repo;
+      if (retained) retainedBaseline = baseline;
     }
     if (args.preflightRetainedResource && !retainedBaseline)
       throw new Error('This preflight requires a reviewed retained workload.');
@@ -2486,11 +2492,11 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
           offloadMode: args['offload-mode'],
         };
       }
-      if (resourceSnapshotInventory && (retainedBaseline || privateSource)) {
+      if (resourceSnapshotInventory && (snapshotRepo || privateSource)) {
         provenance.resourceSnapshotInventory = resourceSnapshotInventory;
         provenance.resourceInstall = checkedResourceInstall(
           modelPayloads[0],
-          (retainedBaseline ?? privateSource).models.items[0].repoId,
+          snapshotRepo ?? privateSource.models.items[0].repoId,
         );
       }
       if (backendSourceAfterError) {

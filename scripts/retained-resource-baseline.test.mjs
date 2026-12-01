@@ -345,6 +345,61 @@ test('the historical FLUX.2-dev full-run selection compares every immutable file
 });
 
 const backendRoot = resolve(process.env.MODIFF_BACKEND_DIR ?? '../MoDiff');
+
+test('Krea compares the exact registered reference and independently audited install between hosts', () => {
+  const selection = selections.find((row) => row.repoId === 'black-forest-labs/FLUX.1-Krea-dev');
+  const v2 = selection.v2Baseline;
+  const { repoId, revision } = selection;
+  const model = {
+    repoId,
+    selectedRevision: revision,
+    modelRevision: repoId + '@' + revision,
+    fingerprint: v2.originalInstall.fingerprint,
+    revisions: [{ hash: revision, size: v2.originalInstall.size, lastModified: 1796145777 }],
+  };
+  const baseline = {
+    format: 'modiff.live-proof.provenance.v2',
+    taskId: v2.taskId,
+    template: { id: v2.templateId },
+    proofLockHash: v2.proofLockHash,
+    models: modelSetIdentity([model]),
+  };
+  const installed = structuredClone(model);
+  installed.revisions[0].lastModified++;
+  const candidate = {
+    models: modelSetIdentity([installed]),
+    resourceReferenceSha256: v2.referenceSha256,
+    resourceInstall: structuredClone(v2.originalInstall),
+    resourceSnapshotInventory: {
+      repoId,
+      revision,
+      files: selection.files.map(([name, size, sha256]) => ({ name, size, sha256 })),
+    },
+  };
+  assert.equal(selection.files.length, 26);
+  assert.ok(sameRetainedInstalledSnapshot(baseline, candidate));
+  for (const change of [
+    (p) => {
+      delete p.resourceReferenceSha256;
+    },
+    (p) => {
+      p.resourceReferenceSha256 = 'sha256:' + 'f'.repeat(64);
+    },
+    (p) => {
+      p.resourceInstall.fingerprint = 'wrong';
+    },
+    (p) => {
+      p.resourceSnapshotInventory.files[0].size++;
+    },
+    (p) => {
+      p.routeBinding = { outsideOriginal: true };
+    },
+  ]) {
+    const p = structuredClone(candidate);
+    change(p);
+    assert.equal(sameRetainedInstalledSnapshot(baseline, p), false);
+  }
+});
 const releasePath = resolve(backendRoot, 'data/release-contract.v1.json');
 const receiptsPath = resolve(backendRoot, 'data/qualification/release/canonical-workflow-run-receipts.v1.json');
 test(

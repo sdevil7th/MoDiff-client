@@ -49,7 +49,11 @@ export function sameRetainedInstalledSnapshot(baseline, candidate) {
       assert.equal(baseline.taskId, reviewed.v2Baseline.taskId);
       assert.equal(baseline.template.id, reviewed.v2Baseline.templateId);
       assert.equal(baseline.proofLockHash, reviewed.v2Baseline.proofLockHash);
-      assert.ok(candidate.resourceNativeModularSession);
+      if (reviewed.v2Baseline.referenceSha256) {
+        assert.equal(candidate.resourceReferenceSha256, reviewed.v2Baseline.referenceSha256);
+      } else {
+        assert.ok(candidate.resourceNativeModularSession);
+      }
     }
     const originalInstall = retained ? baseline.resourceInstall : reviewed.v2Baseline.originalInstall;
     assert.ok(originalInstall && install);

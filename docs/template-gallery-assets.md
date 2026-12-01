@@ -1310,6 +1310,13 @@ Cross-machine FLUX.2-dev comparison uses the original app's complete install and
 files. The Qwen portrait instead has a digest covering every original file body.
 Both comparisons retain the original and current cache identities.
 
+For an independently registered resource reference, use its exact
+`--resource-reference-sha256` with `--resource-snapshot-inventory` when the installed
+model-set fingerprint changes across machines. The Krea selection binds the
+reference task, template, proof lock and all 26 pinned publisher files. The
+runner checks the current install before submission and stores the verified
+inventory with the comparison. An unreviewed reference cannot use this mapping.
+
 Release artifact declarations split an executed multi-model revision lock into
 its individual immutable repository pins. A generator/upscaler pair must never
 be emitted as one repository name; existing pins are retained and deduplicated,
