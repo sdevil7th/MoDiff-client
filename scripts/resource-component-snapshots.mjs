@@ -84,6 +84,7 @@ function sameCompleteArtifactSnapshot(baseline, candidate) {
   assert.equal(evidence.modelRevision, modelRevision);
   assert(Array.isArray(evidence.files) && evidence.files.length > 0 && evidence.files.length <= 512);
   let total = 0;
+  const blobSizes = new Map();
   let previous = '';
   for (const { path, bytes, sha256 } of evidence.files) {
     assert(typeof path === 'string' && path.length <= 512 && /^[\w.-]+(?:\/[\w.-]+)*$/u.test(path));
@@ -91,8 +92,11 @@ function sameCompleteArtifactSnapshot(baseline, candidate) {
     assert(Number.isSafeInteger(bytes) && bytes >= 0 && /^[a-f0-9]{64}$/u.test(sha256));
     previous = path;
     total += bytes;
+    if (blobSizes.has(sha256)) assert.equal(blobSizes.get(sha256), bytes);
+    blobSizes.set(sha256, bytes);
   }
   assert(Number.isSafeInteger(total) && total > 0);
+  const uniqueBytes = [...blobSizes.values()].reduce((sum, bytes) => sum + bytes, 0);
   for (const proof of [baseline, candidate]) {
     assert.deepEqual(proof.models, modelSetIdentity([proof.model]));
     assert.equal(proof.model.repoId, repoId);
@@ -100,8 +104,11 @@ function sameCompleteArtifactSnapshot(baseline, candidate) {
     assert.equal(proof.model.modelRevision, modelRevision);
     assert.equal(proof.model.revisions.length, 1);
     assert.equal(proof.model.revisions[0].hash, selectedRevision);
-    assert.equal(proof.model.revisions[0].size, total);
   }
+  // The original full body digest counts every named file. A shared Hub
+  // cache can point two names to one blob and report its physical size once.
+  assert.equal(baseline.model.revisions[0].size, total);
+  assert([total, uniqueBytes].includes(candidate.model.revisions[0].size));
   return sha256Value('artifact-body-set-v1', evidence.files) === baseline.model.fingerprint;
 }
 

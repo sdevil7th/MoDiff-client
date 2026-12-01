@@ -148,6 +148,39 @@ test('rejects even identically forged file hashes on both sides', () => {
   assert.equal(sameResourceComponentSnapshots(baseline, candidate), false);
 });
 
+test('accepts physical Hub bytes only when duplicate bodies exactly account for the difference', () => {
+  const files = [
+    { path: 'a/config.json', bytes: 16, sha256: 'a'.repeat(64) },
+    { path: 'b/config.json', bytes: 16, sha256: 'a'.repeat(64) },
+    { path: 'c/weights.safetensors', bytes: 24, sha256: 'b'.repeat(64) },
+  ];
+  function captured(inventory = files, measuredSize = 40) {
+    const [baseline, candidate] = pair();
+    baseline.model.fingerprint = sha256Value('artifact-body-set-v1', inventory);
+    baseline.model.revisions[0].size = inventory.reduce((sum, file) => sum + file.bytes, 0);
+    candidate.model.revisions[0].size = measuredSize;
+    for (const proof of [baseline, candidate]) proof.models = modelSetIdentity([proof.model]);
+    candidate.taskId = 'fresh-task';
+    candidate.resourceArtifactSnapshot = {
+      schemaVersion: 1,
+      taskId: candidate.taskId,
+      modelSetHash: candidate.models.hash,
+      modelRevision: candidate.model.modelRevision,
+      files: structuredClone(inventory),
+    };
+    return [baseline, candidate];
+  }
+  assert.equal(sameResourceComponentSnapshots(...captured()), true);
+  assert.equal(sameResourceComponentSnapshots(...captured(files, 56)), true);
+  assert.equal(sameResourceComponentSnapshots(...captured(files, 41)), false);
+  const contradictory = structuredClone(files);
+  contradictory[1].bytes = 17;
+  assert.equal(sameResourceComponentSnapshots(...captured(contradictory, 57)), false);
+  const [baseline, candidate] = captured();
+  candidate.resourceArtifactSnapshot.files.splice(1, 1);
+  assert.equal(sameResourceComponentSnapshots(baseline, candidate), false);
+});
+
 test('requires the immutable baseline, original extent and byte-checked index, and actual component loading', () => {
   const cases = {
     'unknown original snapshot': (a, b) => {

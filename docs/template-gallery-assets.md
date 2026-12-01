@@ -377,6 +377,11 @@ Both installations must report complete, healthy snapshots of the same class set
 file must match the reviewed selection. The original task supplies its observed revision, selected files,
 size and install status. Only the current installation has this independent per-file hash audit.
 
+When the original run records a digest over every named file and its content, recompute that full
+digest on the new installation. The Hub can store identical files at different paths as one blob.
+Its reported size must equal either the sum of the named files or the sum of the distinct verified
+blobs. Every named file still contributes to the original digest.
+
 For a native Expert video benchmark, retain the original graph submission and acknowledgment,
 completed task, events, resolved inputs, private MP4, installed model observation and file inventory.
 Keep the worker's independent health responses from before and after the run. Both must identify
