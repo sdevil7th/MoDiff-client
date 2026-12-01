@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 import { modelSetIdentity, sha256Value } from './live-proof-provenance.mjs';
-import { sameResourceComponentSnapshots } from './resource-component-snapshots.mjs';
+import { checkedArtifactInventory, sameResourceComponentSnapshots } from './resource-component-snapshots.mjs';
 
 const [anchor] = JSON.parse(readFileSync(new URL('./resource-component-anchors.json', import.meta.url), 'utf8'));
 const rootExtras = new Set(['editing.jpg', 'others.jpg', 'realism.jpg', 'flux-2-klein-4b.safetensors']);
@@ -171,6 +171,22 @@ test('accepts physical Hub bytes only when duplicate bodies exactly account for 
     return [baseline, candidate];
   }
   assert.equal(sameResourceComponentSnapshots(...captured()), true);
+  const [original, current] = captured();
+  const inventory = {
+    repoId: current.model.repoId,
+    revision: current.model.selectedRevision,
+    files: files.map(({ path: name, bytes: size, sha256 }) => ({ name, size, sha256 })).reverse(),
+  };
+  assert.deepEqual(checkedArtifactInventory(original, current, inventory), files);
+  for (const change of [
+    { repoId: 'different/checkpoint' },
+    { revision: 'f'.repeat(40) },
+    { files: inventory.files.slice(1) },
+    { files: [...inventory.files, inventory.files[0]] },
+    { files: inventory.files.map((file) => ({ ...file, sha256: '0'.repeat(64) })) },
+  ]) {
+    assert.throws(() => checkedArtifactInventory(original, current, { ...inventory, ...change }));
+  }
   assert.equal(sameResourceComponentSnapshots(...captured(files, 56)), true);
   assert.equal(sameResourceComponentSnapshots(...captured(files, 41)), false);
   const contradictory = structuredClone(files);

@@ -21,6 +21,7 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { chromium } from 'playwright';
 import { checkedResourceInstall, sameRetainedInstalledSnapshot } from './retained-resource-snapshots.mjs';
+import { checkedArtifactInventory } from './resource-component-snapshots.mjs';
 import {
   checkPrivateImageModelSet,
   guardPrivateImageBenchmark,
@@ -2072,6 +2073,7 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
   let generatedComparisonBeforeMedia = '';
   let retainedBaseline;
   let resourceSnapshotInventory;
+  let artifactBaseline;
   let snapshotRepo;
   let privateSource;
   let privateGraph;
@@ -2135,8 +2137,14 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
       const payload = await response.json();
       const identity = selectInstalledModelIdentity(payload, repo);
       const models = modelSetIdentity([identity]);
+      if (!retained && baseline.model.fingerprint.startsWith('sha256:artifact-body-set-v1:')) {
+        checkedResourceInstall(payload, repo);
+        checkedArtifactInventory(baseline, { model: identity, models }, resourceSnapshotInventory);
+        artifactBaseline = baseline;
+      }
       if (
         models.hash !== baseline.models.hash &&
+        !artifactBaseline &&
         !sameRetainedInstalledSnapshot(baseline, {
           models,
           resourceInstall: checkedResourceInstall(payload, repo),
@@ -2586,7 +2594,16 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
           offloadMode: args['offload-mode'],
         };
       }
-      if (resourceSnapshotInventory && (snapshotRepo || privateSource)) {
+      if (artifactBaseline) {
+        checkedResourceInstall(modelPayloads[0], snapshotRepo);
+        provenance.resourceArtifactSnapshot = {
+          schemaVersion: 1,
+          taskId: provenance.taskId,
+          modelSetHash: provenance.models.hash,
+          modelRevision: provenance.model.modelRevision,
+          files: checkedArtifactInventory(artifactBaseline, provenance, resourceSnapshotInventory),
+        };
+      } else if (resourceSnapshotInventory && (snapshotRepo || privateSource)) {
         provenance.resourceSnapshotInventory = resourceSnapshotInventory;
         provenance.resourceInstall = checkedResourceInstall(
           modelPayloads[0],

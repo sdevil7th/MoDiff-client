@@ -76,17 +76,21 @@ function sameCompleteArtifactSnapshot(baseline, candidate) {
   assert.equal(evidence.schemaVersion, 1);
   assert(candidate.taskId && evidence.taskId === candidate.taskId);
   assert.equal(evidence.modelSetHash, candidate.models.hash);
+  assert.equal(evidence.modelRevision, candidate.model.modelRevision);
+  return matchesCompleteArtifactFiles(baseline, candidate, evidence.files);
+}
+
+function matchesCompleteArtifactFiles(baseline, candidate, files) {
   assert.match(baseline.model.fingerprint, /^sha256:artifact-body-set-v1:[a-f0-9]{64}$/u);
   assert.match(candidate.model.fingerprint, /^sha256:[a-f0-9]{64}$/u);
   assert.match(baseline.model.selectedRevision, /^[a-f0-9]{40}$/u);
   const { repoId, selectedRevision } = baseline.model;
   const modelRevision = repoId + '@' + selectedRevision;
-  assert.equal(evidence.modelRevision, modelRevision);
-  assert(Array.isArray(evidence.files) && evidence.files.length > 0 && evidence.files.length <= 512);
+  assert(Array.isArray(files) && files.length > 0 && files.length <= 512);
   let total = 0;
   const blobSizes = new Map();
   let previous = '';
-  for (const { path, bytes, sha256 } of evidence.files) {
+  for (const { path, bytes, sha256 } of files) {
     assert(typeof path === 'string' && path.length <= 512 && /^[\w.-]+(?:\/[\w.-]+)*$/u.test(path));
     assert(path > previous && !path.split('/').some((part) => ['.', '..'].includes(part)));
     assert(Number.isSafeInteger(bytes) && bytes >= 0 && /^[a-f0-9]{64}$/u.test(sha256));
@@ -109,7 +113,20 @@ function sameCompleteArtifactSnapshot(baseline, candidate) {
   // cache can point two names to one blob and report its physical size once.
   assert.equal(baseline.model.revisions[0].size, total);
   assert([total, uniqueBytes].includes(candidate.model.revisions[0].size));
-  return sha256Value('artifact-body-set-v1', evidence.files) === baseline.model.fingerprint;
+  return sha256Value('artifact-body-set-v1', files) === baseline.model.fingerprint;
+}
+
+// The original acquisition hashed every named file. Compare the new machine's
+// physical inventory before admission and again against its completed run.
+export function checkedArtifactInventory(baseline, candidate, inventory) {
+  assert.equal(inventory.repoId, candidate.model.repoId);
+  assert.equal(inventory.revision, candidate.model.selectedRevision);
+  assert(Array.isArray(inventory.files) && inventory.files.length <= 512);
+  const files = inventory.files
+    .map(({ name, size, sha256 }) => ({ path: name, bytes: size, sha256 }))
+    .sort((left, right) => (left.path < right.path ? -1 : left.path > right.path ? 1 : 0));
+  assert(matchesCompleteArtifactFiles(baseline, candidate, files), 'File bodies differ from the original acquisition.');
+  return files;
 }
 
 export function sameResourceComponentSnapshots(baseline, candidate) {

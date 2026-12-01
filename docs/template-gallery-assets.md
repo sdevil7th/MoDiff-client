@@ -1353,6 +1353,13 @@ reference task, template, proof lock and all 26 pinned publisher files. The
 runner checks the current install before submission and stores the verified
 inventory with the comparison. An unreviewed reference cannot use this mapping.
 
+When the registered reference records the digest of every original file, the
+runner can compare a complete physical inventory directly. It verifies the
+repository, immutable revision, file names, sizes and hashes before submission
+and again against the checkpoint observed by the completed task. Missing files
+or changed bytes reject the comparison. Shared cache blobs can account for a
+difference between the sum of file sizes and the space used on disk.
+
 Release artifact declarations split an executed multi-model revision lock into
 its individual immutable repository pins. A generator/upscaler pair must never
 be emitted as one repository name; existing pins are retained and deduplicated,
