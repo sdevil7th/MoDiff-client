@@ -242,10 +242,13 @@ export function projectRetainedResourceBaseline(
   const { evidence: descriptor, evidenceRoot, receipt } = native;
   const read = (ref) => JSON.parse(readCanonicalEvidenceFile(evidenceRoot, ref).bytes.toString('utf8'));
   let evidence = descriptor;
-  if (
-    descriptor.format === 'modiff.private.saved-image-edit-native-png.v1' &&
-    template.modelType === 'StableDiffusionXLInstructPix2PixPipeline'
-  ) {
+  if (descriptor.format === 'modiff.private.saved-image-edit-native-png.v1') {
+    assert.ok(
+      ['StableDiffusionXLInstructPix2PixPipeline', 'JoyImageEditPlusPipeline'].includes(template.modelType) &&
+        template.canonicalWorkflowId === `${template.modelType}:edit_image` &&
+        descriptor.workflowId === template.canonicalWorkflowId,
+      'A reviewed single-image edit workflow is required for this comparison.',
+    );
     evidence = read(descriptor.capture);
     assert.equal(evidence.format, 'modiff.private.direct-image-edit-observation.v1');
     assert.equal(evidence.workflowId, descriptor.workflowId);

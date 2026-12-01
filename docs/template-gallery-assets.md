@@ -1381,6 +1381,12 @@ labels, and current operation names are preserved. True CFG and embedded guidanc
 stay separate; an unsupported negative-prompt field remains unused. The consumed
 connected recipe stays separate from the loader's inactive offload fallback.
 
+For a resource comparison using an archived single-image instruction edit, the
+reader checks the original upload, hashes the source image and follows its wire
+into the executed Edit stage. The saved SDXL InstructPix2Pix and Joy Image Edit
+Plus single-image captures use this format. A multi-reference capture requires
+independent evidence for every reference and its order.
+
 Final validation binds the observation back to the canonical graph parameters,
 locked controls, template/task, source/contract fingerprints, model pin, input
 roles/bytes and single output geometry. Invalid records never fall through to

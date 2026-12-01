@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { canonicalGraphIdentity } from './live-proof-provenance.mjs';
 import { modelSetIdentity, selectInstalledModelIdentity } from './live-proof-provenance.mjs';
 import { checkedResourceInstall, sameRetainedInstalledSnapshot } from './retained-resource-snapshots.mjs';
@@ -9,6 +11,8 @@ import {
   assertRetainedOffloadSettings,
   guardRetainedResourceSubmission,
   retainedResourceGraphSignature,
+  projectRetainedResourceBaseline,
+  readResourceWorkloadBaseline,
 } from './retained-resource-baseline.mjs';
 
 const value = (x) => ({ value: x });
@@ -266,3 +270,44 @@ test('a new cache timestamp requires the same reviewed install and all published
   after.models[0].repairRequired = true;
   assert.throws(() => checkedResourceInstall(after, repoId));
 });
+
+test('single-image comparison refuses a multi-reference edit before reading its capture', () => {
+  const workflowId = 'JoyImageEditPlusPipeline:multi_image_reference_edit';
+  const evidence = { format: 'modiff.private.saved-image-edit-native-png.v1', workflowId };
+  const template = { modelType: 'JoyImageEditPlusPipeline', canonicalWorkflowId: workflowId };
+  assert.throws(
+    () => projectRetainedResourceBaseline({ template, native: { evidence } }, {}, {}),
+    /single-image edit workflow/,
+  );
+});
+
+const backendRoot = resolve(process.env.MODIFF_BACKEND_DIR ?? '../MoDiff');
+const releasePath = resolve(backendRoot, 'data/release-contract.v1.json');
+const receiptsPath = resolve(backendRoot, 'data/qualification/release/canonical-workflow-run-receipts.v1.json');
+test(
+  'saved Joy single-image edit binds its source bytes to the executable edit input',
+  {
+    skip: !existsSync(receiptsPath) || !existsSync(releasePath),
+  },
+  async (t) => {
+    const template = JSON.parse(readFileSync(releasePath, 'utf8')).templates.find(
+      (row) => row.id === 'joy_plus_lavender_on_limestone',
+    );
+    const receipt = JSON.parse(readFileSync(receiptsPath, 'utf8')).receipts.find(
+      (row) => row.workflowId === template?.canonicalWorkflowId,
+    );
+    if (!receipt || !existsSync(resolve(backendRoot, receipt.evidencePath))) return t.skip('Saved capture unavailable');
+    const baseline = await readResourceWorkloadBaseline({ clientRoot: resolve('.'), backendRoot, template });
+    assert.equal(baseline.inputs.count, 1);
+    assert.equal(baseline.inputs.items[0].role, 'reference_image_1');
+    assert.equal(
+      baseline.inputs.items[0].contentHash,
+      'sha256:bytes:0a41a9c56b98945e60c96ef796660c35b2cab7bf0b36d5e84ab0d97ef97f0a5a',
+    );
+    assert.equal(baseline.inputs.items[0].byteSize, 624887);
+    assertRetainedResourceGraph(baseline, baseline.graph.canonicalGraph, baseline.inputs.items);
+    const wrong = structuredClone(baseline.graph.canonicalGraph);
+    wrong.nodes.find((node) => node.action === 'Edit').params.image.sourceKey = 'mask';
+    assert.throws(() => assertRetainedResourceGraph(baseline, wrong, baseline.inputs.items), /directly consume/);
+  },
+);
