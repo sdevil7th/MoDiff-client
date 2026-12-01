@@ -37082,9 +37082,19 @@ for (const workspace of ['expert'] as const) {
       .click();
     await useOrdinaryStageFixture(page);
     await page.getByTestId('left-tab-nodes').click();
-    await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+    const arrange = page.getByRole('button', { name: 'Arrange graph', exact: true });
+    await arrange.click();
+    await expect(arrange).toBeEnabled();
     const read = () => page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph());
     const initial = await read();
+    const loader = initial.nodes.find((n) => n.data.action === 'ModelsLoader')!;
+    const guider = initial.nodes.find((n) => n.data.action === 'Guider')!;
+    const loaderCard = page.getByTestId(`rf__node-${loader.id}`);
+    const guiderCard = page.getByTestId(`rf__node-${guider.id}`);
+    await expect(loaderCard.getByRole('button', { name: 'Attention', exact: true })).toBeVisible();
+    const loaderBounds = await loaderCard.boundingBox();
+    const guiderBounds = await guiderCard.boundingBox();
+    expect(loaderBounds!.y + loaderBounds!.height).toBeLessThan(guiderBounds!.y);
     const encoder = initial.nodes.find((n) => n.data.action === 'EncodePrompt')!;
     const prompt = page.locator(`.react-flow__node[data-id="${encoder.id}"] [data-key="prompt"] textarea`);
     const text = 'Engraved astrolabe, violet glass and carefully balanced reflected light';
@@ -41640,13 +41650,14 @@ it('aliased audio Model Setup renders human offload choices and preserves the se
   const offload = setup.getByRole('button', { name: 'Offload Mode', exact: true });
   const runtimeOffload = setup.getByRole('button', { name: 'Runtime Offload', exact: true });
   await expect(runtimeOffload).toHaveText('Off');
-  // Check before any click can scroll the field into view. Both resource controls
-  // should be accessible above the quantization and manual-map editors.
+  // Check the initial viewport before any click. Device, Attention and Offload
+  // must all be available ahead of quantization and the manual memory map.
   await expect
     .poll(async () => {
       const body = await page.getByTestId(`node-scroll-body-${root}`).boundingBox();
       const offloadBox = await runtimeOffload.boundingBox();
       const deviceBox = await setup.getByLabel('Execution Device', { exact: true }).boundingBox();
+      const attentionBox = await setup.getByRole('button', { name: 'Attention', exact: true }).boundingBox();
       const mapBox = await setup.getByLabel('Max Memory (JSON)', { exact: true }).boundingBox();
       const quantizationBox = await setup
         .getByRole('button', { name: 'Pipeline Quantization Config V2', exact: true })
@@ -41655,11 +41666,13 @@ it('aliased audio Model Setup renders human offload choices and preserves the se
         body &&
         offloadBox &&
         deviceBox &&
+        attentionBox &&
         mapBox &&
         quantizationBox &&
-        body.y <= offloadBox.y &&
-        offloadBox.y + offloadBox.height <= deviceBox.y &&
-        deviceBox.y + deviceBox.height <= Math.min(body.y + body.height, mapBox.y, quantizationBox.y),
+        body.y <= deviceBox.y &&
+        deviceBox.y + deviceBox.height <= attentionBox.y &&
+        attentionBox.y + attentionBox.height <= offloadBox.y &&
+        offloadBox.y + offloadBox.height <= Math.min(body.y + body.height, mapBox.y, quantizationBox.y),
       );
     })
     .toBe(true);

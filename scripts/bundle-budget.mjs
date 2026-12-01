@@ -496,6 +496,9 @@ const SOURCE_LICENSES = new URL('../public/THIRD_PARTY_LICENSES.txt', import.met
 // task discovery and hardware reporting add 3,781 gzip bytes to the largest startup chunk.
 // Four entry chunks and the existing 64 KiB limit on each deferred chunk are preserved.
 // Content-sized stages, role-aware wiring and editing add the measured largest-chunk delta. 578843 to 582429 gzip bytes.
+// Waiting for measured cards on explicit Arrange costs 167/167/9 gzip bytes
+// in the largest startup chunk, total startup and deferred code. The existing
+// limits cover the measured 588052/770086/381105 bytes.
 const MAX_STARTUP_CHUNK_GZIP_BYTES =
   // Scoped attention receipts, verification intent and owner lookup. Paired baseline 585476 to 587885.
   2409 +

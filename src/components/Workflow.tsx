@@ -47,6 +47,7 @@ import { expandedBlockV2AtPosition } from '../studio/blockDropTargetsV2';
 import { modiffOverlays, reactFlowCss } from '../theme';
 import { useWorkflowAltDrag } from '../workflow/useWorkflowAltDrag';
 import { createNodeMeasurementDispatch } from '../workflow/nodeMeasurementDispatch';
+import { FRESH_STAGE_CONTROL_LOAD_TIMEOUT_MS, waitForGraphNodeMeasurements } from '../workflow/graphLayout';
 import { useWorkflowConnections, workflowConnectionParam } from '../workflow/useWorkflowConnections';
 import { useWorkflowDrop } from '../workflow/useWorkflowDrop';
 import { enqueueSnackbar } from '../ui/snackbar';
@@ -204,6 +205,7 @@ function Workflow() {
   );
   const addNode = useFlowStore((state) => state.addNode);
   const arrangeGraph = useFlowStore((state) => state.arrangeGraph);
+  const [arranging, setArranging] = useState(false);
   const onNodesChange = useFlowStore((state) => state.onNodesChange);
   const measuredNodeChanges = useMemo(
     () =>
@@ -610,11 +612,33 @@ function Workflow() {
   }, [fitView, layoutRevision]);
 
   const handleArrangeGraph = useCallback(async () => {
-    // Explicit Arrange is a viewport request, even immediately after insertion
-    // or a focused-node gesture temporarily suppresses automatic fitting.
-    suppressAutomaticFitUntil.current = 0;
-    await arrangeGraph();
-    saveActiveWorkflowTab(true);
+    const context = captureWorkflowOperationContext();
+    const history = useFlowStore.getState().historyPast;
+    const ownsLayout = () =>
+      workflowOperationContextIsCurrent(context, { includeForm: false }) &&
+      useFlowStore.getState().historyPast === history &&
+      !useFlowStore.getState().historyTransaction;
+    setArranging(true);
+    try {
+      // A lazy control's loading placeholder is shorter than its final card.
+      // Using that height can place the next card under the first card's ports.
+      const ready = await waitForGraphNodeMeasurements(() => useFlowStore.getState().nodes, 5_000, {
+        controlLoadTimeoutMs: FRESH_STAGE_CONTROL_LOAD_TIMEOUT_MS,
+        isCurrent: ownsLayout,
+      });
+      if (!ownsLayout()) return;
+      if (!ready) {
+        enqueueSnackbar('Node sizes are unavailable. Try Arrange graph again when the controls have loaded.', {
+          variant: 'warning',
+        });
+        return;
+      }
+      suppressAutomaticFitUntil.current = 0;
+      await arrangeGraph();
+      saveActiveWorkflowTab(true);
+    } finally {
+      setArranging(false);
+    }
   }, [arrangeGraph, saveActiveWorkflowTab]);
 
   const handleEdgeDoubleClick = useCallback(
@@ -1254,9 +1278,13 @@ function Workflow() {
         // internal links remain stable across collapse, expansion, and pan.
         // Small ordinary workflows also stay mounted: measuring one node can
         // otherwise reveal and observe a sibling in the same browser resize
-        // delivery. Reserve viewport culling for genuinely large flat graphs.
+        // delivery. Explicit Arrange also needs the bounds of off-screen cards.
         onlyRenderVisibleElements={
-          nodes.length > 100 && !canvasSuspended && !workflowFocusRequest && !requiresCompleteCompositeMount
+          nodes.length > 100 &&
+          !arranging &&
+          !canvasSuspended &&
+          !workflowFocusRequest &&
+          !requiresCompleteCompositeMount
         }
         zoomOnDoubleClick={false}
         isValidConnection={handleIsValidConnection as IsValidConnection}
@@ -1356,7 +1384,8 @@ function Workflow() {
           <ModiffIconButton
             label="Arrange graph"
             data-testid="arrange-graph"
-            disabled={nodes.length < 2 || canvasSuspended}
+            aria-busy={arranging}
+            disabled={nodes.length < 2 || canvasSuspended || arranging}
             onClick={() => {
               void handleArrangeGraph();
             }}
