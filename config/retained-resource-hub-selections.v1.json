@@ -1068,5 +1068,172 @@
       ["vocoder/config.json", 654, "fbee5b8848af276ca526792091fa7bd7ce68941343be9accd6ca77013215c738"],
       ["vocoder/model.safetensors", 221079092, "d9dc6513c30a5b86c2497712690c04fe74b4aa79fdab6d490b34fcb4e24c590c"]
     ]
+  },
+  {
+    "repoId": "stabilityai/stable-audio-open-1.0",
+    "revision": "f21265c1e2710b3bd2386596943f0007f55f802e",
+    "source": "https://huggingface.co/stabilityai/stable-audio-open-1.0/tree/f21265c1e2710b3bd2386596943f0007f55f802e",
+    "originalModelSetHash": "sha256:model-set-v1:d43fa20c7d284202f28dd8eae171991842fc5111095a67645618f604e2b90788",
+    "files": [
+      [".gitattributes", 1648, "a844526a2e4fbe30f811dffef25a3187d5050be2682d268dcbbcff04ae15c742"],
+      ["LICENSE.md", 11852, "d6f6b1a4dce5c852bd6d7d9482d002baf0ccdb71e662250b73be9eec8764ee8d"],
+      ["README.md", 8342, "11b8faf35291bad6706df53d85b12c6ea3691895d443f70c2321d654517c7527"],
+      ["fma_dataset_attribution2.csv", 1975396, "9d8b8a30c41a44072ea7571b9e5b97433b86b9a52be5a927b9c82462c9afadd9"],
+      [
+        "freesound_dataset_attribution2.csv",
+        50433223,
+        "8819b131646d3e48aa9e4571f7484c7a269bb9b639f2ce78a86e2cdefa5bb8eb"
+      ],
+      ["model_index.json", 498, "80b5bfb4f4ed10f56f27846377f000541d341eed6db17041b820606c548be6a9"],
+      ["projection_model/config.json", 181, "a83ff2e87d709803d7702bdadb705e72b22ced16ad0fd929a8af1d11ed57b2a1"],
+      [
+        "projection_model/diffusion_pytorch_model.safetensors",
+        1586944,
+        "032102e2b0e4b9b9e19c648dc476345157b97906752a7b4b7a0133900f340926"
+      ],
+      ["scheduler/scheduler_config.json", 411, "7d476d3ad984693c144169ae7e7fd978cf2cd6bb3b9b224db3ee944d83a5ad41"],
+      ["text_encoder/config.json", 1497, "491696a2ea20e9f5e78b4f150fab241a42d9d64d75b8031cab5b91d2da62a535"],
+      ["text_encoder/model.safetensors", 438525864, "095878c81d21f17d235e1b4aa20e9595289177e2658ef4dcec69fa5aa3b07ca2"],
+      ["tokenizer/special_tokens_map.json", 2201, "5c87151ef0f72a99d1f766a4c418bd2a1f90aaa30a8e22fe5eca9641daebb64f"],
+      ["tokenizer/spiece.model", 791656, "d60acb128cf7b7f2536e8f38a5b18a05535c9e14c7a355904270e15b0945ea86"],
+      ["tokenizer/tokenizer.json", 2422169, "71c33c3bf57bf2e19b4f8ac686ad8d182a79f7cd1a4921889437c453420223f1"],
+      ["tokenizer/tokenizer_config.json", 20768, "63c92e838e62d98bf80514739be8eba70707aedf656a1faf113d5d4ae585045c"],
+      ["transformer/config.json", 391, "b5dd7f337bdcb51f68d414d619710d9fe5b9d18a3c1056afcb9ae6e020478414"],
+      [
+        "transformer/diffusion_pytorch_model.safetensors",
+        4227806200,
+        "65ae9715febfeb2dc9f33aa506c2bda69fd2ddf8ebc483fb2df090df4ca506fd"
+      ],
+      ["vae/config.json", 350, "858b6cce27aa1b2d1e8d331734d2d9690d9ea1dad2fb1e6bd23ee67a61058ad9"],
+      [
+        "vae/diffusion_pytorch_model.safetensors",
+        624490240,
+        "2131cdb52020b2473707465449d8bdb4f6cca61c93150a947baca02bc58ffd7b"
+      ]
+    ]
+  },
+  {
+    "repoId": "guoyww/animatediff-motion-adapter-v1-5-2",
+    "revision": "6167b88ffe39b4441fdf2113e77b99a6f56b7906",
+    "source": "https://huggingface.co/guoyww/animatediff-motion-adapter-v1-5-2/tree/6167b88ffe39b4441fdf2113e77b99a6f56b7906",
+    "originalModelSetHash": "sha256:model-set-v1:b3088056e050d092ef933a05ca96d2f47a65647fb7aece14103cbae8ca6bf8c7",
+    "files": [
+      ["config.json", 455, "7a82341871beba9826ebb8e608415ae2501686bc2e1ccb7a810e50c4b1e37863"],
+      [
+        "diffusion_pytorch_model.safetensors",
+        1815329816,
+        "d95c417ddd4ffe1f7d4df43b51ef1c2c3c4fd7c3fd5ae53c75ef5d798a2213a3"
+      ]
+    ]
+  },
+  {
+    "repoId": "guoyww/animatediff-motion-adapter-v1-5-2",
+    "revision": "6167b88ffe39b4441fdf2113e77b99a6f56b7906",
+    "source": "https://huggingface.co/guoyww/animatediff-motion-adapter-v1-5-2/tree/6167b88ffe39b4441fdf2113e77b99a6f56b7906",
+    "originalModelSetHash": "sha256:model-set-v1:7f5075bc5fe5710c84273d10cbd3a4b8eb858360ac6becb7686432a038b55d6e",
+    "files": [
+      ["config.json", 455, "7a82341871beba9826ebb8e608415ae2501686bc2e1ccb7a810e50c4b1e37863"],
+      [
+        "diffusion_pytorch_model.safetensors",
+        1815329816,
+        "d95c417ddd4ffe1f7d4df43b51ef1c2c3c4fd7c3fd5ae53c75ef5d798a2213a3"
+      ]
+    ]
+  },
+  {
+    "repoId": "lllyasviel/control_v11p_sd15_canny",
+    "revision": "115a470d547982438f70198e353a921996e2e819",
+    "source": "https://huggingface.co/lllyasviel/control_v11p_sd15_canny/tree/115a470d547982438f70198e353a921996e2e819",
+    "originalModelSetHash": "sha256:model-set-v1:90935b5bb339b61bcfe107be78a01fdc8789d10384e55afa619ca63de006075f",
+    "files": [
+      ["config.json", 996, "8f13c37bac4c495785d6b5edcd604c013776690794d2dddff7579bbc70960801"],
+      [
+        "diffusion_pytorch_model.safetensors",
+        1445157124,
+        "be713fb941fc7c625f0c7d816b6a19115783a665f3049a8974f127e0c075d9a9"
+      ]
+    ]
+  },
+  {
+    "repoId": "stable-diffusion-v1-5/stable-diffusion-v1-5",
+    "revision": "451f4fe16113bff5a5d2269ed5ad43b0592e9a14",
+    "source": "https://huggingface.co/stable-diffusion-v1-5/stable-diffusion-v1-5/tree/451f4fe16113bff5a5d2269ed5ad43b0592e9a14",
+    "originalModelSetHash": "sha256:model-set-v1:d009de0832a02813d05fdd7bc1d2bb15cdd3571155c852d093f3c0ae795bbc55",
+    "files": [
+      [".gitattributes", 1548, "46a0e2660f1ea1d9d7217197f5bf8318dea1e5c2908d12153729166c4e7c730a"],
+      ["README.md", 14461, "2079161f9df7524bd9eca5e53ff5911271b8551e0f868b7b5a92b84776df28a3"],
+      [
+        "feature_extractor/preprocessor_config.json",
+        342,
+        "2a1da83b5e1032aaeef397552ddb408dca0d8cd1dc58f61bf6abf38d6f33a0a2"
+      ],
+      ["model_index.json", 541, "e2f6f22e274374010aec30c79eb2d6e53fff4a36ac0225523a92cb2d41a83347"],
+      ["safety_checker/config.json", 4723, "5dd77a06cbd9b155060bd58deb81ffd1aafc1c6d7970acac674c1128bd4edfe2"],
+      [
+        "safety_checker/model.fp16.safetensors",
+        608018440,
+        "08902f19b1cfebd7c989f152fc0507bef6898c706a91d666509383122324b511"
+      ],
+      [
+        "safety_checker/model.safetensors",
+        1215981830,
+        "9d6a233ff6fd5ccb9f76fd99618d73369c52dd3d8222376384d0e601911089e8"
+      ],
+      ["scheduler/scheduler_config.json", 308, "699cce92eb7c122e2eb7dfdea78e6187fda76a5ed4a8e42319b85610e620e091"],
+      ["text_encoder/config.json", 617, "845df614cb9327ae7bbea027316246fae917827407da6df13572e41b5f93b4cc"],
+      [
+        "text_encoder/model.fp16.safetensors",
+        246144864,
+        "77795e2023adcf39bc29a884661950380bd093cf0750a966d473d1718dc9ef4e"
+      ],
+      ["text_encoder/model.safetensors", 492265874, "d008943c017f0092921106440254dbbe00b6a285f7883ec8ba160c3faad88334"],
+      ["tokenizer/merges.txt", 524619, "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a"],
+      ["tokenizer/special_tokens_map.json", 472, "c4864a9376a8401918425bed71fc14fc0e81f9b59ec45c1cf96cccb2df508eac"],
+      ["tokenizer/tokenizer_config.json", 806, "00439066fcba73de57644cf41e4e3b9f2dbb09d7f3fc2005898ba52399045882"],
+      ["tokenizer/vocab.json", 1059962, "e089ad92ba36837a0d31433e555c8f45fe601ab5c221d4f607ded32d9f7a4349"],
+      ["unet/config.json", 743, "78f474de6bab3d893868f37be97b636ae65c0df3073ed3256ca458ff599b5f96"],
+      [
+        "unet/diffusion_pytorch_model.fp16.safetensors",
+        1719125304,
+        "c83908253f9a64d08c25fc90874c9c8aef9a329ce1ca5fb909d73b0c83d1ea21"
+      ],
+      [
+        "unet/diffusion_pytorch_model.safetensors",
+        3438167540,
+        "19da7aaa4b880e59d56843f1fcb4dd9b599c28a1d9d9af7c1143057c8ffae9f1"
+      ],
+      ["vae/config.json", 547, "786a7d21647ddea6a04b9675c03d3cb45e90a2f3c6da5fbda2c54ade040036de"],
+      [
+        "vae/diffusion_pytorch_model.fp16.safetensors",
+        167335342,
+        "4fbcf0ebe55a0984f5a5e00d8c4521d52359af7229bb4d81890039d2aa16dd7c"
+      ],
+      [
+        "vae/diffusion_pytorch_model.safetensors",
+        334643276,
+        "a2b5134f4dbc140d9c11f11cba3233099e00af40f262f136c691fb7d38d2194c"
+      ]
+    ]
+  },
+  {
+    "repoId": "wangfuyun/AnimateLCM",
+    "revision": "3d4d00fc113225e1040f4d3bec504b6ec750c10c",
+    "source": "https://huggingface.co/wangfuyun/AnimateLCM/tree/3d4d00fc113225e1040f4d3bec504b6ec750c10c",
+    "originalModelSetHash": "sha256:model-set-v1:84342ad7c2a7b49d87d5bf1160cab4dea171fa8d377b5bd0f72366c18dca54dd",
+    "files": [
+      [".gitattributes", 1519, "11ad7efa24975ee4b0c3c3a38ed18737f0658a5f75a0a96787b576a78a023361"],
+      [
+        "AnimateLCM_sd15_t2v_lora.safetensors",
+        134621556,
+        "8f90d840e075ff588a58e22c6586e2ae9a6f7922996ee6649a7f01072333afe4"
+      ],
+      ["README.md", 1953, "0f36cd9ba4ddcb00ce0e25044b7cfa6a6d09a21fd95f36721964c55af46ab0c9"],
+      ["config.json", 376, "aa1a031b91f2b3026a9aeefb64332c09647cba916c63455e4dbc9b64e5db52aa"],
+      [
+        "diffusion_pytorch_model.fp16.safetensors",
+        907702280,
+        "1997997a982432f5fb79d1d002259ef37ac3212db9f0361f00b104153e68cd6a"
+      ]
+    ]
   }
 ]

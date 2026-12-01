@@ -142,6 +142,15 @@ inputs. It preserves original provenance and verifies exact input bytes. A
 comparison image produced by the connected denoiser/decoder/upscaler chain is
 not a root workflow input. Missing or disconnected ancestry remains an error.
 
+For an outpaint recipe that builds the expanded canvas and boundary mask in
+the graph, pass the original source via `--reference-image`. Recipes with a
+workflow-start mask binding also require `--mask-image`; the capture runner
+reads this distinction from the selected template.
+
+Control edits use separate `--reference-image` and `--control-image` files.
+For control inpainting, supply `--mask-image` too. Each gets its own input and
+content hash in the run record.
+
 The generator can reuse hash-verified installed runtime input files. It stages
 all originals before replacing that cache, including inputs referenced by a
 retained recipe declaration. Explicitly authored appended templates are checked
@@ -348,6 +357,20 @@ For a retained video-to-video reference, the original upload and saved source mu
 size and SHA-256. The reader follows the source through normalization to the generator on one
 ordered execution path. Moving that file to a different machine preserves its identity only while
 the role, bytes, wiring and remaining workload agree. A changed graph needs a fresh reference.
+
+Private Windows audio comparisons validate the active step and guidance settings at the sampler, the
+completed task, measured GPU peak, and the decoded WAV’s channels, sample rate and duration against
+the original run. The reader distinguishes resident and sequential placement. AudioLDM2 uses float16.
+LongCat AudioDiT and Stable Audio use bfloat16.
+
+The six short AnimateDiff and AnimateLCM benchmarks each bind the SD 1.5 base, the motion adapter,
+and, on the two guided routes, the ControlNet. The retained workload follows the source video through
+normalization and the guide through edge extraction. The repeat verifies the uploaded bytes, the
+file actually opened by the video loader, the executed processing nodes, and the sampler’s task.
+A reviewed 512×512 clip with 8–16 frames is compared at its native dimensions. If the repeat matches
+both the encoded MP4 and the decoded-frame hash of the reviewed original, the private resource receipt
+can carry its inherited full-frame flash warning. The Gallery checks still report that warning on any
+new publication. The resource receipt requires a separate successful sampling task and measured peak.
 
 Reading a public baseline does not restore source attestation removed by
 redaction: the candidate run still needs the full provenance validator, unchanged

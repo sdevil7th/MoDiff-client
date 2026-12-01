@@ -231,8 +231,8 @@ test(
     };
     const rows = await readNativeVideoResourceObservations(context);
     assert.equal(
-      rows.filter(
-        (r) => r.recipe.modelType !== 'ShapEPipeline' && r.evidence.source !== 'native_audio_resource_workload',
+      rows.filter((r) =>
+        r.evidence.proofPath.startsWith('data/qualification/release/native-video-resource-observations/'),
       ).length,
       read(index).observations.length,
     );
@@ -345,7 +345,7 @@ test('private native turntable requires the original dimensions, timing and visu
 
 const audioIndex = join(release, 'native-audio-resource-observations.v1.json');
 test(
-  'LongCat placement uses the active standard audio controls, retained duration, and executed owners',
+  'audio placement uses the active standard controls and binds each family’s original duration and executed owners',
   { skip: !existsSync(audioIndex) },
   async () => {
     const ctx = {
@@ -354,12 +354,13 @@ test(
       templates: read(join(backendRoot, 'data/release-contract.v1.json')).templates,
       registry: read(join(release, 'canonical-workflow-run-receipts.v1.json')),
     };
-    const t = ctx.templates.find((t) => t.id === 'longcat_last_tram_at_dusk'),
-      b = await readResourceWorkloadBaseline({ ...ctx, template: t });
+    const baselines = new Map();
     for (const r of read(audioIndex).observations) {
       const f = readCanonicalEvidenceFile(release, r),
         d = JSON.parse(f.bytes);
-      if (d.templateId !== t.id) continue;
+      const t = ctx.templates.find((t) => t.id === d.templateId);
+      if (!baselines.has(t.id)) baselines.set(t.id, await readResourceWorkloadBaseline({ ...ctx, template: t }));
+      const b = baselines.get(t.id);
       const get = (k) => JSON.parse(readCanonicalEvidenceFile(dirname(f.file), d[k]).bytes);
       const {
           task,

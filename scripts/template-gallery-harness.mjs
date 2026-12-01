@@ -1846,7 +1846,13 @@ export function technicalMediaErrors(
 // A private resource repetition must keep the duration of the approved
 // workload, including older clips shorter than the current Gallery minimum.
 // Use the original decoded receipt after validating its template association.
-export function technicalResourceVideoErrors(decoded, expected, original, nativeTurntable = false) {
+export function technicalResourceVideoErrors(
+  decoded,
+  expected,
+  original,
+  nativeTurntable = false,
+  nativeShortMotion = false,
+) {
   const errors = [];
   if (original?.kind !== 'video' || !/^sha256:decoded-video-framemd5:[a-f0-9]{64}$/u.test(original.hash ?? ''))
     return ['The original video has no decoded receipt.'];
@@ -1863,11 +1869,31 @@ export function technicalResourceVideoErrors(decoded, expected, original, native
     errors.push('The repeated video changed the audio format.');
   return [
     ...errors,
-    ...checkTechnicalMedia(decoded, expected, 'video', undefined, nativeTurntable, errors.length === 0),
+    ...checkTechnicalMedia(
+      decoded,
+      expected,
+      'video',
+      undefined,
+      nativeTurntable,
+      errors.length === 0,
+      nativeShortMotion &&
+        original.width === 512 &&
+        original.height === 512 &&
+        original.frames >= 8 &&
+        original.frames <= 16,
+    ),
   ];
 }
 
-function checkTechnicalMedia(decoded, expected, mediaType, retainedVideoPreview, nativeTurntable, originalDuration) {
+function checkTechnicalMedia(
+  decoded,
+  expected,
+  mediaType,
+  retainedVideoPreview,
+  nativeTurntable,
+  originalDuration,
+  nativeShortMotion = false,
+) {
   const errors = [];
   for (const field of ['width', 'height', 'frames', 'sampleRate']) {
     const measured =
@@ -1947,7 +1973,7 @@ function checkTechnicalMedia(decoded, expected, mediaType, retainedVideoPreview,
     const longEdge = Math.max(Number(decoded.width ?? 0), Number(decoded.height ?? 0));
     if (
       !retainedClip &&
-      !(originalDuration && nativeTurntable) &&
+      !(originalDuration && (nativeTurntable || nativeShortMotion)) &&
       (shortEdge < MINIMUM_TEMPLATE_VIDEO_SHORT_EDGE || longEdge < MINIMUM_TEMPLATE_VIDEO_LONG_EDGE)
     ) {
       errors.push(

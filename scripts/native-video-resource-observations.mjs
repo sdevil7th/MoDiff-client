@@ -1,3 +1,4 @@
+import { isMotionPipeline, verifiedMotionCheckpoint, checkMotionConsumption } from './retained-motion-resource.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -45,9 +46,11 @@ const videoWorker = {
   commit: '70365952c721e75cc32be5864a66e052459092e3',
   fingerprint: 'sha256:backend-source-v1:74aa36a844b4bbf43b50abb3bc56b6aff566cf8478c0b39b05050b52f94729fe',
 };
-const shapeWorker = {
+const windowsWorker = {
   commit: 'b99a864bd158dbabea7c2340142fec24703d18f1',
   fingerprint: 'sha256:backend-source-v1:e001221fb1621d36e7cf0f1abaddf602c0bbea2acdfcbfe03d9ac8a51a4ffeb2',
+  // The detached Windows worktree has LF for eleven tracked files that had CRLF in the first worker.
+  lfFingerprint: 'sha256:backend-source-v1:d6db23239d66d84d59901d260bba7ab6bef9485c026134abbe16c36726a9420e',
 };
 const videoContract = {
   worker: videoWorker,
@@ -59,7 +62,7 @@ const videoContract = {
   modes: ['none'],
 };
 const shapeContract = {
-  worker: shapeWorker,
+  worker: windowsWorker,
   backend: 'cuda',
   dtype: 'float16',
   module: 'modules.DiffusersThreeD',
@@ -68,7 +71,7 @@ const shapeContract = {
   modes: ['none', 'sequential_cpu'],
 };
 const audioContract = {
-  worker: shapeWorker,
+  worker: windowsWorker,
   backend: 'cuda',
   dtype: 'bfloat16',
   module: 'modules.DiffusersAudio',
@@ -86,12 +89,19 @@ const audioContract = {
   media: 'audio',
 };
 function workloadContract(modelType) {
+  if (isMotionPipeline(modelType))
+    return { ...videoContract, worker: windowsWorker, backend: 'cuda', dtype: 'float16' };
   if (modelType === 'LongCatAudioDiTPipeline') return audioContract;
+  if (modelType === 'StableAudioPipeline') return { ...audioContract, modes: ['none'] };
   if (modelType === 'AudioLDM2Pipeline') return { ...audioContract, dtype: 'float16' };
   if (modelType === 'ShapEPipeline') return shapeContract;
   if (modelType === 'AllegroPipeline') return { ...videoContract, modes: ['none', 'sequential_cpu'] };
   assert.ok(videoLoaders.has(modelType));
   return videoContract;
+}
+
+function assertWorkerFingerprint(worker, actual) {
+  assert.ok(actual && (actual === worker.fingerprint || actual === worker.lfFingerprint));
 }
 
 export function checkVideoResourceExecution(
@@ -134,7 +144,7 @@ export function checkVideoResourceExecution(
   assert.equal(task.runtimePreparation.resourceMode, 'expert');
   assert.equal(task.runtimePreparation.residentRecipeReusable, false);
   assert.equal(task.runtimePreparation.incomingModelFamily, modelType);
-  assert.equal(task.runtimeFingerprint.backendSource.fingerprint, contract.worker.fingerprint);
+  assertWorkerFingerprint(contract.worker, task.runtimeFingerprint.backendSource.fingerprint);
   const measured = task.runtimeMeasurement;
   assert.equal(measured.peakMeasurementVersion, 2);
   assert.equal(measured.backend, contract.backend);
@@ -169,7 +179,10 @@ export function checkVideoResourceExecution(
     // Even a matching graph cannot establish that a cached pipe or output
     // was measured. Require the actual loader, generator and output owner.
     if (
-      ![contract.module, 'modules.Audio', 'modules.Video', 'modules.Image', 'modules.Spandrel'].includes(owner.module)
+      ![contract.module, 'modules.Audio', 'modules.Video', 'modules.Image', 'modules.Spandrel'].includes(
+        owner.module,
+      ) &&
+      !(baseline.motionFamily && owner.module === 'modules.VideoConditioning')
     )
       continue;
     const succeeded = events.filter((e) => e.type === 'executed' && e.node === owner.nodeId);
@@ -216,7 +229,9 @@ export function checkVideoResourceExecution(
     });
     assert.deepEqual(upscaler.fields.device, { source: 'literal', value: measured.device });
   }
-  if (baseline.animationInputRoles) {
+  if (baseline.motionFamily) {
+    checkMotionConsumption(graph, modelType, inputs, observed, events);
+  } else if (baseline.animationInputRoles) {
     checkAnimationConsumption(graph, observed, sampler, inputs);
   } else if (inputs.length) {
     const image = single('modules.Image', ['Load']);
@@ -256,12 +271,27 @@ export function checkVideoResourceExecution(
   return plan;
 }
 
+// A new sample can reproduce an already accepted short motion clip exactly.
+// Carry an inherited flash diagnostic with the private measurement only when
+// both the delivered byte stream and all decoded frames match the reviewed run.
+export function inheritedMotionDiagnostics(errors, receipt, encodedHash, decodedHash) {
+  const expected = 'video contains one or more isolated full-frame luminance flashes';
+  const exact =
+    /^sha256:bytes:[a-f0-9]{64}$/u.test(encodedHash) &&
+    encodedHash === receipt.outputHash &&
+    /^sha256:decoded-video-framemd5:[a-f0-9]{64}$/u.test(decodedHash) &&
+    decodedHash === receipt.decodedOutput?.hash;
+  const inheritedWarnings = exact ? errors.filter((e) => e === expected) : [];
+  return { errors: errors.filter((e) => !inheritedWarnings.includes(e)), inheritedWarnings };
+}
+
 // A remote worker provides process attestations in both health responses.
 // Recompute the full source inventory once and match each independent
 // attestation to it, including its timestamp and process-start claim.
 export function checkVideoWorkerSource(inventory, task, before, after) {
   const { worker } = workloadContract(task.runtimePreparation.incomingModelFamily);
-  const sourceFingerprint = worker.fingerprint;
+  const sourceFingerprint = task.runtimeFingerprint.backendSource.fingerprint;
+  assertWorkerFingerprint(worker, sourceFingerprint);
   assert.equal(inventory.gitCommit, worker.commit);
   assert.equal(inventory.files.length, 270);
   assert.equal(inventory.fingerprint, sourceFingerprint);
@@ -290,6 +320,7 @@ export async function readNativeVideoResourceObservations(context) {
   const names = [
     'native-video-resource-observations.v1.json',
     'native-3d-resource-observations.v1.json',
+    'native-motion-resource-observations.v1.json',
     'native-audio-resource-observations.v1.json',
   ];
   const refs = names.flatMap((name) => {
@@ -319,6 +350,7 @@ export async function readNativeVideoResourceObservations(context) {
       template,
       allowVideoUpscaler: true,
       allowAnimationInputs: true,
+      allowMotion: true,
     });
     const original = context.registry.receipts.filter(
       (r) => r.taskId === baseline.sourceTaskId && r.workflowId === template.canonicalWorkflowId,
@@ -332,10 +364,11 @@ export async function readNativeVideoResourceObservations(context) {
     const [output] = outputs;
     const inputs = [];
     for (const item of baseline.inputs.items) {
-      const type = animationRoles[item.role];
-      const fileKey = baseline.animationInputRoles ? item.role : 'image';
+      const roles = baseline.animationInputRoles || baseline.motionFamily;
+      const type = baseline.motionFamily ? { kind: 'video' } : animationRoles[item.role];
+      const fileKey = roles ? item.role : 'image';
       const actual = member(fileKey),
-        upload = read(baseline.animationInputRoles ? item.role + 'Upload' : 'upload');
+        upload = read(roles ? item.role + 'Upload' : 'upload');
       assert.equal(upload.error, false);
       assert.equal(upload.media.sha256, descriptor[fileKey].sha256);
       assert.equal(upload.media.sizeBytes, actual.bytes.length);
@@ -372,20 +405,28 @@ export async function readNativeVideoResourceObservations(context) {
         }),
         'Current installed files do not match the pinned original model.',
       );
-    const installedModels = baseline.auxiliaryUpscaler
-      ? verifiedVideoUpscalerModelSet(
-          baseline.auxiliaryUpscaler,
-          current,
-          read('upscalerInstall'),
-          read('upscalerInventory'),
-        )
-      : current;
+    const installedModels = baseline.motionFamily
+      ? modelSetIdentity([
+          current.items[0],
+          ...baseline.motionModels
+            .slice(1)
+            .map((m, i) => verifiedMotionCheckpoint(m, read('auxiliaryInstall' + i), read('auxiliaryInventory' + i))),
+        ])
+      : baseline.auxiliaryUpscaler
+        ? verifiedVideoUpscalerModelSet(
+            baseline.auxiliaryUpscaler,
+            current,
+            read('upscalerInstall'),
+            read('upscalerInventory'),
+          )
+        : current;
     const media = member(kind);
     assert.equal(output.mediaHash, 'sha256:bytes:' + descriptor[kind].sha256);
     assert.equal(output.mediaItems[0].mediaHash, output.mediaHash);
     assert.equal(output.mediaItems[0].byteSize, media.bytes.length);
     const decoded = await decodedMediaHash(media.file, kind);
     assert.ok(member(kind).bytes.equals(media.bytes), 'The media changed while it was being decoded.');
+    let inheritedWarnings = [];
     if (kind === 'audio') {
       const reference = original[0].decodedOutput;
       assert.equal(reference.kind, 'audio');
@@ -394,16 +435,20 @@ export async function readNativeVideoResourceObservations(context) {
       assert.equal(decoded.sourceSampleRate, reference.sampleRate);
       assert.equal(decoded.durationSeconds, reference.durationSeconds);
       assert.deepEqual(technicalMediaErrors(decoded, baseline.template.expectedOutput, kind), []);
-    } else
-      assert.deepEqual(
-        technicalResourceVideoErrors(
-          decoded,
-          baseline.template.expectedOutput,
-          original[0].decodedOutput,
-          template.modelType === 'ShapEPipeline',
-        ),
-        [],
+    } else {
+      const errors = technicalResourceVideoErrors(
+        decoded,
+        baseline.template.expectedOutput,
+        original[0].decodedOutput,
+        template.modelType === 'ShapEPipeline',
+        Boolean(baseline.motionFamily),
       );
+      const diagnostics = baseline.motionFamily
+        ? inheritedMotionDiagnostics(errors, original[0], output.mediaHash, decoded.hash)
+        : { errors, inheritedWarnings: [] };
+      assert.deepEqual(diagnostics.errors, []);
+      inheritedWarnings = diagnostics.inheritedWarnings;
+    }
     const measured = task.runtimeMeasurement;
     assert.ok(
       template.resourceRecipes.declaredRecipes.some((r) => Object.keys(plan).every((key) => r[key] === plan[key])),
@@ -411,6 +456,7 @@ export async function readNativeVideoResourceObservations(context) {
     results.push({
       recipe: { modelType: template.modelType, ...plan },
       evidence: {
+        ...(inheritedWarnings.length ? { inheritedWarnings } : {}),
         source: kind === 'audio' ? 'native_audio_resource_workload' : 'native_video_resource_workload',
         candidateId: null,
         artifact: model.repoId,
