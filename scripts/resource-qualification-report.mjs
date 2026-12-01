@@ -14,6 +14,7 @@ import { readRetainedLoaderResourceCoverage } from './retained-loader-resource-c
 import { readUpscalerResourceObservations } from './upscaler-resource-observations.mjs';
 import { readNativeVideoResourceObservations } from './native-video-resource-observations.mjs';
 import { readNativeMusicResourceObservations } from './native-music-resource-observations.mjs';
+import { readNativeFirstLastResourceObservations } from './native-flf-resource-observations.mjs';
 import { readPrivateImageResourceBenchmarks } from './private-image-resource-benchmark.mjs';
 import { readRetainedSpeechFamilyEvidence } from './retained-speech-resource-coverage.mjs';
 
@@ -246,6 +247,7 @@ if (existsSync(canonicalRegistry)) {
     readUpscalerResourceObservations,
     readNativeVideoResourceObservations,
     readNativeMusicResourceObservations,
+    readNativeFirstLastResourceObservations,
     readPrivateImageResourceBenchmarks,
   ]) {
     for (const { recipe, evidence } of await readEvidence(inputs)) {

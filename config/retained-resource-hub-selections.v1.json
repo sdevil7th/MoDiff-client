@@ -1852,5 +1852,158 @@
         "805179fe9c10cd1e01c59057f0c2bb07ce57834ad343f721e50ca16bef6952f6"
       ]
     ]
+  },
+  {
+    "repoId": "Wan-AI/Wan2.1-FLF2V-14B-720P-diffusers",
+    "revision": "17c30769b1e0b5dcaa1799b117bf20a9c31f59d7",
+    "source": "https://huggingface.co/Wan-AI/Wan2.1-FLF2V-14B-720P-diffusers/tree/17c30769b1e0b5dcaa1799b117bf20a9c31f59d7",
+    "originalModelSetHash": "sha256:model-set-v1:f968ade6490223adffd98ee8d589566d7465399f76efe745b989e024881f94bc",
+    "files": [
+      [".gitattributes", 1737, "07fd9023a62e979bb055483f5d3d5464cfb454bf183a35117adfe6277bb97825"],
+      ["README.md", 15919, "b8f3d08ccecbdad75e993f260d35e835ce2dfd8389e5bd8d8741700657b817ff"],
+      ["image_encoder/config.json", 583, "c17d9882d76bcaec8f1d093b3cea27dc2fd1d9b45e5fdf4ba97eb5cb5d59d4bb"],
+      [
+        "image_encoder/model.safetensors",
+        1264217760,
+        "f5c0bbf4f43f319a80335387d371742333807589c5bb4130a1a2a5d4abf6bf72"
+      ],
+      ["image_processor/merges.txt", 524619, "9fd691f7c8039210e0fced15865466c65820d09b63988b0174bfe25de299051a"],
+      [
+        "image_processor/preprocessor_config.json",
+        504,
+        "8fb547403656e9019b0982d2310b045bef39b9d2a811a0c98756e52d48e25db6"
+      ],
+      [
+        "image_processor/special_tokens_map.json",
+        588,
+        "2cdb3b8331a60c92fc1e55a13e9fd61fd2293c5a51275fdcccd62b780052530e"
+      ],
+      ["image_processor/tokenizer.json", 3642073, "6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35"],
+      [
+        "image_processor/tokenizer_config.json",
+        774,
+        "c3d2a67c48a59ffa8fd92de060608524b12cae93acb4fe83e5eb03147a001f5a"
+      ],
+      ["image_processor/vocab.json", 862328, "5047b556ce86ccaf6aa22b3ffccfc52d391ea4accdab9c2f2407da5b742d4363"],
+      ["model_index.json", 562, "6388aa5cef35dbce53614175f7d9fb1407ab8710b701462921e342652ff86d4a"],
+      ["scheduler/scheduler_config.json", 752, "38f3678cb4e7ef05b6c282d6c5657e1d49f4d88cc2cf0c4be4c7929fee3ded34"],
+      ["text_encoder/config.json", 854, "4087b6192155a4643f6d29fd326c4610103130674011ef4d0a53f8bce5de967d"],
+      [
+        "text_encoder/model-00001-of-00005.safetensors",
+        4972389712,
+        "c0ef3a140898e228a3520c9adec60743d2e8e5b3d229651bb37f1a3921919f99"
+      ],
+      [
+        "text_encoder/model-00002-of-00005.safetensors",
+        4899225672,
+        "481c7b2b39771c44df6dd8d13ee12ed072d731b4a650bd092885d4d52db229ad"
+      ],
+      [
+        "text_encoder/model-00003-of-00005.safetensors",
+        4966309504,
+        "f93148bcc04052a169e1e49bfcf6125df6cf9bf243cb9c627da75266cf8e35c3"
+      ],
+      [
+        "text_encoder/model-00004-of-00005.safetensors",
+        4999880704,
+        "a451792c739c05bca4606190cc2dd16731411bac03b4cf6aacc5767321f857c9"
+      ],
+      [
+        "text_encoder/model-00005-of-00005.safetensors",
+        2885866152,
+        "7e76e18d224531b8197a46231cb53daf7f2f6ca707130252becf933026ac4eea"
+      ],
+      [
+        "text_encoder/model.safetensors.index.json",
+        22476,
+        "8af791f24a6447aa30c95786f40adf23d3c9df97470d2f36159c8f1113f120b4"
+      ],
+      ["tokenizer/special_tokens_map.json", 7079, "456b58fd240a06c743a7c2cf8008bec501240d68ebd1fc4018ea569505fea270"],
+      ["tokenizer/spiece.model", 4548313, "e3909a67b780650b35cf529ac782ad2b6b26e6d1f849d3fbb6a872905f452458"],
+      ["tokenizer/tokenizer.json", 16837459, "20a46ac256746594ed7e1e3ef733b83fbc5a6f0922aa7480eda961743de080ef"],
+      ["tokenizer/tokenizer_config.json", 61758, "1d8d2a216bf8e70ac15b7ddcea566c4dd0433c024b39a58ca5e4c66bd78defbd"],
+      ["transformer/config.json", 494, "2e9071c96852f55ac6e66a55dc6d4d207a0bf08c45040a96733ea4024f6b8f18"],
+      [
+        "transformer/diffusion_pytorch_model-00001-of-00014.safetensors",
+        4931751664,
+        "6bfe9811d1f0fcddea310e68ab0e37ba2a59d7db63182fdfc996658e402635df"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00002-of-00014.safetensors",
+        4950949632,
+        "a4548d19b8723a76e421096912f067a4c13f5bdf9bef4da734c262a8d708f557"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00003-of-00014.safetensors",
+        4950949632,
+        "b9004f07b874aa52e8705d7f04dc897ab698393ca428bc6480ceb6c1aa46db4e"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00004-of-00014.safetensors",
+        4951011392,
+        "5439e95e5443546e280b8edd8830b11f1f944e60644b645d36e20a8f1eea316f"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00005-of-00014.safetensors",
+        4846071440,
+        "3ef80e425724d24085dda3dccea76b4c129cb8274b0234a14660c111404c56ed"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00006-of-00014.safetensors",
+        4846071440,
+        "3c4cf3fcec64c0af0535cd441d34aacab6ca9245b9d38c3b6c58d67090445923"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00007-of-00014.safetensors",
+        4846071440,
+        "5a645ce6efdc91eb95c3ab4692260d549469aba0bbae18fd01673e18fc9f4d2d"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00008-of-00014.safetensors",
+        4846071440,
+        "7da71b5b00e2ef3da9be96b59bec6b1ba53a4c704ee324c7037344610d9ed01c"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00009-of-00014.safetensors",
+        4846071440,
+        "2d0521429f02d5d765a286bdb7f7de5e5881731aa25190b3a4eb1ff6d8b5984b"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00010-of-00014.safetensors",
+        4846071440,
+        "cff55b12239fb72ff599c326d4acb6d8c1f688a0e34035d6bc694c2cf40d7c6d"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00011-of-00014.safetensors",
+        4846071440,
+        "6438dd33fb8a166fb14406e81a6828bde190c51db1f071f49cacb7783896933e"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00012-of-00014.safetensors",
+        4846071440,
+        "d1286eacdf92429cdcc851023b987eaca05dc27a78ba6ae954b9f6c9692ac4e6"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00013-of-00014.safetensors",
+        4846071440,
+        "30d6af2c7d57fa58c2200fabade2c41383d4ce578286bb7cc6426be0b47100d3"
+      ],
+      [
+        "transformer/diffusion_pytorch_model-00014-of-00014.safetensors",
+        2182975528,
+        "0c79bcf3cace0a9f85d0464d47b4e2b0a923ba1e9e7c2c6fced27a993d1bd258"
+      ],
+      [
+        "transformer/diffusion_pytorch_model.safetensors.index.json",
+        117160,
+        "09c370e96a4bf61ce1bfd2535a454a3601bb97662b08bf05dcfe0272b3aa9a43"
+      ],
+      ["vae/config.json", 724, "7a3afcf422b9a9d63e0b6ca7e0d3b5193220a61f5b203bb8417900bc090705e8"],
+      [
+        "vae/diffusion_pytorch_model.safetensors",
+        507591892,
+        "d6e524b3fffede1787a74e81b30976dce5400c4439ba64222168e607ed19e793"
+      ]
+    ]
   }
 ]

@@ -34,14 +34,15 @@ function upscalerInstall(raw) {
   return model;
 }
 
-export function reviewedVideoUpscaler(graph, projection, original) {
+export function reviewedVideoUpscaler(graph, projection, original, producerAction = 'Generate') {
   assert.deepEqual(projection, { repoId: upscaler.value, revision: upscaler.revision });
   const single = (module, action) => {
     const nodes = graph.nodes.filter((n) => n.module === module && n.action === action);
     assert.equal(nodes.length, 1);
     return nodes[0];
   };
-  const gen = single('modules.DiffusersVideo', 'Generate'),
+  assert.ok(['Generate', 'DecodeLatents'].includes(producerAction));
+  const gen = single('modules.DiffusersVideo', producerAction),
     up = single('modules.Spandrel', 'Upscaler'),
     out = single('modules.Video', 'Export');
   assert.deepEqual(up.params.model_id.value, upscaler);

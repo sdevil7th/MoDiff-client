@@ -16,6 +16,7 @@ import {
 } from './retained-resource-baseline.mjs';
 import { checkedResourceInstall, sameRetainedInstalledSnapshot } from './retained-resource-snapshots.mjs';
 import { verifiedVideoUpscalerModelSet } from './retained-video-upscaler-dependency.mjs';
+import { projectWanVideoStages } from './retained-wan-video-stages.mjs';
 import { animationRoles, checkAnimationConsumption } from './retained-video-conditioning.mjs';
 import { decodedMediaHash, technicalMediaErrors, technicalResourceVideoErrors } from './template-gallery-harness.mjs';
 
@@ -96,6 +97,13 @@ const audioContract = {
   media: 'audio',
 };
 function workloadContract(modelType) {
+  if (modelType === 'LattePipeline') return { ...videoContract, dtype: 'float16' };
+  if (modelType === 'WanVideoPipeline')
+    return {
+      ...videoContract,
+      actions: ['Denoise'],
+      fields: videoContract.fields.filter((field) => field !== 'prompt'),
+    };
   if (modelType === 'OmniGenPipeline') return { ...imageContract, modes: ['none', 'sequential_cpu'] };
   if (modelType === 'StableDiffusionXLInstructPix2PixPipeline')
     return {
@@ -276,13 +284,22 @@ export function checkVideoResourceExecution(
   for (const [key, value] of Object.entries({
     model_id: model.repoId,
     revision: model.selectedRevision,
-    pipeline_class: modelType,
+    pipeline_class: baseline.splitWan ? 'WanPipeline' : modelType,
     dtype: plan.dtype,
     device: measured.device,
     offload_mode: mode,
     auto_offload: mode !== 'none',
   }))
     assert.deepEqual(loader.fields[key], { value, source: 'literal' });
+  if (baseline.splitWan) {
+    const enc = single(contract.module, ['EncodeInputs']);
+    const dec = single(contract.module, ['DecodeLatents']);
+    for (const key of ['prompt', 'negative_prompt', 'guidance_scale', 'max_sequence_length'])
+      assert.deepEqual(enc.fields[key], { value: graph.nodes[enc.nodeId].params[key].value, source: 'literal' });
+    for (const stage of [enc, sampler, dec])
+      assert.deepEqual(stage.fields.executed_task, { value: 'text_to_video', source: 'literal' });
+    assert.deepEqual(dec.fields.output_type, { value: 'pil', source: 'literal' });
+  }
   for (const key of contract.fields) {
     // Standard audio uses its shared step and guidance controls. Blank negative
     // prompts are normalized to null by the exact native adapter.
@@ -388,20 +405,44 @@ export async function readNativeVideoResourceObservations(context) {
     assert.ok(template, 'Missing reviewed media template.');
     const kind = workloadContract(template.modelType).media ?? 'video';
     assert.equal(descriptor.format, 'modiff.native-' + kind + '-resource-observation.v1');
-    const baseline = await readResourceWorkloadBaseline({
+    const dir = dirname(descriptorFile.file);
+    const member = (key) => readCanonicalEvidenceFile(dir, descriptor[key]);
+    const read = (key) => JSON.parse(member(key).bytes);
+    const reference = await readResourceWorkloadBaseline({
       ...context,
       template,
       allowVideoUpscaler: true,
       allowAnimationInputs: true,
       allowMotion: true,
     });
-    const original = context.registry.receipts.filter(
-      (r) => r.taskId === baseline.sourceTaskId && r.workflowId === template.canonicalWorkflowId,
-    );
+    const baseline =
+      template.modelType === 'WanVideoPipeline'
+        ? projectWanVideoStages(reference, read('originalInstall'), read('originalUpscalerInstall'))
+        : reference;
+    let original;
+    if (baseline.splitWan) {
+      const [item] = reference.output.items;
+      // The original v2 receipt embeds the independently decoded output; FPS
+      // comes from that same graph's sole measured export.
+      const graph = reference.graph.canonicalGraph;
+      const [exporter] = graph.nodes.filter((n) => n.module === 'modules.Video' && n.action === 'Export');
+      assert.equal(item.hasAudio, false);
+      original = [
+        {
+          decodedOutput: {
+            ...item,
+            kind: 'video',
+            hash: item.decodedSha256,
+            fps: exporter.params.fps.value,
+            audio: null,
+          },
+        },
+      ];
+    } else
+      original = context.registry.receipts.filter(
+        (r) => r.taskId === baseline.sourceTaskId && r.workflowId === template.canonicalWorkflowId,
+      );
     assert.equal(original.length, 1);
-    const dir = dirname(descriptorFile.file);
-    const member = (key) => readCanonicalEvidenceFile(dir, descriptor[key]);
-    const read = (key) => JSON.parse(member(key).bytes);
     const { task, outputs } = read('run');
     assert.equal(outputs.length, 1);
     const [output] = outputs;
