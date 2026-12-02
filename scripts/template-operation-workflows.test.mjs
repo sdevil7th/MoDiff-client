@@ -694,7 +694,14 @@ test('modular Expert quantization survives template creation, Model Setup groupi
       ['component', 'quant_type', 'bnb_4bit_quant_type', 'bnb_4bit_compute_dtype', 'bnb_4bit_use_double_quant'].map(
         (key) => supplier.params[key].value,
       ),
-      ['qwen_low_vram', 'bnb_4bit', 'nf4', 'bfloat16', true],
+      ['qwen_low_vram', 'bnb_4bit', 'nf4', 'bfloat16', id !== 'qwen_layered_portrait'],
+    );
+    assert.equal(
+      supplier.params.skip_module_names.value,
+      id === 'qwen_layered_portrait'
+        ? 'time_text_embed,img_in,txt_in,norm_out,proj_out,transformer_blocks.0.img_mod'
+        : '',
+      `${id} must round-trip its own transformer precision settings`,
     );
     for (const patch of [
       { ...expert, resourceMode: 'auto' },
