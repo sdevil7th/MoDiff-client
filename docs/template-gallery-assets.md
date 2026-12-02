@@ -1360,6 +1360,12 @@ Cross-machine FLUX.2-dev comparison uses the original app's complete install and
 files. The Qwen portrait instead has a digest covering every original file body.
 Both comparisons retain the original and current cache identities.
 
+An original template run can also supply the resource measurement for the settings it executed.
+When a newer run becomes the template's latest reference, the checker can recover that earlier
+measurement by matching the task and the full provenance SHA-256 to a registered template run.
+It verifies the earlier capture time, current recipe locks, workflow graph and model identity.
+Subsequent comparisons keep their separate reference and completed task.
+
 For an independently registered resource reference, use its exact
 `--resource-reference-sha256` with `--resource-snapshot-inventory` when the installed
 model-set fingerprint changes across machines. The Krea selection binds the

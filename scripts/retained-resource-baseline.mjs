@@ -5,7 +5,7 @@ import {
   normalizeMotionInputs,
 } from './retained-motion-resource.mjs';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { canonicalJsonHash } from './canonical-json.mjs';
 import {
@@ -462,13 +462,29 @@ export function projectRetainedResourceBaseline(
   };
 }
 
-export function readRegisteredResourceReference({ clientRoot, backendRoot, template, referenceSha256 }) {
+export function readRegisteredResourceReference({
+  clientRoot,
+  backendRoot,
+  template,
+  referenceSha256,
+  historicalTaskId,
+}) {
   assert.match(referenceSha256, /^sha256:[0-9a-f]{64}$/u, 'Expected a content-addressed template proof.');
-  const registry = readJson(join(backendRoot, 'data', 'qualification', 'release', 'template-run-receipts.v2.json'));
+  const path = join(backendRoot, 'data', 'qualification', 'release', 'template-run-receipts.v2.json');
+  if (historicalTaskId !== undefined && !existsSync(path)) return null;
+  const registry = readJson(path);
   assert.equal(registry.format, 'modiff.template-run-receipt-registry.v2');
   const records = registry.receipts.filter((r) => r.proofSha256 === referenceSha256 && r.templateId === template.id);
+  if (historicalTaskId !== undefined && !records.length) return null;
   assert.equal(records.length, 1, 'A unique registered live template run is required for this reference.');
   const row = records[0];
+  if (historicalTaskId !== undefined) {
+    assert.equal(row.taskId, historicalTaskId);
+    assert.ok(
+      Date.parse(row.capturedAt) < Date.parse(template.lastSuccessfulRealRun.capturedAt),
+      'The original template run must predate its replacement.',
+    );
+  }
   assert.equal(row.proofKind, 'real_backend_weights');
   assert.equal(row.format, 'modiff.template-run-receipt.v2');
   assert.equal(row.catalogTemplateLockHash, template.lastSuccessfulRealRun.catalogTemplateLockHash);
@@ -485,6 +501,7 @@ export function readRegisteredResourceReference({ clientRoot, backendRoot, templ
   });
   assert.deepEqual(proof.blockers, []);
   assert.deepEqual(validateRunProvenance(proof), []);
+  if (historicalTaskId !== undefined) assert.equal(row.capturedAt, proof.capturedAt);
   if (row.modelRevision !== template.exactModelRevision) {
     const library = readJson(join(backendRoot, 'data', 'workflow-library-manifest.json'));
     const matches = library.workflows.filter((item) => item.id === template.canonicalWorkflowId);
@@ -509,6 +526,7 @@ export async function readResourceWorkloadBaseline({
   template,
   runtime,
   referenceSha256,
+  originalRun,
   allowVideoUpscaler = false,
   allowAnimationInputs = false,
   allowMotion = false,
@@ -518,6 +536,15 @@ export async function readResourceWorkloadBaseline({
     return readRegisteredResourceReference({ clientRoot, backendRoot, template, referenceSha256 });
   const receipt = template.lastSuccessfulRealRun;
   const roots = { clientRoot, backendRoot };
+  if (originalRun && receipt?.taskId && originalRun.taskId !== receipt.taskId) {
+    const original = readRegisteredResourceReference({
+      ...roots,
+      template,
+      referenceSha256: originalRun.proofSha256,
+      historicalTaskId: originalRun.taskId,
+    });
+    if (original) return original;
+  }
   if (receipt?.proofFormat !== RETAINED_GALLERY_PROVENANCE_FORMAT)
     return readReleaseRunProvenance({ ...roots, receipt });
   const bundle = readLockedReleaseDocument({ ...roots, receipt });

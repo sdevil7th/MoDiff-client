@@ -377,16 +377,17 @@ export async function recordResourceQualification({
   const templateId = provenance?.template?.id;
   const contractTemplate = contract.templates?.find((template) => template.id === templateId);
   if (!contractTemplate) throw new Error(`Template ${String(templateId)} is not in the release contract.`);
+  const digest = sha256File(sourcePath);
   const baseline = await readResourceWorkloadBaseline({
     clientRoot: CLIENT_ROOT,
     backendRoot: BACKEND_ROOT,
     template: contractTemplate,
     referenceSha256: provenance.resourceReferenceSha256,
+    originalRun: { taskId: provenance.taskId, proofSha256: digest },
   });
   const validated = validateResourceQualificationEvidence({ provenance, baseline, contractTemplate });
 
   mkdirSync(provenanceDir, { recursive: true });
-  const digest = sha256File(sourcePath);
   const retainedName = `${templateId}.${digest.slice('sha256:'.length, 'sha256:'.length + 16)}.json`;
   const retainedPath = join(provenanceDir, retainedName);
   copyFileSync(sourcePath, retainedPath);

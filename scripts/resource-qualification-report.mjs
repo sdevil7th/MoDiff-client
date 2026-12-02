@@ -162,6 +162,7 @@ if (existsSync(RECEIPT_REGISTRY_PATH)) {
       backendRoot: BACKEND_ROOT,
       template: contractTemplate,
       referenceSha256: proof.resourceReferenceSha256,
+      originalRun: { taskId: proof.taskId, proofSha256: receipt.proofSha256 },
     });
     const validated = validateResourceQualificationEvidence({
       provenance: proof,

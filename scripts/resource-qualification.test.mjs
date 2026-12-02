@@ -20,7 +20,11 @@ import {
   validateResourceQualificationEvidence,
 } from './resource-qualification.mjs';
 import { resourceRouteBindingHash } from './resource-route-binding.mjs';
-import { guardResourceSubmission, readRegisteredResourceReference } from './retained-resource-baseline.mjs';
+import {
+  guardResourceSubmission,
+  readRegisteredResourceReference,
+  readResourceWorkloadBaseline,
+} from './retained-resource-baseline.mjs';
 import { retainedImageFamilyEvidence } from './retained-image-resource-coverage.mjs';
 import { fixedSpeechResourcePlan } from './retained-speech-resource-coverage.mjs';
 
@@ -517,7 +521,7 @@ test('accepts a full locked workload when only resource controls change', () => 
   assert.equal(result.recipe.offloadMode, 'model_cpu');
 });
 
-test('an independently registered reference is pinned to its actual proof, template, and workflow', () => {
+test('registered references and earlier original runs retain exact proof, template, and workflow identity', async () => {
   const root = mkdtempSync(join(tmpdir(), 'modiff-resource-reference-'));
   try {
     const proof = provenance();
@@ -534,6 +538,7 @@ test('an independently registered reference is pinned to its actual proof, templ
       proofSha256: hash,
       templateId: proof.template.id,
       taskId: proof.taskId,
+      capturedAt: proof.capturedAt,
       graphHash: proof.graphHash,
       modelRevision: proof.modelRevision,
       runtimeFingerprint: proof.runtimeFingerprint,
@@ -559,6 +564,21 @@ test('an independently registered reference is pinned to its actual proof, templ
     const load = (ref = hash) =>
       readRegisteredResourceReference({ clientRoot: root, backendRoot: root, template, referenceSha256: ref });
     save([row]);
+    // Regenerating a contract can put a newer successful run at the tip of the same locked recipe.
+    const latest = { ...row, taskId: 'later-run', capturedAt: '2026-07-29T00:00:00.000Z' };
+    const restoreOriginal = (identity, newest = latest) =>
+      readResourceWorkloadBaseline({
+        clientRoot: root,
+        backendRoot: root,
+        template: { ...template, lastSuccessfulRealRun: newest },
+        originalRun: identity,
+      });
+    const original = { taskId: proof.taskId, proofSha256: hash };
+    assert.deepEqual(await restoreOriginal(original), proof);
+    await assert.rejects(restoreOriginal({ ...original, taskId: 'another-run' }));
+    await assert.rejects(restoreOriginal({ ...original, proofSha256: 'sha256:' + '0'.repeat(64) }));
+    await assert.rejects(restoreOriginal(original, { ...latest, capturedAt: row.capturedAt }));
+    await assert.rejects(restoreOriginal(original, { ...latest, promptSettingsHash: 'changed' }));
     assert.deepEqual(load(), proof);
     assert.throws(() => load('sha256:' + 'f'.repeat(64)), /unique registered/);
     assert.throws(
