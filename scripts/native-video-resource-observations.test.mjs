@@ -249,6 +249,71 @@ const backendRoot = resolve(clientRoot, '../MoDiff');
 const release = join(backendRoot, 'data/qualification/release');
 const index = join(release, 'native-video-resource-observations.v1.json');
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'));
+
+async function savedNativeComparison(folder) {
+  const record = read(join(folder, 'observation.json'));
+  const get = (key) => JSON.parse(readCanonicalEvidenceFile(folder, record[key]).bytes);
+  const template = read(join(backendRoot, 'data/release-contract.v1.json')).templates.find(
+    (t) => t.id === record.templateId,
+  );
+  const baseline = await readResourceWorkloadBaseline({ backendRoot, clientRoot, template, allowSoundtrack: true });
+  const {
+    task,
+    outputs: [output],
+  } = get('run');
+  const payload = { graph: get('request'), acknowledgment: get('ack'), events: get('events'), task, output };
+  return {
+    output,
+    check: () => checkVideoResourceExecution(payload, baseline, template.modelType, baseline.inputs?.items ?? []),
+  };
+}
+
+for (const mode of ['none', 'model_cpu']) {
+  const folder = join(release, 'native-video-resource-observations', 'subway-native-' + mode);
+  const descriptor = join(folder, 'observation.json');
+  test(
+    'a full ' + mode + ' soundtrack export binds both actual model owners without a single output label',
+    {
+      skip: !existsSync(descriptor),
+    },
+    async () => {
+      const { output, check } = await savedNativeComparison(folder);
+      assert.equal(check().offloadMode, mode);
+      output.modelType = 'AceStepPipeline';
+      assert.throws(check);
+      delete output.modelType;
+      for (const owner of output.resolvedExecutionInputs.nodes.filter((n) => n.action === 'LoadPipeline')) {
+        const actual = owner.fields.pipeline_class;
+        owner.fields.pipeline_class = { source: 'literal', value: 'wrong' };
+        assert.throws(check);
+        owner.fields.pipeline_class = actual;
+      }
+    },
+  );
+}
+
+for (const mode of ['none', 'sequential_cpu']) {
+  const folder = join(release, 'native-image-resource-observations', 'qwen-guide-' + mode);
+  const descriptor = join(folder, 'observation.json');
+  test(
+    'external Qwen ControlNet retains the applied guidance in a full ' + mode + ' run',
+    {
+      skip: !existsSync(descriptor),
+    },
+    async () => {
+      const { output, check } = await savedNativeComparison(folder);
+      assert.equal(check().offloadMode, mode);
+      const owner = output.resolvedExecutionInputs.nodes.find((n) => n.action === 'ControlGenerate');
+      for (const key of ['negative_prompt', 'conditioning_scale', 'control_guidance_start', 'control_guidance_end']) {
+        const observed = owner.fields[key];
+        assert.notEqual(observed.value, null);
+        owner.fields[key] = { source: 'literal', value: null };
+        assert.throws(check);
+        owner.fields[key] = observed;
+      }
+    },
+  );
+}
 const available = existsSync(index);
 
 const wanDirectory = join(release, 'native-video-resource-observations/wan21-native-resident');
@@ -298,14 +363,13 @@ test(
       templates: read(join(backendRoot, 'data/release-contract.v1.json')).templates,
       registry: read(join(release, 'canonical-workflow-run-receipts.v1.json')),
     };
+    const registered = read(index).observations;
     const rows = await readNativeVideoResourceObservations(context);
-    assert.equal(
-      rows.filter((r) =>
-        r.evidence.proofPath.startsWith('data/qualification/release/native-video-resource-observations/'),
-      ).length,
-      read(index).observations.length,
-    );
-    const first = readCanonicalEvidenceFile(release, read(index).observations[0]);
+    const videoProofs = rows
+      .map((r) => r.evidence.proofPath)
+      .filter((path) => path.startsWith('data/qualification/release/native-video-resource-observations/'));
+    assert.deepEqual(videoProofs.sort(), registered.map((r) => 'data/qualification/release/' + r.path).sort());
+    const first = readCanonicalEvidenceFile(release, registered[0]);
     const desc = JSON.parse(first.bytes);
     const get = (key) => JSON.parse(readCanonicalEvidenceFile(dirname(first.file), desc[key]).bytes);
     const template = context.templates.find((t) => t.id === desc.templateId);

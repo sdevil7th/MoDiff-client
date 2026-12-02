@@ -276,7 +276,11 @@ export function checkVideoResourceExecution(
   assert.equal(output.attemptIndex, 0);
   assert.equal(output.nodeId, task.current_node);
   assert.equal(output.backendProvenance.backendExecutionId, task.task_id);
-  assert.equal(output.modelType, pipelineClass);
+  // The video/audio export can omit a single model label. Its two loaders,
+  // their actual parameters and both wires to the export are verified below.
+  if (!baseline.auxiliarySoundtrack || Object.hasOwn(output, 'modelType')) {
+    assert.equal(output.modelType, pipelineClass);
+  }
   assert.equal(output.displayType, contract.media ?? 'video');
   assert.equal(output.mediaItems.length, 1);
   const observed = output.resolvedExecutionInputs;
@@ -369,9 +373,13 @@ export function checkVideoResourceExecution(
     checkMotionConsumption(graph, modelType, inputs, observed, events);
   } else if (controlRoute) {
     checkTypedImageConsumption(graph, sampler, observed, inputs, controlRoute);
-    if (baseline.auxiliaryControlNet) checkQwenControlSampler(graph.nodes[sampler.nodeId], sampler);
-    for (const key of ['negative_prompt', 'conditioning_scale', 'control_guidance_start', 'control_guidance_end'])
-      assert.deepEqual(sampler.fields[key], { value: null, source: 'literal' });
+    if (baseline.auxiliaryControlNet) {
+      checkQwenControlSampler(graph.nodes[sampler.nodeId], sampler);
+    } else {
+      // Integrated FLUX control does not consume the separate ControlNet guidance window.
+      for (const key of ['negative_prompt', 'conditioning_scale', 'control_guidance_start', 'control_guidance_end'])
+        assert.deepEqual(sampler.fields[key], { value: null, source: 'literal' });
+    }
   } else if (baseline.animationInputRoles) {
     checkAnimationConsumption(graph, observed, sampler, inputs);
   } else if (inputs.length) {
@@ -530,7 +538,14 @@ export async function readNativeVideoResourceObservations(context) {
     const kind = workloadContract(template.modelType).media ?? 'video';
     assert.equal(descriptor.format, 'modiff.native-' + kind + '-resource-observation.v1');
     const dir = dirname(descriptorFile.file);
-    const member = (key) => readCanonicalEvidenceFile(dir, descriptor[key]);
+    // Full-resolution exports can exceed the 32 MiB JSON/metadata limit.
+    // Use the same bounded video allowance as retained Gallery inputs.
+    const member = (key) =>
+      readCanonicalEvidenceFile(
+        dir,
+        descriptor[key],
+        key === 'video' && kind === 'video' ? 128 * 1024 * 1024 : undefined,
+      );
     const read = (key) => JSON.parse(member(key).bytes);
     const reference = await readResourceWorkloadBaseline({
       ...context,
