@@ -1,20 +1,40 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { verifyLayerCollection } from './layer-decomposition-evidence.mjs';
 import { sha256Value, modelSetIdentity, selectInstalledModelIdentity } from './live-proof-provenance.mjs';
 import { checkedModularResourceOutput } from './native-modular-resource-session.mjs';
+import { checkNativeWorkerSource } from './native-video-resource-observations.mjs';
 import { readCanonicalEvidenceFile } from './release-contract-core.mjs';
 import { readResourceWorkloadBaseline } from './retained-resource-baseline.mjs';
 import { checkedResourceInstall } from './retained-resource-snapshots.mjs';
 import { decodedMediaHash, technicalMediaErrors } from './template-gallery-harness.mjs';
 import selections from '../config/retained-resource-hub-selections.v1.json' with { type: 'json' };
 
-const worker = {
+const originalWorker = {
   commit: '5b9c7504573f6bf6e84da5824fe217308372989a',
   fingerprint: 'sha256:backend-source-v1:5a0298d109fab9362c5f3b71a5f7694c0e518510c17c71b00397fdb9fb34216c',
   fileCount: 271,
 };
+const portraitWorker = {
+  commit: 'ba595a503d3055df0db175ab664df9c86b0e46cc',
+  fingerprint: 'sha256:backend-source-v1:7bd1830a04a2a9298d299ea422cca0c450327faf154c1de2d17f12e004bba785',
+  fileCount: 272,
+};
+const workersByTemplate = new Map([
+  ['qwen_edit_plus_single_image', originalWorker],
+  ['high_quality', originalWorker],
+  ['qwen_inpaint_object_replace', originalWorker],
+  ['qwen_layered_portrait', portraitWorker],
+]);
+
+export function checkNf4WorkerSource(templateId, inventory, task, before, after) {
+  const worker = workersByTemplate.get(templateId);
+  assert.ok(worker, 'Missing a reviewed NF4 worker for ' + templateId);
+  checkNativeWorkerSource(inventory, task, before, after, worker);
+}
 
 export async function readNativeNf4ResourceObservations(context) {
   const root = join(context.backendRoot, 'data', 'qualification', 'release');
@@ -29,16 +49,11 @@ export async function readNativeNf4ResourceObservations(context) {
 
 export async function verifyNativeNf4ResourceObservation(context, ref) {
   const root = join(context.backendRoot, 'data', 'qualification', 'release');
-  const { checkNativeWorkerSource } = await import('./native-video-resource-observations.mjs');
   const file = readCanonicalEvidenceFile(root, ref),
     desc = JSON.parse(file.bytes);
   const t = context.templates.find((t) => t.id === desc.templateId);
   assert.equal(desc.format, 'modiff.native-nf4-resource-observation.v1');
-  assert.ok(
-    ['qwen_edit_plus_single_image', 'high_quality', 'qwen_inpaint_object_replace', 'qwen_layered_portrait'].includes(
-      t.id,
-    ),
-  );
+  assert.ok(t && workersByTemplate.has(t.id), 'Unknown NF4 template');
   const baseline = await readResourceWorkloadBaseline({ ...context, template: t });
   const readRef = (ref) => readCanonicalEvidenceFile(dirname(file.file), ref);
   const member = (k) => readRef(desc[k]),
@@ -50,7 +65,7 @@ export async function verifyNativeNf4ResourceObservation(context, ref) {
   assert.equal(output.modelType, t.modelType);
   assert.equal(output.formSnapshot.quantizationMode, 'bnb_4bit');
   const source = read('source');
-  checkNativeWorkerSource(source, task, read('before'), read('after'), worker);
+  checkNf4WorkerSource(t.id, source, task, read('before'), read('after'));
   const m = task.runtimeMeasurement;
   assert.equal(m.peakMeasurementVersion, 2);
   assert.ok(Number.isSafeInteger(m.peakAllocatedBytes) && m.peakAllocatedBytes > 0);
@@ -73,7 +88,7 @@ export async function verifyNativeNf4ResourceObservation(context, ref) {
   const unique = [...new Map(bodies.map((f) => [f.sha256, f.bytes])).values()].reduce((a, b) => a + b, 0);
   for (const size of [metadata.size, old.revisions[0].size]) assert.ok(size === logical || size === unique);
   checkNf4SourceFiles(baseline.inputs.items, desc, readRef);
-  const decodedEvidence = await checkNf4Media(baseline, output, desc, readRef);
+  const decodedEvidence = await checkNf4Media(baseline, output, desc, readRef, context.backendRoot);
   const recipe = { modelType: t.modelType, dtype: 'bfloat16', offloadMode: 'model_cpu', quantizationMode: 'bnb_4bit' };
   assert.ok(
     t.resourceRecipes.declaredRecipes.some(
@@ -124,7 +139,7 @@ export function checkNf4SourceFiles(inputs, descriptor, read) {
   }
 }
 
-export async function checkNf4Media(baseline, output, descriptor, read) {
+export async function checkNf4Media(baseline, output, descriptor, read, backendRoot) {
   const expected = baseline.output.items;
   if (output.displayType === 'image_collection') {
     assert.equal(baseline.template.id, 'qwen_layered_portrait');
@@ -141,6 +156,14 @@ export async function checkNf4Media(baseline, output, descriptor, read) {
     });
     assert.equal(layers.length, expected.length);
     assert.equal(new Set(layers.map((item) => item.hash)).size, layers.length);
+    const [source] = descriptor.inputs;
+    assert.equal(descriptor.inputs.length, 1);
+    assert.equal(source.role, 'referenceImages[0]');
+    checkPortraitReconstruction(
+      backendRoot,
+      read(source.file).file,
+      descriptor.images.map((layer) => read(layer.file).file),
+    );
     return { generatedPixelHashes: layers.map((item) => item.hash) };
   }
   assert.equal(output.displayType, 'image');
@@ -156,6 +179,35 @@ export async function checkNf4Media(baseline, output, descriptor, read) {
   assert.deepEqual([decoded.width, decoded.height], [expected[0].width, expected[0].height]);
   assert.deepEqual(technicalMediaErrors(decoded, baseline.template.expectedOutput, 'image'), []);
   return { generatedPixelHash: decoded.hash };
+}
+
+// A run can return three distinct, valid RGBA files made entirely of noise.
+// Apply the original portrait review's ordered composite and 8/255 RGB error gate.
+export function checkPortraitReconstruction(backendRoot, source, layers) {
+  const localPython = join(
+    backendRoot,
+    '.venv',
+    ...(process.platform === 'win32' ? ['Scripts', 'python.exe'] : ['bin', 'python']),
+  );
+  const python = process.env.MODIFF_BACKEND_PYTHON || (existsSync(localPython) ? localPython : 'python');
+  const dir = mkdtempSync(join(tmpdir(), 'modiff-layer-review-'));
+  try {
+    execFileSync(
+      python,
+      [
+        join(import.meta.dirname, 'template-gallery-layer-sheet.py'),
+        '--source',
+        source,
+        '--layers',
+        ...layers,
+        '--output',
+        join(dir, 'review.png'),
+      ],
+      { encoding: 'utf8', stdio: 'pipe', timeout: 60000 },
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 // Some historical runs hash entire files. Other runs preserve the native

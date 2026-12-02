@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
 import { checkModularNf4Placement } from './modular-nf4-resource.mjs';
@@ -8,6 +9,8 @@ import {
   checkNf4ArtifactBodies,
   checkNf4Media,
   checkNf4SourceFiles,
+  checkNf4WorkerSource,
+  checkPortraitReconstruction,
   verifyNativeNf4ResourceObservation,
 } from './native-nf4-resource-observations.mjs';
 import selections from '../config/retained-resource-hub-selections.v1.json' with { type: 'json' };
@@ -109,6 +112,19 @@ test('modular NF4 comparisons require the two materialized models and attached m
 
 const clientRoot = resolve(import.meta.dirname, '..');
 const backendRoot = resolve(process.env.MODIFF_BACKEND_DIR ?? join(clientRoot, '../MoDiff'));
+test('a layered portrait must reconstruct the source in its delivered order', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'modiff-test-portrait-'));
+  try {
+    const light = join(dir, 'light.ppm'),
+      dark = join(dir, 'dark.ppm');
+    writeFileSync(light, 'P3\n1 1\n255\n220 220 220\n');
+    writeFileSync(dark, 'P3\n1 1\n255\n20 20 20\n');
+    checkPortraitReconstruction(backendRoot, light, [dark, dark, light]);
+    assert.throws(() => checkPortraitReconstruction(backendRoot, light, [light, dark, dark]), /Recomposition exceeds/u);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 const root = join(backendRoot, 'data/qualification/release');
 const index = join(root, 'native-nf4-resource-observations.v1.json');
 test(
@@ -126,6 +142,10 @@ test(
       const file = readCanonicalEvidenceFile(root, ref),
         desc = JSON.parse(file.bytes);
       const read = (k) => JSON.parse(readCanonicalEvidenceFile(dirname(file.file), desc[k]).bytes);
+      const otherTemplate = desc.templateId === 'qwen_layered_portrait' ? 'high_quality' : 'qwen_layered_portrait';
+      assert.throws(() =>
+        checkNf4WorkerSource(otherTemplate, read('source'), read('run').task, read('before'), read('after')),
+      );
       const template = context.templates.find((t) => t.id === desc.templateId);
       const base = await readResourceWorkloadBaseline({ ...context, template });
       const payload = { request: read('request'), events: read('events'), raw: read('run'), ack: read('ack') };
