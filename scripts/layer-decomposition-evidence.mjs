@@ -299,7 +299,7 @@ export async function verifyLayerCollection(output, refs, layers, read, checkDec
     assert.equal(item.contentType, 'image/webp');
     const { bytes, file } = read(ref.file);
     assert.equal(item.byteSize, bytes.length);
-    const decodedLayer = await decodedMediaHash(file, 'image');
+    const decodedLayer = await decodedMediaHash(file, 'image', { measureAlpha: true });
     const { hash, width, height } = decodedLayer;
     same([width, height], [layer.width, layer.height], 'Delivered layer geometry differs.');
     same([width, height], [item.width, item.height], 'Saved layer geometry differs.');

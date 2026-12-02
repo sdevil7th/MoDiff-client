@@ -10,12 +10,44 @@ import {
   checkNf4Media,
   checkNf4SourceFiles,
   checkNf4WorkerSource,
+  checkPortraitLayerCoverage,
   checkPortraitReconstruction,
   verifyNativeNf4ResourceObservation,
 } from './native-nf4-resource-observations.mjs';
 import selections from '../config/retained-resource-hub-selections.v1.json' with { type: 'json' };
 import { readCanonicalEvidenceFile } from './release-contract-core.mjs';
 import { readResourceWorkloadBaseline } from './retained-resource-baseline.mjs';
+import { decodedMediaHash } from './template-gallery-harness.mjs';
+
+test('a nearly transparent portrait layer cannot pass as a separated object', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'modiff-portrait-alpha-'));
+  try {
+    // Four alpha values of 9 reproduce the rejected near-empty layer. The
+    // second 2×2 image straddles half opacity with alpha 0, 127, 128 and 255.
+    const images = [
+      ['iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAFUlEQVR4nGNM6V/DycDAwMAEIkAYABpcAaxcZcsYAAAAAElFTkSuQmCC', 0],
+      [
+        'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAGElEQVR4nGNM6V/DwMDAUM/CwMDQAGIAACHlAyPehNwZAAAAAElFTkSuQmCC',
+        0.5,
+      ],
+    ];
+    for (const [encoded, expected] of images) {
+      const path = join(dir, 'layer.png');
+      writeFileSync(path, Buffer.from(encoded, 'base64'));
+      const decoded = await decodedMediaHash(path, 'image', { measureAlpha: true });
+      assert.equal(decoded.coveredRatio, expected);
+      for (const index of [1, 2]) {
+        if (expected) checkPortraitLayerCoverage(decoded, index);
+        else assert.throws(() => checkPortraitLayerCoverage(decoded, index), /visible cutout/u);
+      }
+    }
+    checkPortraitLayerCoverage({ coveredRatio: 1 }, 0);
+    assert.throws(() => checkPortraitLayerCoverage({ coveredRatio: 0.035 }, 1), /visible cutout/u);
+    assert.throws(() => checkPortraitLayerCoverage({ coveredRatio: 1 }, 2), /visible cutout/u);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('a two-input NF4 edit binds both uploaded bodies to the original source and mask roles', () => {
   const mask = { sha256: 'a'.repeat(64), bytes: 5 };

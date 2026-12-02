@@ -3317,6 +3317,27 @@ function applyExpertQuantizationConfig(binding: StudioGraphBinding, form: Studio
   const policy = profile?.expert_quantization_policy;
   if (!quantizationNode || !profile || !policy) return;
 
+  const previousModel = getNodeParam(quantizationNode, 'model_id')?.value;
+  if (
+    !policy.preserve_modules &&
+    previousModel &&
+    typeof previousModel === 'object' &&
+    'value' in previousModel &&
+    previousModel.value !== profile.default_repo
+  ) {
+    const current = getNodeParam(quantizationNode, 'skip_module_names')?.value;
+    const inherited = useNodesStore
+      .getState()
+      .studioModelCapabilities.some((item) =>
+        item.executionProfiles?.some(
+          (previous) =>
+            previous.default_repo === previousModel.value &&
+            previous.expert_quantization_policy?.preserve_modules?.join(',') === current &&
+            Boolean(current),
+        ),
+      );
+    if (inherited) setParamIfPresent(quantizationNode, ['skip_module_names'], '');
+  }
   setModelRepo(quantizationNode, profile.default_repo);
   for (const [name, value] of Object.entries(modularQuantizationControls(policy))) {
     setParamIfPresent(quantizationNode, [name], value);

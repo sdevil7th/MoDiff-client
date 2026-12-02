@@ -120,6 +120,7 @@ export type StudioExpertQuantizationPolicy = {
   four_bit_quant_type: 'nf4' | 'fp4';
   compute_dtype: StudioRuntimeDtype;
   double_quant: boolean;
+  preserve_modules?: string[];
 };
 
 export type StudioExpertMpsPolicy = {
@@ -209,8 +210,9 @@ function parseExpertCudaPolicy(value: unknown): StudioExpertCudaPolicy {
 
 function parseExpertQuantizationPolicy(value: unknown): StudioExpertQuantizationPolicy {
   const item = record(value);
+  const { preserve_modules: preserve, ...required } = item;
   if (
-    Object.keys(item).sort().join() !== EXPERT_QUANTIZATION_POLICY_KEYS ||
+    Object.keys(required).sort().join() !== EXPERT_QUANTIZATION_POLICY_KEYS ||
     item.schema_version !== 1 ||
     item.quantization_mode !== 'bnb_4bit' ||
     typeof item.double_quant !== 'boolean'
@@ -229,6 +231,13 @@ function parseExpertQuantizationPolicy(value: unknown): StudioExpertQuantization
     four_bit_quant_type: string(item.four_bit_quant_type, /^(?:nf4|fp4)$/) as 'nf4' | 'fp4',
     compute_dtype: string(item.compute_dtype, runtimeDtype) as StudioRuntimeDtype,
     double_quant: item.double_quant,
+    ...(preserve !== undefined && {
+      preserve_modules: ids(
+        preserve,
+        /^(?=.{1,128}$)[a-zA-Z][a-zA-Z\d_]*(?:\.(?:[a-zA-Z][a-zA-Z\d_]*|\d+))*$/,
+        false,
+      ) as string[],
+    }),
   };
 }
 

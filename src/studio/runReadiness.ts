@@ -652,6 +652,7 @@ export function getStudioQuantizationCapabilityIssue(
       'bnb_4bit_quant_type',
       'bnb_4bit_compute_dtype',
       'bnb_4bit_use_double_quant',
+      ...(policy.preserve_modules?.length ? ['skip_module_names'] : []),
       'quantization_config',
     ];
     if (!registry[nodeKey]) missing.push(nodeKey);

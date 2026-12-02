@@ -19,8 +19,8 @@ const originalWorker = {
   fileCount: 271,
 };
 const portraitWorker = {
-  commit: 'ba595a503d3055df0db175ab664df9c86b0e46cc',
-  fingerprint: 'sha256:backend-source-v1:7bd1830a04a2a9298d299ea422cca0c450327faf154c1de2d17f12e004bba785',
+  commit: '612177780ad21db2fcf4eb48c22df918baf4577e',
+  fingerprint: 'sha256:backend-source-v1:247788cb8f3c203ebdf4a3433725be36cdf397ce6b15f52aa712c383590935b7',
   fileCount: 272,
 };
 const workersByTemplate = new Map([
@@ -153,6 +153,7 @@ export async function checkNf4Media(baseline, output, descriptor, read, backendR
     const layers = await verifyLayerCollection(output, descriptor.images, captured.inputs.image, read, (decoded, i) => {
       assert.deepEqual([decoded.width, decoded.height], [expected[i].width, expected[i].height]);
       assert.deepEqual(technicalMediaErrors(decoded, baseline.template.expectedOutput, 'image'), []);
+      checkPortraitLayerCoverage(decoded, i);
     });
     assert.equal(layers.length, expected.length);
     assert.equal(new Set(layers.map((item) => item.hash)).size, layers.length);
@@ -179,6 +180,14 @@ export async function checkNf4Media(baseline, output, descriptor, read, backendR
   assert.deepEqual([decoded.width, decoded.height], [expected[0].width, expected[0].height]);
   assert.deepEqual(technicalMediaErrors(decoded, baseline.template.expectedOutput, 'image'), []);
   return { generatedPixelHash: decoded.hash };
+}
+
+// The reference telescope and person cover about 8.5% and 14% of this
+// portrait. Either can come first. A faint ghost of either is insufficient.
+export function checkPortraitLayerCoverage({ coveredRatio }, index) {
+  if (index > 0) {
+    assert.ok(coveredRatio >= 0.05 && coveredRatio <= 0.99, 'Portrait foreground must contain a visible cutout.');
+  }
 }
 
 // A run can return three distinct, valid RGBA files made entirely of noise.

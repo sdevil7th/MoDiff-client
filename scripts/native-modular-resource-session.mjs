@@ -8,6 +8,12 @@ import { checkModularNf4Graph } from './modular-nf4-resource.mjs';
 // These image families share the 60-block transformer and text encoder. The
 // receipt must observe every packed layer separately on both components.
 const qwenNf4Layers = { transformer: 846, text_encoder: 358 };
+const portraitNf4Layers = {
+  transformer: 839,
+  text_encoder: 358,
+  doubleQuant: false,
+  preserveModules: 'time_text_embed,img_in,txt_in,norm_out,proj_out,transformer_blocks.0.img_mod',
+};
 
 const comparisons = new Map([
   [
@@ -21,7 +27,12 @@ const comparisons = new Map([
   ],
   [
     'qwen_layered_portrait',
-    { type: 'QwenImageLayeredModularPipeline', display: 'image_collection', modes: ['none'], nf4Layers: qwenNf4Layers },
+    {
+      type: 'QwenImageLayeredModularPipeline',
+      display: 'image_collection',
+      modes: ['none'],
+      nf4Layers: portraitNf4Layers,
+    },
   ],
   [
     'high_quality',

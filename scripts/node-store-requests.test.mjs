@@ -919,6 +919,7 @@ test('optional runtime contracts normalize exact nested profile metadata', async
     four_bit_quant_type: 'nf4',
     compute_dtype: 'bfloat16',
     double_quant: true,
+    preserve_modules: ['transformer_blocks.0.img_mod'],
   };
   const expertMpsPolicy = {
     schema_version: 1,

@@ -1427,7 +1427,7 @@ export function selectPrimaryRunFile(files, templateId, runIndex, extensions = M
   });
 }
 
-async function decodedImageHash(imagePath, { measureImageFrames = false } = {}) {
+async function decodedImageHash(imagePath, { measureImageFrames = false, measureAlpha = false } = {}) {
   const { chromium } = await import('playwright');
   const browser = await chromium.launch();
   try {
@@ -1446,7 +1446,7 @@ async function decodedImageHash(imagePath, { measureImageFrames = false } = {}) 
       extension === 'jpg' || extension === 'jpeg' ? 'image/jpeg' : extension === 'webp' ? 'image/webp' : 'image/png';
     const dataUrl = `data:${mime};base64,${bytes.toString('base64')}`;
     const result = await page.evaluate(
-      async ({ src, type, measureImageFrames }) => {
+      async ({ src, type, measureImageFrames, measureAlpha }) => {
         const image = new Image();
         image.decoding = 'sync';
         image.src = src;
@@ -1472,6 +1472,7 @@ async function decodedImageHash(imagePath, { measureImageFrames = false } = {}) 
         let lumaSum = 0;
         let lumaSquaredSum = 0;
         let nearBlackPixels = 0;
+        let coveredPixels = 0;
         const pixelCount = imageData.data.length / 4;
         for (let offset = 0; offset < imageData.data.length; offset += 4) {
           const luma =
@@ -1479,6 +1480,7 @@ async function decodedImageHash(imagePath, { measureImageFrames = false } = {}) 
           lumaSum += luma;
           lumaSquaredSum += luma * luma;
           if (luma < 4) nearBlackPixels += 1;
+          if (measureAlpha && imageData.data[offset + 3] >= 128) coveredPixels += 1;
         }
         const meanLuma = pixelCount > 0 ? lumaSum / pixelCount : 0;
         let binary = '';
@@ -1493,15 +1495,17 @@ async function decodedImageHash(imagePath, { measureImageFrames = false } = {}) 
           meanLuma,
           lumaStdDev: Math.sqrt(Math.max(0, lumaSquaredSum / pixelCount - meanLuma * meanLuma)),
           nearBlackRatio: pixelCount > 0 ? nearBlackPixels / pixelCount : 1,
+          coveredRatio: coveredPixels / pixelCount,
           rgbaBase64: btoa(binary),
         };
       },
-      { src: dataUrl, type: mime, measureImageFrames },
+      { src: dataUrl, type: mime, measureImageFrames, measureAlpha },
     );
     return {
       width: result.width,
       height: result.height,
       ...(measureImageFrames && { frames: result.frames }),
+      ...(measureAlpha && { coveredRatio: result.coveredRatio }),
       meanLuma: result.meanLuma,
       lumaStdDev: result.lumaStdDev,
       nearBlackRatio: result.nearBlackRatio,

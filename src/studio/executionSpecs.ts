@@ -120,6 +120,7 @@ export function modularQuantizationControls(policy: StudioExpertQuantizationPoli
     bnb_4bit_quant_type: policy.four_bit_quant_type,
     bnb_4bit_compute_dtype: policy.compute_dtype,
     bnb_4bit_use_double_quant: policy.double_quant,
+    ...(policy.preserve_modules && { skip_module_names: policy.preserve_modules.join(',') }),
   };
 }
 
