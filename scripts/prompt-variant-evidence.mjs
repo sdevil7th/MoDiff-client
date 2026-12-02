@@ -1860,6 +1860,7 @@ export async function readPromptVariantEvidence({ clientRoot, manifest, graph, a
   assert.equal(item.backendPath, `@data/studio/outputs/${output.id}_item_00.${extension}`);
   assert.equal(output.mediaCollectionHash, `sha256:collection:${digest(JSON.stringify([item.mediaHash]))}`);
   let decodedOutput;
+  let frameHashCompatibility;
   if (profile === textRoute) {
     decodedOutput = validatePromptVariantText(media.bytes, item, bound, runtime);
   } else if (profile === janusTextRoute || profile === janusCaptionRoute) {
@@ -1869,6 +1870,7 @@ export async function readPromptVariantEvidence({ clientRoot, manifest, graph, a
   } else if (profile === videoRoute || generatedVideo) {
     const { decodedMediaHash } = await import('./template-gallery-harness.mjs');
     const decoded = await decodedMediaHash(media.file, 'video');
+    frameHashCompatibility = decoded.frameHashCompatibility;
     if (generatedVideo) {
       const { width, height, num_frames } = bound.generator.node.params;
       const scale = profile.videoUpscaler?.scale ?? 1;
@@ -2004,6 +2006,7 @@ export async function readPromptVariantEvidence({ clientRoot, manifest, graph, a
     },
     evidence,
     descriptorBytes,
+    ...(frameHashCompatibility ? { frameHashCompatibility } : {}),
     retainedFiles,
     evidenceRoot: root,
   };

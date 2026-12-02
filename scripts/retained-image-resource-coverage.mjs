@@ -8,6 +8,28 @@ import {
 } from './release-contract-core.mjs';
 import { retainedFullGraphImageResource } from './retained-gallery-release.mjs';
 import { RETAINED_GALLERY_PROVENANCE_FORMAT } from './retained-gallery-provenance.mjs';
+import { decodedMediaHashMatches } from './template-gallery-harness.mjs';
+
+export function assertRetainedNativeReceipt(native, registered) {
+  const { receipt, frameHashCompatibility } = native;
+  const output = receipt.decodedOutput;
+  let comparison = receipt;
+  if (
+    output?.kind === 'video' &&
+    registered.decodedOutput?.kind === 'video' &&
+    output.hash !== registered.decodedOutput.hash
+  ) {
+    // The original and replay may use the Linux and Windows FFmpeg wheels.
+    // Compare the complete frame records with the registered muxer header.
+    // Keep the raw receipt and its independently decoded soundtrack intact.
+    assert.ok(
+      decodedMediaHashMatches({ hash: output.hash, frameHashCompatibility }, registered.decodedOutput.hash),
+      'Registered video frames differ from the retained file.',
+    );
+    comparison = { ...receipt, decodedOutput: { ...output, hash: registered.decodedOutput.hash } };
+  }
+  assert.deepEqual(comparison, registered, 'Registered resource observation differs from its original task.');
+}
 
 // The retained template and native authoring run have different template IDs.
 // Join them through the reviewed descriptor and workload, without replacing
@@ -16,7 +38,7 @@ export function verifyRetainedFamilyTask({ template, lock, registered, native },
   const { evidenceSha256, evidenceBytes, evidencePath, ...storedReceipt } = registered;
   assert.ok(evidencePath);
   const { receipt } = native;
-  assert.deepEqual(receipt, storedReceipt, 'Registered resource observation differs from its original task.');
+  assertRetainedNativeReceipt(native, storedReceipt);
   const baseline = template.lastSuccessfulRealRun;
   assert.equal(baseline.proofFormat, RETAINED_GALLERY_PROVENANCE_FORMAT);
   assert.equal(baseline.templateId, template.id);

@@ -10,6 +10,7 @@ import {
   readNativeVideoResourceObservations,
 } from './native-video-resource-observations.mjs';
 import { readResourceWorkloadBaseline } from './retained-resource-baseline.mjs';
+import { assertRetainedNativeReceipt } from './retained-image-resource-coverage.mjs';
 import { projectWanVideoStages } from './retained-wan-video-stages.mjs';
 import { readCanonicalEvidenceFile } from './release-contract-core.mjs';
 import { reviewedVideoUpscaler, verifiedVideoUpscalerModelSet } from './retained-video-upscaler-dependency.mjs';
@@ -19,10 +20,57 @@ import {
   checkAnimationConsumption,
 } from './retained-video-conditioning.mjs';
 import {
+  decodedVideoFrameHashCompatibility,
   technicalMediaErrors,
   technicalQualificationMediaErrors,
   technicalResourceVideoErrors,
 } from './template-gallery-harness.mjs';
+
+test('registered frame hashes replay across FFmpeg wheels while frames, timing, audio and task stay bound', () => {
+  const frames = (muxer, time = 1, hash = 'b'.repeat(32)) =>
+    Buffer.from(
+      [
+        '#format: frame checksums',
+        '#version: 2',
+        '#hash: MD5',
+        '#software: ' + muxer,
+        '0, 0, 0, 1, 900, ' + 'a'.repeat(32),
+        '0, ' + time + ', ' + time + ', 1, 900, ' + hash,
+        '',
+      ].join('\n'),
+    );
+  const observation = (bytes) => {
+    const frameHashCompatibility = decodedVideoFrameHashCompatibility(bytes);
+    return {
+      frameHashCompatibility,
+      receipt: {
+        taskId: 'original',
+        decodedOutput: { kind: 'video', hash: frameHashCompatibility.rawHash, audio: { hash: 'pcm' } },
+      },
+    };
+  };
+  const windows = observation(frames('Lavf61.7.100'));
+  const linux = observation(frames('Lavf61.1.100'));
+  assert.notEqual(windows.receipt.decodedOutput.hash, linux.receipt.decodedOutput.hash);
+  assertRetainedNativeReceipt(windows, linux.receipt);
+  assertRetainedNativeReceipt(linux, windows.receipt);
+  assert.equal(linux.receipt.decodedOutput.hash, linux.frameHashCompatibility.rawHash);
+  assert.throws(
+    () => assertRetainedNativeReceipt(observation(frames('Lavf61.1.100', 2)), windows.receipt),
+    /frames differ/,
+  );
+  assert.throws(
+    () => assertRetainedNativeReceipt(observation(frames('Lavf61.1.100', 1, 'c'.repeat(32))), windows.receipt),
+    /frames differ/,
+  );
+  assert.throws(() => assertRetainedNativeReceipt({ receipt: linux.receipt }, windows.receipt), /frames differ/);
+  assert.throws(() => assertRetainedNativeReceipt(linux, { ...windows.receipt, taskId: 'different' }), /original task/);
+  const changedAudio = { ...windows.receipt.decodedOutput, audio: { hash: 'other' } };
+  assert.throws(
+    () => assertRetainedNativeReceipt(linux, { ...windows.receipt, decodedOutput: changedAudio }),
+    /original task/,
+  );
+});
 
 test('cloud image modes retain the effective edit controls and distinguish true CFG from distilled guidance', () => {
   const field = (value) => ({ value, source: 'literal' });
