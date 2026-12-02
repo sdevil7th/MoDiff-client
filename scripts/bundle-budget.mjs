@@ -500,6 +500,8 @@ const SOURCE_LICENSES = new URL('../public/THIRD_PARTY_LICENSES.txt', import.met
 // in the largest startup chunk, total startup and deferred code. The existing
 // limits cover the measured 588052/770086/381105 bytes.
 const MAX_STARTUP_CHUNK_GZIP_BYTES =
+  // Layered NF4 policy parsing and saved model switching add 264 gzip bytes (588573 to 588837).
+  264 +
   // Validate opt-in upscaler placement receipts. Paired build measured 588052 to 588390 bytes.
   338 +
   // Scoped attention receipts, verification intent and owner lookup. Paired baseline 585476 to 587885.
@@ -842,6 +844,8 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
+  // The same four startup chunks total 770874 bytes, up from 770608.
+  266 +
   // The same four startup chunks measured 770086 to 770425 bytes, with identical dependencies.
   339 +
   // Attention history adds 2410 gzip bytes to the four existing startup chunks.
@@ -1244,6 +1248,8 @@ const MAX_DEFERRED_CHUNK_GZIP_BYTES = 64 * 1024;
 // 357,530 to 361,671 bytes, including the shared workflow-file picker.
 // The template feature, panel layouts and conditional controls are loaded with their existing surfaces. 361671 to 367446 gzip bytes.
 const MAX_DEFERRED_GZIP_BYTES =
+  // The Layered preset build adds 130 bytes across the same 94 lazy chunks (381413 to 381543).
+  130 +
   // Wiring reviewed Expert quantization into authored templates adds 265 gzip bytes
   // (381148 to 381413). The same 94 deferred chunks share this allowance.
   265 +
