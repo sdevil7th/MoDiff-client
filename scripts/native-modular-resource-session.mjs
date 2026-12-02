@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { hashString, stableStringify } from '../src/studio/stableHash.ts';
 import { canonicalGraphIdentity } from './live-proof-provenance.mjs';
 import { checkNativeResourceSession } from './native-resource-session.mjs';
-import { checkModularNf4Graph } from './modular-nf4-resource.mjs';
+import { checkModularQuantizedGraph } from './modular-nf4-resource.mjs';
 
 // These image families share the 60-block transformer and text encoder. The
 // receipt must observe every packed layer separately on both components.
@@ -16,6 +16,26 @@ const portraitNf4Layers = {
 };
 
 const comparisons = new Map([
+  [
+    'flux_dev_expert_text_to_image',
+    {
+      type: 'FluxModularPipeline',
+      publicType: 'FluxDevPipeline',
+      display: 'image',
+      modes: [],
+      fp8: { provider: 'quanto', mode: 'quanto_float8' },
+    },
+  ],
+  [
+    'flux_kontext_edit',
+    {
+      type: 'FluxKontextModularPipeline',
+      publicType: 'FluxKontextPipeline',
+      display: 'image',
+      modes: [],
+      fp8: { provider: 'torchao', mode: 'torchao_float8' },
+    },
+  ],
   [
     'qwen_edit_plus_single_image',
     {
@@ -90,8 +110,11 @@ export function checkedModularResourceOutput(observation, baseline) {
     expectedMediaCount: baseline.output.count,
   });
   const form = request.runtimeHints.workflowSnapshot.studioForm;
+  if (profile.publicType) assert.equal(form.modelType, profile.publicType);
   const nf4 = form.quantizationMode === 'bnb_4bit';
+  const fp8 = profile.fp8;
   if (nf4) assert.ok(profile.nf4Layers, 'No measured NF4 component contract for this template');
+  else if (fp8) assert.equal(form.quantizationMode, fp8.mode);
   else assert.equal(form.quantizationMode, 'none');
   assert.equal(request.runtimeHints.workflowSnapshot.activeTemplateId, id);
   assert.equal(output.templateId, id);
@@ -102,24 +125,25 @@ export function checkedModularResourceOutput(observation, baseline) {
   );
   // A Studio submission hashes the form and graph together. Native scripted
   // resource sessions use their recorded graph-only correlation instead.
-  const correlation = nf4
-    ? hashString(
-        stableStringify({
-          form,
-          nodes: request.nodes,
-          paths: request.paths,
-          deterministicMode: request.deterministicMode,
-          provenance: request.provenance,
-          ...(request.runtimeHints.executionPurpose
-            ? {
-                loopsPresent: Object.hasOwn(request, 'loops'),
-                loops: request.loops ?? null,
-                executionPurpose: request.runtimeHints.executionPurpose,
-              }
-            : {}),
-        }),
-      )
-    : createHash('sha256').update(JSON.stringify(request.nodes)).digest('hex').slice(0, 8);
+  const correlation =
+    nf4 || fp8
+      ? hashString(
+          stableStringify({
+            form,
+            nodes: request.nodes,
+            paths: request.paths,
+            deterministicMode: request.deterministicMode,
+            provenance: request.provenance,
+            ...(request.runtimeHints.executionPurpose
+              ? {
+                  loopsPresent: Object.hasOwn(request, 'loops'),
+                  loops: request.loops ?? null,
+                  executionPurpose: request.runtimeHints.executionPurpose,
+                }
+              : {}),
+          }),
+        )
+      : createHash('sha256').update(JSON.stringify(request.nodes)).digest('hex').slice(0, 8);
   assert.equal(request.runtimeHints.runInputHash, 'run_' + correlation);
   if (output.apiGraphSnapshot !== undefined) assert.deepEqual(output.apiGraphSnapshot, request);
   const canonical = structuredClone(canonicalGraphIdentity(request).canonicalGraph);
@@ -132,15 +156,22 @@ export function checkedModularResourceOutput(observation, baseline) {
   const a = owner(canonical),
     b = owner(orig);
   const mode = a.params.offload_mode.value;
-  assert.ok(nf4 ? mode === 'model_cpu' : profile.modes.includes(mode));
+  assert.ok(nf4 ? mode === 'model_cpu' : fp8 ? mode === 'group_disk' : profile.modes.includes(mode));
   assert.equal(a.params.model_type.value, type);
   assert.deepEqual(a.params.auto_offload, { value: mode !== 'none' });
   assert.equal(form.resourceMode, 'expert');
   assert.equal(form.offloadMode, mode);
   assert.equal(form.autoOffload, mode !== 'none');
-  if (nf4) {
-    assert.equal(task.runtimeMeasurement.backend, 'cuda');
-    checkModularNf4Graph(canonical, baseline, output, form, profile.nf4Layers, request);
+  if (nf4 || fp8) {
+    assert.equal(task.runtimeMeasurement.backend, fp8 ? 'rocm' : 'cuda');
+    checkModularQuantizedGraph(
+      canonical,
+      baseline,
+      output,
+      form,
+      { nf4: profile.nf4Layers, fp8, storage: observation.storage, task },
+      request,
+    );
   } else {
     assert.notEqual(mode, b.params.offload_mode.value);
     for (const key of ['auto_offload', 'offload_mode']) a.params[key] = b.params[key];

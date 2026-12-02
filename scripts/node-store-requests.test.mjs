@@ -986,6 +986,40 @@ test('optional runtime contracts normalize exact nested profile metadata', async
   }
 });
 
+test('both FP8 disk profiles wire only the declared denoiser settings', async () => {
+  const { modularQuantizationControls } = await server.ssrLoadModule('/src/studio/executionSpecs.ts');
+  for (const mode of ['quanto_float8', 'torchao_float8']) {
+    const policy = {
+      schema_version: 1,
+      quantization_mode: mode,
+      offload_mode: 'group_disk',
+      modular_node: 'modules.ModularDiffusers.QuantizationConfigNode',
+      subfolder: 'transformer',
+      component: 'transformer',
+    };
+    const parse = (policy) =>
+      optionalRuntimesModule.parseOptionalRuntimeExecutionProfiles(
+        [
+          {
+            id: 'flux:modular',
+            modes: ['text_to_image'],
+            expert_quantization_policy: policy,
+            expert_quantization_modes: [mode],
+          },
+        ],
+        undefined,
+        (value) => value === 'text_to_image',
+      )[0].expert_quantization_policy;
+    assert.deepEqual(modularQuantizationControls(parse(policy)), {
+      subfolder: 'transformer',
+      component: 'transformer',
+      quant_type: mode,
+    });
+    for (const invalid of [{ offload_mode: 'model_cpu' }, { component: 'text_encoder' }, { double_quant: true }])
+      assert.throws(() => parse({ ...policy, ...invalid }));
+  }
+});
+
 test('active optional-runtime capabilities preserve the supported execution state', async () => {
   const requirement = runtimeRequirement({
     delivery: 'optional_overlay',

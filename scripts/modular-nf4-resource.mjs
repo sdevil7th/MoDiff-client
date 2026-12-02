@@ -1,16 +1,26 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 
 // Studio inserts one typed quantization supplier. The original inputs, sampler,
 // tensor connections and operation sequence still have to describe the same job.
 export function checkModularNf4Graph(candidate, baseline, output, form, layers, request) {
+  return checkModularQuantizedGraph(candidate, baseline, output, form, { nf4: layers }, request);
+}
+
+export function checkModularQuantizedGraph(candidate, baseline, output, form, { nf4, fp8, storage, task }, request) {
   const graph = structuredClone(candidate);
   const original = baseline.graph.canonicalGraph;
-  assert.equal(form.quantizationMode, 'bnb_4bit');
+  assert.equal(form.quantizationMode, fp8?.mode ?? 'bnb_4bit');
   assert.equal(form.device, 'cuda:0');
   assert.equal(form.dtype, 'bfloat16');
   assert.equal(form.trustRemoteCode, false);
-  const placement = output.resolvedExecutionInputs.nodes.find((r) => r.action === 'ModelsLoader')?.inferencePlacement;
-  checkModularNf4Placement(placement, form.device, layers);
+  const ownerRow = output.resolvedExecutionInputs.nodes.find((r) => r.action === 'ModelsLoader');
+  const placement = ownerRow?.inferencePlacement;
+  if (fp8 && storage) {
+    checkPackedDiskFiles(storage, ownerRow.nodeId, task, fp8.provider);
+    if (placement) checkPackedDiskPlacement(placement, form.device, fp8);
+  } else if (fp8) checkPackedDiskPlacement(placement, form.device, fp8);
+  else checkModularNf4Placement(placement, form.device, nf4);
   const owner = (g, module, action) => {
     const found = g.nodes.filter((n) => n.module === module && n.action === action);
     assert.equal(found.length, 1);
@@ -23,12 +33,12 @@ export function checkModularNf4Graph(candidate, baseline, output, form, layers, 
   assert.deepEqual(quant.params, {
     model_id: { display: 'modelselect', value: { source: 'hub', value: baseline.model.repoId } },
     subfolder: { value: 'transformer' },
-    component: { value: 'qwen_low_vram' },
-    quant_type: { value: 'bnb_4bit' },
+    component: { value: fp8 ? 'transformer' : 'qwen_low_vram' },
+    quant_type: { value: form.quantizationMode },
     bnb_4bit_quant_type: { value: 'nf4' },
-    bnb_4bit_compute_dtype: { value: 'bfloat16' },
-    bnb_4bit_use_double_quant: { value: layers.doubleQuant ?? true },
-    skip_module_names: { value: layers.preserveModules ?? '' },
+    bnb_4bit_compute_dtype: { value: fp8 ? '' : 'bfloat16' },
+    bnb_4bit_use_double_quant: { value: fp8 ? false : (nf4.doubleQuant ?? true) },
+    skip_module_names: { value: nf4?.preserveModules ?? '' },
     llm_int8_has_fp16_weight: { value: false },
     llm_int8_threshold: { display: 'slider', value: 6 },
     llm_int8_skip_modules: { display: 'select', value: [] },
@@ -110,6 +120,61 @@ export function checkModularNf4Graph(candidate, baseline, output, form, layers, 
   const expected = structuredClone(original);
   expected.nodes.sort((a, b) => a.key.localeCompare(b.key));
   assert.deepEqual(graph, expected);
+}
+
+export function checkPackedDiskPlacement(placement, device, fp8) {
+  assert.equal(placement?.source, 'modular-loader');
+  assert.equal(placement.schemaVersion, 1);
+  assert.equal(placement.device, device);
+  assert.equal(placement.components.transformer, 'group_disk_block');
+  assert.deepEqual(placement.packedTransformer, { provider: fp8.provider, layers: 504 });
+}
+
+// Older workers omitted placement from the terminal row. The real Diffusers
+// SSD files identify their owner and were written during the recorded task.
+export function checkPackedDiskFiles(storage, nodeId, task, provider) {
+  assert.ok(['quanto', 'torchao'].includes(provider));
+  const scaleDtype = provider === 'quanto' ? 'BF16' : 'F32';
+  assert.equal(storage.format, 'modiff.diffusers-group-safetensors.v1');
+  assert.equal(storage.taskId, task.task_id);
+  assert.equal(storage.ownerNodeId, nodeId);
+  assert.equal(storage.ownerDirectory, 'owner-' + createHash('sha256').update(nodeId).digest('hex'));
+  assert.equal(storage.component, 'transformer');
+  assert.equal(storage.files.length, 30);
+  assert.equal(new Set(storage.files.map((f) => f.name)).size, 30);
+  const weights = [],
+    scales = [];
+  let packedBytes = 0;
+  for (const file of storage.files) {
+    assert.match(file.name, /^group_[a-f0-9]{16}\.safetensors$/u);
+    assert.match(file.sha256, /^[a-f0-9]{64}$/u);
+    assert.ok(file.modifiedAt >= task.started_at && file.modifiedAt <= task.completed_at);
+    assert.ok(Number.isSafeInteger(file.headerBytes) && file.headerBytes > 0 && file.headerBytes < 2 ** 22);
+    let offset = 0;
+    const tensors = Object.values(file.tensors).sort((a, b) => a.data_offsets[0] - b.data_offsets[0]);
+    for (const { dtype, shape, data_offsets } of tensors) {
+      assert.ok(['BF16', 'F8_E4M3', scaleDtype].includes(dtype));
+      assert.ok(shape.every((n) => Number.isSafeInteger(n) && n > 0));
+      const bytes = shape.reduce((a, b) => a * b, { BF16: 2, F8_E4M3: 1, F32: 4 }[dtype]);
+      assert.deepEqual(data_offsets, [offset, offset + bytes]);
+      offset += bytes;
+      if (dtype === 'F8_E4M3') {
+        assert.ok(shape.length === 2 && shape[1] > 1);
+        weights.push(shape[0]);
+        packedBytes += bytes;
+      } else if (shape.length === 2 && shape[1] === 1) {
+        assert.equal(dtype, scaleDtype);
+        scales.push(shape[0]);
+      }
+    }
+    assert.equal(file.bytes, 8 + file.headerBytes + offset);
+  }
+  assert.equal(weights.length, 504);
+  assert.equal(packedBytes, 11_898_322_944);
+  assert.deepEqual(
+    weights.sort((a, b) => a - b),
+    scales.sort((a, b) => a - b),
+  );
 }
 
 export function checkModularNf4Placement(placement, device, layers) {

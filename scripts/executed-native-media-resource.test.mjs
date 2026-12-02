@@ -545,6 +545,52 @@ test('detached ordinary image and modular audio recover a native manual identity
     assert.equal(recovered.source, plan.source);
   }
 });
+test('Fill requires consumed FP8 settings on both the supplier and loader before counting SSD offload', () => {
+  const state = fixture();
+  const { api, context } = state;
+  const repo = 'black-forest-labs/FLUX.1-Fill-dev';
+  const revision = '358293da0354175698b67ec8299acf928313a78a';
+  const owner = api.nodes.owner.params;
+  owner.model_id.value.value = repo;
+  owner.revision.value = revision;
+  owner.pipeline_class.value = 'FluxFillPipeline';
+  api.nodes.recipe.params.offload_mode.value = owner.offload_mode.value = 'group_disk';
+  context.modelIdentities[0] = {
+    ...context.modelIdentities[0],
+    repoId: repo,
+    selectedRevision: revision,
+    modelRevision: repo + '@' + revision,
+  };
+  context.resolvedModelRepos = [repo];
+  api.runtimeHints.workflowSnapshot.studioForm.mode = 'inpaint';
+  context.executedOutput.resolvedExecutionInputs.graphTasks[0] = {
+    loaderId: 'owner',
+    pipelineClass: 'FluxFillPipeline',
+    task: 'inpaint',
+  };
+  const settings = {
+    quant: { backend: 'quanto_float8', components: ['transformer'], excluded_modules: '', component_overrides: '{}' },
+    owner: { quantization_mode: 'quanto_float8', quantized_components: ['transformer'] },
+  };
+  for (const [id, params] of Object.entries(settings))
+    for (const [key, value] of Object.entries(params)) api.nodes[id].params[key] = { value };
+  refreshCapturedFixture(state);
+  const rows = context.executedOutput.resolvedExecutionInputs.nodes;
+  for (const [id, params] of Object.entries(settings))
+    rows.find((n) => n.nodeId === id).fieldAccounting = {
+      schemaVersion: 1,
+      fields: Object.fromEntries(
+        Object.entries(params).map(([k, v]) => [
+          k,
+          { disposition: 'consumed', source: 'literal', inputValue: v, value: v },
+        ]),
+      ),
+    };
+  assert.equal(executedNativeMediaPlan(api, context)?.quantizationMode, 'quanto_float8');
+  rows.find((n) => n.nodeId === 'owner').fieldAccounting.fields.quantized_components.disposition = 'inactive';
+  assert.equal(executedNativeMediaPlan(api, context), null);
+});
+
 test('native evidence rejects altered task, pin, controls, paths and capture', () => {
   const changes = [
     ({ context }) => {

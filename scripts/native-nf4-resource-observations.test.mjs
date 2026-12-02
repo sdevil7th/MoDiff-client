@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import test from 'node:test';
-import { checkModularNf4Placement } from './modular-nf4-resource.mjs';
+import { checkModularNf4Placement, checkPackedDiskPlacement, checkPackedDiskFiles } from './modular-nf4-resource.mjs';
 import { checkedModularResourceOutput } from './native-modular-resource-session.mjs';
 import {
   checkNf4ArtifactBodies,
@@ -15,6 +15,28 @@ import {
   verifyNativeNf4ResourceObservation,
 } from './native-nf4-resource-observations.mjs';
 import selections from '../config/retained-resource-hub-selections.v1.json' with { type: 'json' };
+
+test('FP8 placement requires a measured denoiser count, matching provider and native SSD hook', () => {
+  for (const provider of ['quanto', 'torchao']) {
+    const placement = {
+      source: 'modular-loader',
+      schemaVersion: 1,
+      device: 'cuda:0',
+      components: { transformer: 'group_disk_block' },
+      packedTransformer: { provider, layers: 504 },
+    };
+    const verify = (row) => checkPackedDiskPlacement(row, 'cuda:0', { provider });
+    verify(placement);
+    for (const altered of [
+      { components: { transformer: 'group_cpu_block' } },
+      { packedTransformer: { provider, layers: 503 } },
+      { packedTransformer: { provider: 'other', layers: 504 } },
+      { device: 'cpu' },
+      { packedTransformer: undefined },
+    ])
+      assert.throws(() => verify({ ...placement, ...altered }));
+  }
+});
 import { readCanonicalEvidenceFile } from './release-contract-core.mjs';
 import { readResourceWorkloadBaseline } from './retained-resource-baseline.mjs';
 import { decodedMediaHash } from './template-gallery-harness.mjs';
@@ -159,6 +181,45 @@ test('a layered portrait must reconstruct the source in its delivered order', ()
 });
 const root = join(backendRoot, 'data/qualification/release');
 const index = join(root, 'native-nf4-resource-observations.v1.json');
+const diskIndex = join(root, 'native-fp8-disk-resource-observations.v1.json');
+test(
+  'saved FP8 runs bind their hardware, original recipe, output and physical disk evidence',
+  { skip: !existsSync(diskIndex) },
+  async () => {
+    const context = {
+      clientRoot,
+      backendRoot,
+      templates: JSON.parse(readFileSync(join(backendRoot, 'data/release-contract.v1.json'))).templates,
+    };
+    for (const ref of JSON.parse(readFileSync(diskIndex)).observations) {
+      const result = await verifyNativeNf4ResourceObservation(context, ref, true);
+      assert.equal(result.recipe.offloadMode, 'group_disk');
+      assert.equal(result.evidence.backend, 'rocm');
+      const file = readCanonicalEvidenceFile(root, ref);
+      const desc = JSON.parse(file.bytes);
+      if (!desc.storage) continue;
+      const read = (k) => JSON.parse(readCanonicalEvidenceFile(dirname(file.file), desc[k]).bytes);
+      const storage = read('storage');
+      const task = read('run').task;
+      for (const alter of [
+        (s) => (s.taskId += 'x'),
+        (s) => (s.ownerDirectory += 'x'),
+        (s) => (s.files[0].modifiedAt = task.started_at - 1),
+        (s) => s.files.pop(),
+        (s) => s.files[0].bytes++,
+        (s) => {
+          Object.values(s.files[0].tensors).find((t) => t.dtype === 'F8_E4M3').dtype = 'BF16';
+        },
+      ]) {
+        const changed = structuredClone(storage);
+        alter(changed);
+        assert.throws(() =>
+          checkPackedDiskFiles(changed, storage.ownerNodeId, task, result.recipe.quantizationMode.split('_')[0]),
+        );
+      }
+    }
+  },
+);
 test(
   'the registered Windows NF4 comparison binds the original input, supplier, sampled output and measured placement',
   { skip: !existsSync(index) },

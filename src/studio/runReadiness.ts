@@ -61,7 +61,12 @@ import type { RuntimeCudaDevice, RuntimeMpsDevice, RuntimeStatus, RuntimeXpuDevi
 import type { RuntimeResourceSnapshot } from './runtimeResources';
 import { getStudioGraphRunBlockingMessage } from './graphBridge';
 import { optionalRuntimeBlockState } from './optionalRuntimes';
-import { exactStudioExecutionProfileForForm, exactStudioExecutionSpecForForm, REPO_ID } from './executionSpecs';
+import {
+  exactStudioExecutionProfileForForm,
+  exactStudioExecutionSpecForForm,
+  modularQuantizationControls,
+  REPO_ID,
+} from './executionSpecs';
 import { getStudioTemplateLoraBaseModel } from './templates';
 import { useHuggingFaceClusterRuntimeStore } from '../stores/useHuggingFaceClusterRuntimeStore';
 import { useUserBlockStore } from '../stores/useUserBlockStore';
@@ -644,28 +649,15 @@ export function getStudioQuantizationCapabilityIssue(
   }
   if (executionProfile.execution_path === 'modular-diffusers') {
     const nodeKey = policy.modular_node;
-    const fields = [
-      'model_id',
-      'subfolder',
-      'component',
-      'quant_type',
-      'bnb_4bit_quant_type',
-      'bnb_4bit_compute_dtype',
-      'bnb_4bit_use_double_quant',
-      ...(policy.preserve_modules?.length ? ['skip_module_names'] : []),
-      'quantization_config',
-    ];
+    const controls = modularQuantizationControls(policy);
+    const fields = ['model_id', ...Object.keys(controls), 'quantization_config'];
     if (!registry[nodeKey]) missing.push(nodeKey);
     else {
       fields.forEach((field) => {
         if (!registryParam(registry, nodeKey, field)) missing.push(`${nodeKey}.${field}`);
       });
-      for (const [field, value] of [
-        ['component', policy.component],
-        ['quant_type', policy.quantization_mode],
-        ['bnb_4bit_quant_type', policy.four_bit_quant_type],
-        ['bnb_4bit_compute_dtype', policy.compute_dtype],
-      ] satisfies Array<[string, string]>) {
+      for (const [field, value] of Object.entries(controls)) {
+        if (typeof value !== 'string' || field === 'subfolder' || field === 'skip_module_names') continue;
         if (!registryParamOptions(registry, nodeKey, field).includes(value)) {
           missing.push(`${nodeKey}.${field}=${value}`);
         }

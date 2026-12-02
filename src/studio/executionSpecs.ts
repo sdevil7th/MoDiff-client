@@ -113,10 +113,14 @@ export function selectedModularQuantizationPolicy(
 }
 
 export function modularQuantizationControls(policy: StudioExpertQuantizationPolicy) {
-  return {
+  const fields = {
     subfolder: policy.subfolder,
     component: policy.component,
     quant_type: policy.quantization_mode,
+  };
+  if (policy.quantization_mode !== 'bnb_4bit') return fields;
+  return {
+    ...fields,
     bnb_4bit_quant_type: policy.four_bit_quant_type,
     bnb_4bit_compute_dtype: policy.compute_dtype,
     bnb_4bit_use_double_quant: policy.double_quant,

@@ -110,18 +110,30 @@ export type StudioExpertCudaPolicy = {
   quantized_resident_vram_bytes: Array<[StudioRuntimeQuantization, number]>;
 };
 
-export type StudioExpertQuantizationPolicy = {
+type PackedDiskQuantizationPolicy = {
   schema_version: 1;
-  quantization_mode: 'bnb_4bit';
-  offload_mode: 'model_cpu' | 'sequential_cpu' | 'group_cpu' | 'group_disk';
-  modular_node: string;
-  subfolder: string;
-  component: string;
-  four_bit_quant_type: 'nf4' | 'fp4';
-  compute_dtype: StudioRuntimeDtype;
-  double_quant: boolean;
-  preserve_modules?: string[];
+  quantization_mode: 'quanto_float8' | 'torchao_float8';
+  offload_mode: 'group_disk';
+  modular_node: 'modules.ModularDiffusers.QuantizationConfigNode';
+  subfolder: 'transformer';
+  component: 'transformer';
+  preserve_modules?: never;
 };
+
+export type StudioExpertQuantizationPolicy =
+  | PackedDiskQuantizationPolicy
+  | {
+      schema_version: 1;
+      quantization_mode: 'bnb_4bit';
+      offload_mode: 'model_cpu' | 'sequential_cpu' | 'group_cpu' | 'group_disk';
+      modular_node: string;
+      subfolder: string;
+      component: string;
+      four_bit_quant_type: 'nf4' | 'fp4';
+      compute_dtype: StudioRuntimeDtype;
+      double_quant: boolean;
+      preserve_modules?: string[];
+    };
 
 export type StudioExpertMpsPolicy = {
   schema_version: 1;
@@ -210,6 +222,19 @@ function parseExpertCudaPolicy(value: unknown): StudioExpertCudaPolicy {
 
 function parseExpertQuantizationPolicy(value: unknown): StudioExpertQuantizationPolicy {
   const item = record(value);
+  if (item.quantization_mode === 'quanto_float8' || item.quantization_mode === 'torchao_float8') {
+    if (
+      Object.keys(item).sort().join() !==
+        'component,modular_node,offload_mode,quantization_mode,schema_version,subfolder' ||
+      item.schema_version !== 1 ||
+      item.offload_mode !== 'group_disk' ||
+      item.modular_node !== 'modules.ModularDiffusers.QuantizationConfigNode' ||
+      item.component !== 'transformer' ||
+      item.subfolder !== 'transformer'
+    )
+      invalid();
+    return item as PackedDiskQuantizationPolicy;
+  }
   const { preserve_modules: preserve, ...required } = item;
   if (
     Object.keys(required).sort().join() !== EXPERT_QUANTIZATION_POLICY_KEYS ||

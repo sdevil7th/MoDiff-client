@@ -440,6 +440,7 @@ function inspect(api, context, modularAudio, modularImage = false, observedAuto 
   }
   assert.equal(value(owner.node, 'dtype'), 'bfloat16');
   let recipe = null;
+  let quantizationMode = 'none';
   let audioOwner = null;
   const sourceVideoGeometry = [];
   if (modularImage) {
@@ -513,7 +514,42 @@ function inspect(api, context, modularAudio, modularImage = false, observedAuto 
     assert(quant.node && kind(quant.node) === 'modules.DiffusersRuntime.PipelineQuantizationConfigV2');
     wire(owner, 'execution_recipe', recipe, 'execution_recipe');
     wire(recipe, 'quantization_config', quant, 'quantization_config');
-    same(value(quant.node, 'backend'), 'none');
+    quantizationMode = value(quant.node, 'backend');
+    if (quantizationMode !== 'none') {
+      same(
+        [observedAuto, audiovisual, owner.node.module, pipelineClass, ownerRepo, revision],
+        [
+          false,
+          false,
+          'modules.DiffusersImage',
+          'FluxFillPipeline',
+          'black-forest-labs/FLUX.1-Fill-dev',
+          '358293da0354175698b67ec8299acf928313a78a',
+        ],
+      );
+      same(quantizationMode, 'quanto_float8');
+      same(value(recipe.node, 'offload_mode'), 'group_disk');
+      same(value(owner.node, 'auto_offload'), true);
+      for (const [role, expected] of [
+        [
+          quant,
+          { backend: quantizationMode, components: ['transformer'], excluded_modules: '', component_overrides: '{}' },
+        ],
+        [owner, { quantization_mode: quantizationMode, quantized_components: ['transformer'] }],
+      ]) {
+        const accounted = captured.get(role.id).fieldAccounting;
+        same(accounted?.schemaVersion, 1);
+        for (const [field, expectedValue] of Object.entries(expected)) {
+          same(value(role.node, field), expectedValue);
+          same(accounted.fields[field], {
+            disposition: 'consumed',
+            source: 'literal',
+            inputValue: expectedValue,
+            value: expectedValue,
+          });
+        }
+      }
+    }
     same(value(quant.node, 'dtype'), 'bfloat16');
     requireCaptured(quant, ['dtype']);
     requireCaptured(recipe, ['offload_mode', 'device']);
@@ -723,8 +759,8 @@ function inspect(api, context, modularAudio, modularImage = false, observedAuto 
     offloadMode: value(owner.node, 'offload_mode'),
     resourceMode,
     resolvedResourceMode: resourceMode,
-    quantizationMode: 'none',
-    quantizedComponents: [],
+    quantizationMode,
+    quantizedComponents: quantizationMode === 'none' ? [] : ['transformer'],
     ...(recipe
       ? { deviceMap: value(recipe.node, 'device_map') }
       : { weightFormat: 'native', weightLoadingMode: 'cpu' }),

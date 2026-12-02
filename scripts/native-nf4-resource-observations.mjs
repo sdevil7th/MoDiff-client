@@ -30,6 +30,27 @@ const workersByTemplate = new Map([
   ['qwen_layered_portrait', portraitWorker],
 ]);
 
+const diskWorkloads = new Map([
+  [
+    'flux_dev_expert_text_to_image',
+    {
+      mode: 'quanto_float8',
+      commit: 'f600475861ec93c0055002e723359f10c09cdc52',
+      fingerprint: 'sha256:backend-source-v1:f9af2e24c496177ad43c5911dc7fec636e9a62fa9d442a6f13b4b38e3b11781a',
+      fileCount: 275,
+    },
+  ],
+  [
+    'flux_kontext_edit',
+    {
+      mode: 'torchao_float8',
+      commit: '0a4fb3efb19b83e2088d9a4e33416556d0cba80b',
+      fingerprint: 'sha256:backend-source-v1:f055b5ac8b42fb6e2162feba075eb0a96fd38971971b081f087f93c58de692c4',
+      fileCount: 275,
+    },
+  ],
+]);
+
 export function checkNf4WorkerSource(templateId, inventory, task, before, after) {
   const worker = workersByTemplate.get(templateId);
   assert.ok(worker, 'Missing a reviewed NF4 worker for ' + templateId);
@@ -38,22 +59,32 @@ export function checkNf4WorkerSource(templateId, inventory, task, before, after)
 
 export async function readNativeNf4ResourceObservations(context) {
   const root = join(context.backendRoot, 'data', 'qualification', 'release');
-  const index = join(root, 'native-nf4-resource-observations.v1.json');
-  if (!existsSync(index)) return [];
-  const record = JSON.parse(readFileSync(index, 'utf8'));
-  assert.equal(record.schemaVersion, 1);
   const comparisons = [];
-  for (const ref of record.observations) comparisons.push(await verifyNativeNf4ResourceObservation(context, ref));
+  for (const [filename, packed] of [
+    ['native-nf4-resource-observations.v1.json', false],
+    ['native-fp8-disk-resource-observations.v1.json', true],
+  ]) {
+    const index = join(root, filename);
+    if (!existsSync(index)) continue;
+    const record = JSON.parse(readFileSync(index, 'utf8'));
+    assert.equal(record.schemaVersion, 1);
+    for (const ref of record.observations)
+      comparisons.push(await verifyNativeNf4ResourceObservation(context, ref, packed));
+  }
   return comparisons;
 }
 
-export async function verifyNativeNf4ResourceObservation(context, ref) {
+export async function verifyNativeNf4ResourceObservation(context, ref, packed = false) {
   const root = join(context.backendRoot, 'data', 'qualification', 'release');
   const file = readCanonicalEvidenceFile(root, ref),
     desc = JSON.parse(file.bytes);
   const t = context.templates.find((t) => t.id === desc.templateId);
-  assert.equal(desc.format, 'modiff.native-nf4-resource-observation.v1');
-  assert.ok(t && workersByTemplate.has(t.id), 'Unknown NF4 template');
+  assert.equal(
+    desc.format,
+    packed ? 'modiff.native-fp8-disk-resource-observation.v1' : 'modiff.native-nf4-resource-observation.v1',
+  );
+  assert.ok(t && (packed ? diskWorkloads : workersByTemplate).has(t.id), 'Unknown quantization template');
+  const disk = packed && diskWorkloads.get(t.id);
   const baseline = await readResourceWorkloadBaseline({ ...context, template: t });
   const readRef = (ref) => readCanonicalEvidenceFile(dirname(file.file), ref);
   const member = (k) => readRef(desc[k]),
@@ -61,16 +92,22 @@ export async function verifyNativeNf4ResourceObservation(context, ref) {
   const request = read('request'),
     raw = read('run'),
     { task } = raw;
-  const output = checkedModularResourceOutput({ request, ack: read('ack'), events: read('events'), raw }, baseline);
-  assert.equal(output.modelType, t.modelType);
-  assert.equal(output.formSnapshot.quantizationMode, 'bnb_4bit');
+  const storage = disk && desc.storage ? read('storage') : undefined;
+  const output = checkedModularResourceOutput(
+    { request, ack: read('ack'), events: read('events'), raw, storage },
+    baseline,
+  );
+  assert.equal(disk ? output.formSnapshot.modelType : output.modelType, t.modelType);
+  const quantizationMode = disk ? disk.mode : 'bnb_4bit';
+  assert.equal(output.formSnapshot.quantizationMode, quantizationMode);
   const source = read('source');
-  checkNf4WorkerSource(t.id, source, task, read('before'), read('after'));
+  if (disk) checkNativeWorkerSource(source, task, read('before'), read('after'), disk);
+  else checkNf4WorkerSource(t.id, source, task, read('before'), read('after'));
   const m = task.runtimeMeasurement;
   assert.equal(m.peakMeasurementVersion, 2);
   assert.ok(Number.isSafeInteger(m.peakAllocatedBytes) && m.peakAllocatedBytes > 0);
   assert.ok(Number.isFinite(m.elapsedSeconds) && m.elapsedSeconds > 0);
-  assert.equal(m.backend, 'cuda');
+  assert.equal(m.backend, disk ? 'rocm' : 'cuda');
   assert.equal(m.device, 'cuda:0');
   const old = baseline.model,
     install = read('install');
@@ -89,7 +126,12 @@ export async function verifyNativeNf4ResourceObservation(context, ref) {
   for (const size of [metadata.size, old.revisions[0].size]) assert.ok(size === logical || size === unique);
   checkNf4SourceFiles(baseline.inputs.items, desc, readRef);
   const decodedEvidence = await checkNf4Media(baseline, output, desc, readRef, context.backendRoot);
-  const recipe = { modelType: t.modelType, dtype: 'bfloat16', offloadMode: 'model_cpu', quantizationMode: 'bnb_4bit' };
+  const recipe = {
+    modelType: t.modelType,
+    dtype: 'bfloat16',
+    offloadMode: disk ? 'group_disk' : 'model_cpu',
+    quantizationMode,
+  };
   assert.ok(
     t.resourceRecipes.declaredRecipes.some(
       (r) =>
