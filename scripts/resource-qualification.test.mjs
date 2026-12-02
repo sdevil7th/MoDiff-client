@@ -6,17 +6,115 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
 
-import { liveProofLockHash, sha256Value } from './live-proof-provenance.mjs';
 import {
+  canonicalGraphIdentity,
+  inputArtifactsIdentity,
+  liveProofLockHash,
+  sha256Value,
+} from './live-proof-provenance.mjs';
+import {
+  checkRegisteredResourceSubmission,
   resourceRecipeFromProvenance,
   resourceRecipeHash,
   resourceWorkloadHash,
   validateResourceQualificationEvidence,
 } from './resource-qualification.mjs';
 import { resourceRouteBindingHash } from './resource-route-binding.mjs';
-import { readRegisteredResourceReference } from './retained-resource-baseline.mjs';
+import { guardResourceSubmission, readRegisteredResourceReference } from './retained-resource-baseline.mjs';
 import { retainedImageFamilyEvidence } from './retained-image-resource-coverage.mjs';
 import { fixedSpeechResourcePlan } from './retained-speech-resource-coverage.mjs';
+
+test('a registered reference checks the actual ordered submission and verified inputs before GPU work', async () => {
+  const input = {
+    role: 'referenceImages[0]',
+    path: '@data/source.webp',
+    contentHash: 'sha256:bytes:' + 'a'.repeat(64),
+    byteSize: 128,
+  };
+  const relocated = { ...input, role: 'reference_image_1', path: '/mounted/input.webp' };
+  const graph = {
+    nodes: {
+      text: {
+        module: 'modules.ModularDiffusers',
+        action: 'EncodePrompt',
+        params: { prompt: { value: 'silver bottle' } },
+      },
+      image: {
+        module: 'modules.Image',
+        action: 'Load',
+        params: { file: { display: 'filebrowser', value: [input.path] } },
+      },
+      encode: {
+        module: 'modules.ModularDiffusers',
+        action: 'ImageEncode',
+        params: { image: { sourceId: 'image', sourceKey: 'image' } },
+      },
+      denoise: {
+        module: 'modules.ModularDiffusers',
+        action: 'Denoise',
+        params: {
+          image_latents: { sourceId: 'encode', sourceKey: 'image_latents' },
+          text_embeddings: { sourceId: 'text', sourceKey: 'text_embeddings' },
+        },
+      },
+    },
+    paths: [['text', 'image', 'encode', 'denoise']],
+  };
+  const baseline = provenance();
+  baseline.graph.canonicalGraph = canonicalGraphIdentity(graph).canonicalGraph;
+  baseline.inputs = inputArtifactsIdentity([input]);
+  baseline.inputArtifactsHash = baseline.inputs.hash;
+
+  async function submit(proposal, files, accepted) {
+    let handler;
+    let forwarded = 0;
+    let refused = 0;
+    const page = {
+      route: async (_endpoint, fn) => {
+        handler = fn;
+      },
+      unroute: async (_endpoint, fn) => {
+        assert.equal(handler, fn);
+        handler = null;
+      },
+    };
+    const run = guardResourceSubmission({
+      page,
+      queue: async () => {
+        await handler({
+          request: () => ({ method: () => 'POST', postDataJSON: () => proposal }),
+          continue: async () => {
+            forwarded++;
+          },
+          fulfill: async ({ status }) => {
+            assert.equal(status, 409);
+            refused++;
+          },
+        });
+        if (refused) throw new Error('The server returned HTTP 409.');
+        return { response: {} };
+      },
+      checkGraph: (outgoing) => checkRegisteredResourceSubmission(baseline, outgoing, files),
+    });
+    if (accepted) await run;
+    else await assert.rejects(run, /changed the locked workload/);
+    assert.equal(forwarded, Number(accepted));
+    assert.equal(refused, Number(!accepted));
+    assert.equal(handler, null);
+  }
+  await submit(graph, [input], true);
+  const onAnotherHost = structuredClone(graph);
+  onAnotherHost.nodes.image.params.file.value = [relocated.path];
+  await submit(onAnotherHost, [relocated], true);
+  const reordered = structuredClone(onAnotherHost);
+  reordered.paths = [['image', 'encode', 'text', 'denoise']];
+  await submit(reordered, [relocated], false);
+  const edited = structuredClone(onAnotherHost);
+  edited.nodes.text.params.prompt.value = 'different bottle';
+  await submit(edited, [relocated], false);
+  await submit(onAnotherHost, [{ ...relocated, contentHash: 'sha256:bytes:' + 'b'.repeat(64) }], false);
+  await submit(onAnotherHost, [], false);
+});
 
 test('speech placement requires the native owner, exact artifact and attested loader path', () => {
   const repo = 'facebook/wav2vec2-base-960h';

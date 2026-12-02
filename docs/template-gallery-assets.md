@@ -333,6 +333,12 @@ runner's `--record-qualification`. Pass its registered `proofSha256` to the subs
 catalog and settings locks, workflow identity, immutable model, complete output and live proof. The reference
 and subsequent measurement must have distinct task IDs. Neither step publishes or replaces approved media.
 
+The runner also inspects the actual outgoing graph before submitting a registered-reference comparison.
+It checks the ordered stages, connections and input content against the same workload rule used at registration.
+If Studio changes which independent branch executes first, the runner stops before inference. That order can
+change peak memory even when both branches lead to the same final image. A file can move between machines
+when its content, role and connection still match the reference.
+
 For an image ControlNet or T2I Adapter recipe, the registered run contains both checkpoints.
 The verifier checks their immutable revisions against the shipped workflow, its model requirements,
 the executed loader and the model set. It also follows the generator's control connection back to the

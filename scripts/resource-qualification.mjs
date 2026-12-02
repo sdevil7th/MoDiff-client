@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { validateRunProvenance } from './live-proof-provenance.mjs';
+import { inputArtifactsIdentity, validateRunProvenance } from './live-proof-provenance.mjs';
 import { normalizeResourceRouteBinding, resourceRouteBindingHash } from './resource-route-binding.mjs';
 import {
   assertRetainedOffloadSettings,
@@ -159,6 +159,37 @@ export function resourceWorkloadHash(provenance) {
   return sha256Value('resource-workload-v1', normalizedResourceWorkload(provenance));
 }
 
+function checkedWorkloadHashes(baseline, candidate, allowFileRelocation) {
+  const baselineWorkloadHash = resourceWorkloadHash(baseline);
+  const workloadHash = resourceWorkloadHash(candidate);
+  if (
+    workloadHash !== baselineWorkloadHash &&
+    (!allowFileRelocation ||
+      !sameResourceFileInputWorkload(
+        baseline,
+        candidate,
+        normalizedResourceWorkload(baseline),
+        normalizedResourceWorkload(candidate),
+      ))
+  ) {
+    throw new Error(
+      'Resource proof changed the locked workload, inputs, topology, prompt, or generation parameters. Check the order of the executable stages as well as their connections.',
+    );
+  }
+  return { baselineWorkloadHash, workloadHash };
+}
+
+// The template's static identity has already been checked against its registered
+// receipt. Only the outgoing graph and current input bytes are observable here.
+export function checkRegisteredResourceSubmission(baseline, canonicalGraph, inputArtifacts) {
+  const inputs = inputArtifactsIdentity(inputArtifacts);
+  checkedWorkloadHashes(
+    baseline,
+    { ...baseline, graph: { canonicalGraph }, inputs, inputArtifactsHash: inputs.hash },
+    true,
+  );
+}
+
 export function resourceRecipeFromProvenance(provenance) {
   const plan = provenance?.graph?.executionPlan ?? {};
   return {
@@ -266,20 +297,7 @@ export function validateResourceQualificationEvidence({ provenance, baseline, co
   ) {
     throw new Error('Exact route resource proof must retain the complete executed model set identity.');
   }
-  const baselineWorkloadHash = resourceWorkloadHash(baseline);
-  const workloadHash = resourceWorkloadHash(provenance);
-  if (
-    workloadHash !== baselineWorkloadHash &&
-    (routeBinding ||
-      !sameResourceFileInputWorkload(
-        baseline,
-        provenance,
-        normalizedResourceWorkload(baseline),
-        normalizedResourceWorkload(provenance),
-      ))
-  ) {
-    throw new Error('Resource proof changed the locked workload, inputs, topology, prompt, or generation parameters.');
-  }
+  const { baselineWorkloadHash, workloadHash } = checkedWorkloadHashes(baseline, provenance, !routeBinding);
 
   const recipe = resourceRecipeFromProvenance(provenance);
   const declared = (contractTemplate?.resourceRecipes?.declaredRecipes ?? []).some((candidate) =>

@@ -203,14 +203,7 @@ export function assertRetainedOffloadSettings(graph, recipe, fixedSoundtrack = f
 
 // Run the check on the graph that would actually reach MoDiff. The Studio
 // coordinator can add a deterministic policy after its canvas export.
-export async function guardRetainedResourceSubmission({
-  page,
-  baseline,
-  recipe,
-  queue,
-  inputs = [],
-  inspectOnly = false,
-}) {
+export async function guardResourceSubmission({ page, queue, checkGraph, inspectOnly = false }) {
   let checked = false;
   let failure;
   const graphEndpoint = /\/graph(?:\?.*)?$/u;
@@ -219,8 +212,7 @@ export async function guardRetainedResourceSubmission({
     try {
       assert.ok(!checked, 'Expected exactly one submitted graph.');
       const graph = canonicalGraphIdentity(route.request().postDataJSON()).canonicalGraph;
-      assertRetainedResourceGraph(baseline, graph, inputs);
-      assertRetainedOffloadSettings(graph, recipe, Boolean(baseline.auxiliarySoundtrack));
+      checkGraph(graph);
       checked = true;
     } catch (error) {
       failure = error;
@@ -241,9 +233,23 @@ export async function guardRetainedResourceSubmission({
     if (failure) throw failure;
     assert.ok(checked, run?.response?.message || 'No graph reached the resource preflight.');
     return run;
+  } catch (error) {
+    throw failure ?? error;
   } finally {
     await page.unroute(graphEndpoint, inspect);
   }
+}
+
+export function guardRetainedResourceSubmission({ page, baseline, recipe, queue, inputs = [], inspectOnly = false }) {
+  return guardResourceSubmission({
+    page,
+    queue,
+    inspectOnly,
+    checkGraph(graph) {
+      assertRetainedResourceGraph(baseline, graph, inputs);
+      assertRetainedOffloadSettings(graph, recipe, Boolean(baseline.auxiliarySoundtrack));
+    },
+  });
 }
 
 // Project the original task onto the catalog identity only after verifying the

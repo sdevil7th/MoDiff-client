@@ -29,10 +29,12 @@ import {
   privateImageBenchmarkIdentity,
 } from './private-image-resource-benchmark.mjs';
 import {
+  guardResourceSubmission,
   guardRetainedResourceSubmission,
   readResourceWorkloadBaseline,
   RETAINED_BASELINE,
 } from './retained-resource-baseline.mjs';
+import { checkRegisteredResourceSubmission } from './resource-qualification.mjs';
 import {
   decodedMediaHash,
   finalizeReviewedDerivative,
@@ -2074,6 +2076,7 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
   const inputArtifacts = inputArtifactsForOverrides(overrides);
   let generatedComparisonBeforeMedia = '';
   let retainedBaseline;
+  let registeredReference;
   let resourceSnapshotInventory;
   let artifactBaseline;
   let snapshotRepo;
@@ -2127,6 +2130,7 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
       referenceSha256: args['resource-reference-sha256'],
     });
     const retained = baseline.format === RETAINED_BASELINE;
+    if (args['resource-reference-sha256']) registeredReference = baseline;
     if (retained || (args['resource-reference-sha256'] && resourceSnapshotInventory)) {
       if (!retained && baseline.models.items.length !== 1)
         throw new Error('A registered-reference inventory comparison requires one checkpoint.');
@@ -2254,9 +2258,15 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
             },
             queue,
           })
-        : privateGraph
-          ? await guardPrivateImageBenchmark(page, privateGraph, queue)
-          : await queue();
+        : registeredReference
+          ? await guardResourceSubmission({
+              page,
+              queue,
+              checkGraph: (graph) => checkRegisteredResourceSubmission(registeredReference, graph, inputArtifacts),
+            })
+          : privateGraph
+            ? await guardPrivateImageBenchmark(page, privateGraph, queue)
+            : await queue();
       if (args.preflightRetainedResource)
         return {
           templateId: template.id,

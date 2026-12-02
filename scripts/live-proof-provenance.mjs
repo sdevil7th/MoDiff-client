@@ -1609,7 +1609,7 @@ export function modelSetIdentity(modelIdentities = []) {
   };
 }
 
-function inputArtifactsIdentity(inputArtifacts = []) {
+export function inputArtifactsIdentity(inputArtifacts = []) {
   const items = inputArtifacts
     .map((item) =>
       orderedValue({
