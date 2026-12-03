@@ -2,6 +2,17 @@
   "schemaVersion": 1,
   "reviews": [
     {
+      "id": "wan_21_t2v_13b_seed_vault",
+      "media": "34182fbf88d5cbda1eaada79ad6ceb9b3a8c2fafbfed769978d00d9b44cf5fb6",
+      "evidence": "0cba90feb530bddebffa281e7f6413fdc1bbd787e2a3da0c8354dc9c989d75f5",
+      "templateLock": "tpl_c17e1da0",
+      "promptHash": "ps_f2bd3c57",
+      "inputContract": null,
+      "graph": "sha256:canonical-graph-v1:59022d5f5080468e0b0c81e3eb4c696dc97d83941048121f188521ab79ec2be4",
+      "modelRevision": "Wan-AI/Wan2.1-T2V-1.3B-Diffusers@0fad780a534b6463e45facd96134c9f345acfa5b",
+      "decision": "approved_private"
+    },
+    {
       "id": "wan_22_i2v_seed_vault",
       "media": "88ee8de5d250647155e155645a107139c6f6cf27154b0d1c10a6b924b422ff2f",
       "evidence": "b41b8d802c61fdee186e662d45cc7779f152c361c4212b89b7a7d16bd114fe2c",

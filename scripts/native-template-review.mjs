@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from 'node:fs';
 
 import { canonicalEvidenceWritePath } from './release-contract-core.mjs';
 import { canonicalGraphIdentity } from './live-proof-provenance.mjs';
+import { verifyShotAssembly } from './reviewed-shot-assembly.mjs';
 
 const sha = (bytes) => createHash('sha256').update(bytes).digest('hex');
 const digest = /^[a-f0-9]{64}$/u;
@@ -27,13 +28,20 @@ export function readNativeTemplateReview({ backendRoot, template, review, lock, 
   const bytes = readFileSync(descriptorPath);
   assert.equal(sha(bytes), review.evidence);
   const evidence = json(bytes);
-  assert.equal(evidence.format, 'modiff.native-template-replay.v1');
   function readBlob(hash) {
     assert.match(hash, digest);
     const value = readFileSync(refPath(hash));
     assert.equal(sha(value), hash);
     return value;
   }
+  if (evidence.format === 'modiff.reviewed-shot-assembly.v1') {
+    return {
+      ...verifyShotAssembly({ evidence, review, template, readBlob }),
+      provenanceHash: 'sha256:' + review.evidence,
+      provenancePath: root + '/' + review.evidence + '.json',
+    };
+  }
+  assert.equal(evidence.format, 'modiff.native-template-replay.v1');
   const graph = json(readBlob(evidence.graph));
   const fresh = json(readBlob(evidence.fresh));
   for (const source of evidence.sources) {

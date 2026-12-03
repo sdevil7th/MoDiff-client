@@ -684,7 +684,9 @@ try {
       const namedTemplate = templates.find(
         (template) =>
           template.id === manifest.sourceTemplateId &&
-          (template.qualificationReceiptScope !== 'exact_reviewed_template_replay' ||
+          (!['exact_reviewed_template_replay', 'reviewed_shots_and_assembly'].includes(
+            template.qualificationReceiptScope,
+          ) ||
             (template.modelType === manifest.modelType && template.canonicalWorkflowId === manifest.id)),
       );
       const retainedSource = templates.find(

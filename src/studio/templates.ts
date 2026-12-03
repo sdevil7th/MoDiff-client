@@ -3726,38 +3726,46 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
           {
             title: 'The Dispatch',
             duration_seconds: 5.4,
+            seed: 48117,
             prompt:
-              'Photoreal railway-documentary opening. One blue-and-cream electric freight locomotive immediately pulls six sealed supply wagons out of a compact mountain depot with plain unmarked gray walls before a storm. A low trackside camera pans with the full rigid locomotive as wheels rotate and bare utility poles cross the frame. Preserve blue-and-cream paint, two front windows, one headlamp, six gray wagons and plausible rail contact; no wall sign, symbol, writing, people, duplicate train, collision or cut.',
+              'Photoreal railway documentary, one continuous moving shot. One boxy blue-and-cream electric freight locomotive hauls six short sealed gray box wagons with solid windowless sides. The locomotive has a broad ivory horizontal band, a flat square front, two rectangular cab windows, one central round headlamp, dark wheel bogies and a small roof pantograph. It pulls out of a compact mountain freight depot with plain gray walls before a winter storm. The trackside camera pans right with the moving train; nearby utility poles sweep across the foreground. Wheels rotate and every wagon follows the rails. The complete locomotive is visible. Rigid mechanical geometry, correct rail contact and natural restrained light. No passenger coaches, streamlined bullet-train nose, duplicated train, people, collision, letters, symbols, logos or cuts.',
           },
           {
             title: 'Valley Switches',
             duration_seconds: 5.4,
+            seed: 715920,
             prompt:
-              'Continue the emergency supply journey with the same blue-and-cream electric locomotive and six sealed gray wagons. The train moves briskly through ordinary valley switches while a stabilized side camera tracks beside it and near switch stands sweep past. Preserve locomotive proportions, paint, wagon count, forward screen direction and rotating wheels; natural overcast light, no people, collision, text or cut.',
+              'A blue and cream freight locomotive rushes through a snowy Alpine valley towing grey boxcars, travelling from left to right along a single railway track. One continuous wide shot from a stationary low three-quarter view at track level. The approaching flat-nosed engine grows larger, passes a fixed switch stand and leaves frame right, pulling the coupled wagons past the camera. Its blue steel cab has two front windows and a broad ivory stripe. Overcast winter daylight, natural rolling wheels, full frame documentary photography.',
+            negative_prompt:
+              'deformity, deformed wheels, deformed bodywork, cartoon, painting, illustration, game render, toy train, low resolution, pixelation, compression artifacts, static pose, frozen frame, flicker, temporal jitter, warped locomotive, changing paint color, changing wagon count, duplicate train, missing wheel, wheel sliding, broken rail, impossible cable, collision, text, subtitle, logo, watermark, split screen, stacked panels, storyboard, collage, parked train, locomotive disconnected from wagons',
           },
           {
             title: 'Rock Tunnel',
             duration_seconds: 5.4,
+            seed: 48119,
             prompt:
-              'Continue the same blue-and-cream supply train approaching and entering one real stone railway tunnel. A low three-quarter chase camera follows as tunnel marker posts and the portal grow rapidly, the headlamp brightens and the complete locomotive remains on both rails. Stable bodywork, six sealed wagons and plausible motion blur; no people, cave fantasy, collision, text or cut.',
+              'Photoreal railway documentary, one continuous moving shot. One boxy blue-and-cream electric freight locomotive hauls six short sealed gray box wagons with solid windowless sides. The locomotive has a broad ivory horizontal band, a flat square front, two rectangular cab windows, one central round headlamp, dark wheel bogies and a small roof pantograph. A locked-off camera is outside one single stone railway tunnel, looking into its portal from a low three-quarter angle beside one visible track. At the first frame the unchanged square locomotive front is already visible inside the portal. It moves forward out of the tunnel into cold winter daylight, consistently toward the foreground and right edge. The attached gray wagons remain behind the locomotive and follow along the same continuous rails. The train never reverses or turns around; its flat cab face, two windows, headlamp, wheel bogies and proportions stay rigid and unchanged. The camera remains stationary, with no orbit, pan or zoom. By the last frame the locomotive is clear of the portal and the coupled wagons continue following. Correct rail contact, restrained natural light, no passenger coaches, streamlined nose, second train, people, collisions, letters, logos or cuts.',
           },
           {
             title: 'The High Pass',
             duration_seconds: 5.4,
+            seed: 48120,
             prompt:
-              'Continue the same blue-and-cream electric freight train emerging into a snowy alpine pass. A parallel moving camera keeps the full locomotive and first wagons visible while snow poles cross both card edges and windblown powder travels across the tracks. Preserve rigid geometry, rail contact, forward screen direction and restrained gray daylight; no avalanche, people, collision, text or cut.',
+              'Photoreal railway documentary, one continuous moving shot. One boxy blue-and-cream electric freight locomotive hauls six short sealed gray box wagons with solid windowless sides. The locomotive has a broad ivory horizontal band, a flat square front, two rectangular cab windows, one central round headlamp, dark wheel bogies and a small roof pantograph. It emerges from a dark stone railway tunnel into a snowy alpine pass. Snow covers the slopes and trackside ground; a light wind blows powder across the rails. A parallel moving camera shows the entire square locomotive and the first attached gray box wagons. Snow poles pass the foreground while the wheels rotate. Rigid mechanical geometry, correct rail contact and natural restrained light. No passenger coaches, streamlined bullet-train nose, duplicated train, people, collision, letters, symbols, logos or cuts.',
           },
           {
             title: 'Village Ahead',
             duration_seconds: 5.4,
+            seed: 215823,
             prompt:
-              'Continue the emergency train descending toward one isolated alpine village now clearly visible ahead. The same blue-and-cream locomotive and six gray wagons round a broad safe curve while a high roadside camera tracks forward; near catenary poles pass quickly and warm station lights grow. Stable railway geometry and realistic speed; no people in close view, derailment, text or cut.',
+              'Deep winter, snow blankets the whole ground and the pitched roofs of the village. A heavy freight train passes a stationary trackside camera from right to left at dusk. Its blue engine has a broad cream band across its cab. The engine leads, a line of plain grey sealed freight wagons follows. The engine approaches from the right, crosses in front of a snow-covered stone farmhouse and leaves on the left. Soft amber light in windows, pale blue snow in shadow, visible steel rails and rolling wheels. A single uninterrupted live-action railway shot.',
           },
           {
             title: 'Supplies Arrive',
             duration_seconds: 5.4,
+            seed: 48122,
             prompt:
-              'Photoreal railway-documentary finale. The same blue-and-cream supply locomotive enters the small village station, brakes naturally and stops with its six sealed wagons beside the lit freight platform as the station signal changes from red to green. A low camera dollies backward then settles on the complete train and station, clearly showing delivery. Stable wheels, rails and architecture; no people in close view, opening cargo, text or cut.',
+              'Photoreal railway documentary, one continuous moving shot. One boxy blue-and-cream electric freight locomotive hauls six short sealed gray box wagons with solid windowless sides. The locomotive has a broad ivory horizontal band, a flat square front, two rectangular cab windows, one central round headlamp, dark wheel bogies and a small roof pantograph. It arrives at a small alpine village freight platform under warm lamps and slows smoothly to a stop. A low trackside camera dollies backward, keeping the complete square locomotive and attached sealed gray wagons in view. The plain depot walls have no signs, boards or painted markings. The cargo remains closed; this is the arrival of the supply delivery. Rigid mechanical geometry, correct rail contact and natural restrained light. No passenger coaches, streamlined bullet-train nose, duplicated train, people, collision, letters, symbols, logos or cuts.',
           },
         ]),
       },
@@ -3771,7 +3779,7 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
       48117,
       'About five hours on the qualified Radeon 8060S host',
       { width: 832, height: 480, numFrames: 81, fps: 15, steps: 50, guidanceScale: 6, shift: 8 },
-      { frames: 486, durationSeconds: 31.65 },
+      { width: 832, height: 480, frames: 475, durationSeconds: 475 / 15 },
     ),
   },
   {

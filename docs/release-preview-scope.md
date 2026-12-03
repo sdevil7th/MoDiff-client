@@ -18,9 +18,19 @@ workflow's rendered output and leaves mesh quality unmeasured.
 The stabilized Amber Glass recipe replaces the original moving-camera entry.
 Subway Musician’s published performance supplies the picture for its editable
 sound mix. The default export of that mix and the one-cut Final Mise en Place
-export have private approval. The Winter Delivery assembly is awaiting review.
+export have private approval. The Winter Delivery also qualifies privately from
+six retained shot renders and their approved 475-frame assembly. The cab shape
+changes between shots, and the village shot places the engine between wagons.
 Chinese New Year Ensemble and Ghibli Story Illustration ship without previews.
 Operator scheduling budgets apply to the qualification campaign.
+
+For private multi-shot qualification, keep the individual native run records,
+source clips in assembly order, submitted edit, final run record, and reviewed
+master. The checker opens the current template's exported graph and follows
+each saved shot through its encoder, sampler, decoder, upscaler and export. It
+checks the actual prompts, seeds, model revisions, file hashes, dimensions
+and transition before awarding the template receipt. Assembly time and memory
+describe the final edit only. This receipt does not qualify a hardware mode.
 
 The preview's evidence claims cover the selected accepted examples and their
 recorded configurations. They do not qualify every canonical developer workflow,

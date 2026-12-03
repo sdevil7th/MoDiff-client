@@ -592,8 +592,8 @@
     },
     {
       "id": "wan_21_t2v_13b_seed_vault",
-      "category": "pending-review",
-      "reason": "The six-shot assembly awaits a continuity decision.",
+      "category": "supplementary-only",
+      "reason": "Private approval covers the six-shot assembly, including the cab and wagon continuity limitations.",
       "countedAsComplete": false
     },
     {
@@ -1233,5 +1233,5 @@
       "countedAsComplete": false
     }
   ],
-  "profileHash": "sha256:canonical-json:62b46100e33fe0f989055d9e080cd179832b925f01e1daa21229fcf444cb5e8c"
+  "profileHash": "sha256:canonical-json:33acdbd2c9089fac5d6cbe3486801e338b41bd43037d4679dcd0fa60d6396e35"
 }

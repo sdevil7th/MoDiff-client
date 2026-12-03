@@ -500,6 +500,8 @@ const SOURCE_LICENSES = new URL('../public/THIRD_PARTY_LICENSES.txt', import.met
 // in the largest startup chunk, total startup and deferred code. The existing
 // limits cover the measured 588052/770086/381105 bytes.
 const MAX_STARTUP_CHUNK_GZIP_BYTES =
+  // Editable soundtrack and the six reviewed shot recipes: 591776 to 593260 gzip bytes.
+  1484 +
   // Duration captions and optional editors on saved and compact stages: 591484 to 591776 bytes.
   292 +
   // The pinned sound layer and archived guitar-only recipe: 590299 to 591484.
@@ -850,6 +852,8 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
+  // Same four startup chunks: 773809 to 775293 gzip bytes.
+  1484 +
   // Same four startup chunks: 773518 to 773809 bytes; deferred code decreased by 66 bytes.
   291 +
   // Same four startup chunks with both soundtrack versions: 772334 to 773518.
@@ -1260,6 +1264,8 @@ const MAX_DEFERRED_CHUNK_GZIP_BYTES = 64 * 1024;
 // 357,530 to 361,671 bytes, including the shared workflow-file picker.
 // The template feature, panel layouts and conditional controls are loaded with their existing surfaces. 361671 to 367446 gzip bytes.
 const MAX_DEFERRED_GZIP_BYTES =
+  // Includes the editable-mix and original-generator actions: 382269 to 383283 gzip bytes.
+  1014 +
   // Corrected video display and comparison with its archived recipe: 381707 to 382335.
   628 +
   // Typed media routing and deferred action confirmation. Paired gzip 381042 to 381707 bytes.

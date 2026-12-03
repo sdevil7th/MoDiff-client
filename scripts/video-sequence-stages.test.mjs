@@ -395,6 +395,12 @@ test('Run Shot retains its actual model and storyboard without rendering other s
   assert.equal(nodes.filter((node) => node.action === 'Storyboard').length, 1);
   assert.equal(nodes.filter((node) => node.action === 'ExportAsset').length, 1);
   assert.ok(!nodes.some((node) => ['ConcatenateAssets', 'Concatenate'].includes(node.action)));
+  const template = templates.find((t) => t.id === 'wan_21_t2v_13b_seed_vault');
+  const shots = JSON.parse(template.workflowBlockSettings.qualityVideoSequence.shotsJson);
+  const encoded = nodes.find((n) => n.action === 'EncodeInputs');
+  assert.ok(shots[1].negative_prompt && shots[1].negative_prompt !== template.negativePrompt);
+  assert.equal(encoded.params.negative_prompt.value, shots[1].negative_prompt);
+  assert.equal(JSON.parse(nodes.find((n) => n.action === 'Storyboard').params.shots_json.value)[1].seed, 715920);
 });
 
 test('frame count and conditioning edits use the actual sampler without storyboard overrides', () => {

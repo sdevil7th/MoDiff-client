@@ -38,8 +38,11 @@ export function createTemplateVideoSequence(
     const row = typeof value === 'string' ? { prompt: value } : value;
     if (!row || typeof row !== 'object' || Array.isArray(row) || typeof row.prompt !== 'string' || !row.prompt.trim())
       throw new Error(`Shot ${index + 1} needs a prompt.`);
+    if (row.negative_prompt !== undefined && typeof row.negative_prompt !== 'string')
+      throw new Error(`Shot ${index + 1} needs text for its negative prompt.`);
     return row as {
       prompt: string;
+      negative_prompt?: string;
       title?: string;
       seed?: number;
       duration_seconds?: number;
@@ -131,6 +134,7 @@ export function createTemplateVideoSequence(
         seed,
         randomSeed: false,
         prompt: shot.prompt,
+        negativePrompt: shot.negative_prompt ?? form.negativePrompt,
         referenceImages,
         strength: shot.conditioning_strength ?? plan?.conditioningStrength ?? form.strength,
       },
