@@ -77,12 +77,16 @@ test('the compact browser index exactly projects reviewed historical selections'
   assert.deepEqual(
     selectionIndex.records,
     history.records
-      .filter((record) => record.creator.executionSelection)
+      .filter((record) => record.creator.executionSelection || record.creator.inputBindings !== undefined)
       .map((record) => ({
         templateId: record.templateId,
         currentTemplateLockHash: record.currentTemplateLockHash,
         templateLockHash: record.bindings.templateLockHash,
         executionSelection: record.creator.executionSelection,
+        ...(record.creator.inputBindings !== undefined && {
+          inputBindings: record.creator.inputBindings,
+          workflowBlockSettings: record.creator.workflowBlockSettings,
+        }),
       })),
   );
 });

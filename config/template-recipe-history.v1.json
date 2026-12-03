@@ -28,7 +28,9 @@
       },
       "creator": {
         "executionSelection": null,
-        "workflowBlocks": ["lora"],
+        "workflowBlocks": [
+          "lora"
+        ],
         "workflowBlockSettings": {
           "lora": {
             "model": {
@@ -53,7 +55,7 @@
     },
     {
       "templateId": "wan_22_ti2v_5b_seed_vault",
-      "currentTemplateLockHash": "tpl_8552a85a",
+      "currentTemplateLockHash": "tpl_6d659f89",
       "evidenceScope": "approved_historical_recipe",
       "currentGraphExecutionProved": false,
       "creator": {
@@ -85,7 +87,8 @@
               "fadeOutSeconds": 0.12
             }
           }
-        }
+        },
+        "inputBindings": []
       },
       "bindings": {
         "verificationStatus": "reviewed",
@@ -124,5 +127,5 @@
       }
     }
   ],
-  "recordsHash": "sha256:canonical-json:e302107a88e92f2591a8315ba263d097d861c6eafc65e86cc22d01d0a27b744e"
+  "recordsHash": "sha256:canonical-json:51991f44eefa925271d19c8aa1bf67e179b071456612647892643e6f84c4bbca"
 }

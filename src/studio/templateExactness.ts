@@ -23,6 +23,8 @@ const historicalSelectionRecords: readonly {
   currentTemplateLockHash: string;
   templateLockHash: string;
   executionSelection: unknown;
+  inputBindings?: StudioTemplate['inputBindings'];
+  workflowBlockSettings?: unknown;
 }[] = historicalSelections.records;
 export { hashString, stableStringify } from './stableHash';
 
@@ -524,7 +526,11 @@ export function findHistoricalTemplateRecipe(
       continue;
     const candidate: StudioTemplate = {
       ...template,
-      executionSelection: record.executionSelection as StudioTemplate['executionSelection'],
+      executionSelection: (record.executionSelection ?? undefined) as StudioTemplate['executionSelection'],
+      ...(record.inputBindings !== undefined && { inputBindings: record.inputBindings }),
+      ...(record.workflowBlockSettings !== undefined && {
+        workflowBlockSettings: record.workflowBlockSettings as StudioTemplate['workflowBlockSettings'],
+      }),
     };
     if (findManifestEntry(candidate, { ...manifest, examples: [entry] }, options)) {
       return { template: candidate, entry };
