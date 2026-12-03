@@ -1321,6 +1321,7 @@ export async function loadTemplateRuntime(root = ROOT, { includePlanning = false
 
     return {
       templates,
+      historicalGenerators: [templatesModule.HISTORICAL_SUBWAY_GENERATOR],
       lockedSettingsForTemplate: exactnessModule.getTemplateLockedSettings,
       templateLockHash(template, modelRevision = template.example?.modelRevision) {
         return exactnessModule.getTemplateLockHash(template, modelRevision);

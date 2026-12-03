@@ -1,10 +1,10 @@
 # Qualified-example preview scope
 
-The November 2026 release candidate selects 81 registered examples from the
-original 89-case campaign. The executable selection is
-`config/release-showcase-scope.v1.json`; it binds the exact immutable Dataset
-revision and each accepted recipe. Run `npm run release:showcases:verify` to
-verify that selection. This check does not replace the full release gate.
+The original November campaign selected 81 of its 89 examples. The current
+showcase selection contains 104 public examples, including the stabilized
+Amber Glass Replacement. The file `config/release-showcase-scope.v1.json`
+binds each example to its accepted recipe and an immutable Gallery revision.
+Run `npm run release:showcases:verify` to check the selected files.
 
 Marigold Depth LCM — Synthetic Ramp, SmolLM2 — Rain Gauge Answer, and Spandrel
 Real-ESRGAN 2× — Synthetic Gradient are registered in the Gallery as supplements.
@@ -15,12 +15,12 @@ Shap-E — Traffic Cone Turntable is also a supplement. Its approved 256 × 256
 rendered turntable is an exact technical preview. It establishes the text-to-3D
 workflow's rendered output and leaves mesh quality unmeasured.
 
-Five originals remain deferred to AMD cloud: Amber Glass Replacement, The Winter
-Delivery, Subway Musician, Final Mise en Place and Morning Light Teapot. Chinese
-New Year Ensemble, Ghibli Story Illustration and Cosmos 3 Publisher Caption
-remain excluded for rights/access reasons. Their rejected or unapproved outputs
-must not become release showcases. The two-hour local campaign budget is an
-operator scheduling choice; MoDiff imposes no corresponding user runtime limit.
+The stabilized Amber Glass recipe replaces the original moving-camera entry.
+Subway Musician’s published performance supplies the picture for its editable
+sound mix. The default export of that mix and the one-cut Final Mise en Place
+export have private approval. The Winter Delivery assembly is awaiting review.
+Chinese New Year Ensemble and Ghibli Story Illustration ship without previews.
+Operator scheduling budgets apply to the qualification campaign.
 
 The preview's evidence claims cover the selected accepted examples and their
 recorded configurations. They do not qualify every canonical developer workflow,

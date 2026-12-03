@@ -49,7 +49,8 @@ export function verifyTemplateRecipeRecords(history, { root, runtime, manifest }
     if (!current || !entry || !Object.entries(record.bindings).every(([key, value]) => entry[key] === value)) {
       fail('published media, recipe, provenance or review binding changed');
     }
-    if (runtime.templateLockHash(current, entry.modelRevision) !== record.currentTemplateLockHash) {
+    const generator = runtime.historicalGenerators?.find((template) => template?.id === current.id) ?? current;
+    if (runtime.templateLockHash(generator, entry.modelRevision) !== record.currentTemplateLockHash) {
       fail('current template declaration changed after reconciliation');
     }
     const historical = runtime.findHistoricalTemplateRecipe(current, { ...manifest, examples: [entry] });

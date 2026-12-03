@@ -528,6 +528,11 @@
       "id": "shap_e_traffic_cone_turntable",
       "evidenceScope": "current_recipe",
       "templateLockHash": "tpl_60ef5b65"
+    },
+    {
+      "id": "wan_vace_amber_glass_stabilized",
+      "evidenceScope": "current_recipe",
+      "templateLockHash": "tpl_6035cabd"
     }
   ],
   "excludedTemplates": [
@@ -587,20 +592,20 @@
     },
     {
       "id": "wan_21_t2v_13b_seed_vault",
-      "category": "amd-cloud",
-      "reason": "Full recipe deferred to AMD cloud; local complete-workflow campaign budget is two hours. No MoDiff user runtime restriction.",
+      "category": "pending-review",
+      "reason": "The six-shot assembly awaits a continuity decision.",
       "countedAsComplete": false
     },
     {
       "id": "wan_22_i2v_seed_vault",
-      "category": "amd-cloud",
-      "reason": "Full recipe deferred to AMD cloud; local complete-workflow campaign budget is two hours. No MoDiff user runtime restriction.",
+      "category": "supplementary-only",
+      "reason": "The one-cut export is approved for private qualification.",
       "countedAsComplete": false
     },
     {
       "id": "wan_22_ti2v_5b_seed_vault",
-      "category": "amd-cloud",
-      "reason": "Full recipe deferred to AMD cloud; local complete-workflow campaign budget is two hours. No MoDiff user runtime restriction.",
+      "category": "supplementary-only",
+      "reason": "The Gallery publishes the approved performance. The export from the editable sound mix was approved privately.",
       "countedAsComplete": false
     },
     {
@@ -613,12 +618,6 @@
       "id": "wan_vace_direct_text_to_video",
       "category": "planning-contract",
       "reason": "Planning-only workflow lacks its separately required implementation or execution qualification.",
-      "countedAsComplete": false
-    },
-    {
-      "id": "wan_vace_masked_object_replace",
-      "category": "amd-cloud",
-      "reason": "Full recipe deferred to AMD cloud; local complete-workflow campaign budget is two hours. No MoDiff user runtime restriction.",
       "countedAsComplete": false
     },
     {
@@ -1180,12 +1179,6 @@
       "countedAsComplete": false
     },
     {
-      "id": "wan_vace_amber_glass_stabilized",
-      "category": "supplementary-only",
-      "reason": "Published and registered from an approved saved run outside the original campaign selection.",
-      "countedAsComplete": false
-    },
-    {
       "id": "audioldm2_wind_through_high_pines",
       "category": "supplementary-only",
       "reason": "Published from the approved saved AudioLDM2 run, outside the original curated selection.",
@@ -1240,5 +1233,5 @@
       "countedAsComplete": false
     }
   ],
-  "profileHash": "sha256:canonical-json:56bf744c7f9395937b9e68f5a2d7b5e337abc8f85e1547c1bb643d80a4de2912"
+  "profileHash": "sha256:canonical-json:62b46100e33fe0f989055d9e080cd179832b925f01e1daa21229fcf444cb5e8c"
 }
