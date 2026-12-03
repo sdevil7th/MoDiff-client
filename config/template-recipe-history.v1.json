@@ -28,9 +28,7 @@
       },
       "creator": {
         "executionSelection": null,
-        "workflowBlocks": [
-          "lora"
-        ],
+        "workflowBlocks": ["lora"],
         "workflowBlockSettings": {
           "lora": {
             "model": {
