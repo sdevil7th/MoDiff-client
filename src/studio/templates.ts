@@ -3695,6 +3695,26 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
     tags: ['wan 2.2', 'ace-step', 'text-to-video', 'music video', 'street musician', 'generated soundtrack'],
     difficulty: 'intermediate',
     inputRequirements: {},
+    inputBindings: [
+      {
+        id: 'station-sound-layer',
+        label: 'Station and passing vehicle sound layer',
+        mediaType: 'audio',
+        origin: 'template',
+        requiredAt: 'workflow_start',
+        field: 'referenceAudio',
+        defaultAssets: [
+          {
+            id: 'subway-station-and-vehicle-v1',
+            label: 'Station ambience with a passing vehicle',
+            mediaType: 'audio',
+            runtimePath: '/template-gallery/inputs/subway-station-and-vehicle.v1.wav',
+            runtimeSha256: 'sha256:bytes:36708da21f13741835ddac6b464ebd61c746271854b331b7f5fae0b612cedbc6',
+            fileName: 'station-and-vehicle.wav',
+          },
+        ],
+      },
+    ],
     videoDelivery: 'native',
     requiredBackendCapabilities: [
       'modules.DiffusersVideo.LoadPipeline',
@@ -3702,6 +3722,8 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
       'modules.DiffusersAudio.LoadPipeline',
       'modules.DiffusersAudio.Generate',
       'modules.Audio.FitDuration',
+      'modules.Audio.Load',
+      'modules.Audio.MixLayer',
       'modules.Video.ExportWithAudio',
     ],
     workflowBlocks: ['soundtrack'],
@@ -3724,6 +3746,7 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
         bpm: 84,
         keyscale: 'E minor',
         timesignature: '4/4',
+        soundLayer: { levelDb: 0, startSeconds: 0 },
         audioFit: {
           sourceStartSeconds: 1,
           sourceDurationSeconds: 121 / 24,
@@ -3740,7 +3763,7 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
     runtimeEstimate:
       'Estimated about 3 hr 45 min for the official 50-step Wan shot plus under one minute for ACE-Step and muxing',
     description:
-      'Generate the cinematic subway-musician shot, an editable ACE-Step guitar soundtrack, and one muxed MP4.',
+      'Generate the subway performance, fit the ACE-Step guitar to the picture, and mix in station ambience and a passing vehicle before exporting the MP4.',
     presetId: 'wan_ti2v_quality',
     example: videoExample(
       898471028164125,

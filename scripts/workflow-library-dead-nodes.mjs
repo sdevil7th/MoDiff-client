@@ -37,6 +37,11 @@ function intentionalDisabledManagedFallbackNodeIds(graph) {
     soundtrackAudioFit: 'modules.Audio.FitDuration',
     exportWithAudio: 'modules.Video.ExportWithAudio',
   };
+  const layered = roleNodes.has('soundtrackLayerInput') || roleNodes.has('soundtrackLayerMix');
+  if (layered) {
+    soundtrackRoles.soundtrackLayerInput = 'modules.Audio.Load';
+    soundtrackRoles.soundtrackLayerMix = 'modules.Audio.MixLayer';
+  }
   if (
     Object.entries(soundtrackRoles).some(
       ([role, key]) =>
@@ -74,7 +79,12 @@ function intentionalDisabledManagedFallbackNodeIds(graph) {
     hasEdge('soundtrackRecipe', 'execution_recipe', 'soundtrackPipeline', 'execution_recipe') &&
     hasEdge('soundtrackPipeline', 'pipeline', 'soundtrackGenerate', 'pipeline') &&
     hasEdge('soundtrackGenerate', 'audio', 'soundtrackAudioFit', 'audio') &&
-    hasEdge('soundtrackAudioFit', 'output', 'exportWithAudio', 'audio');
+    (layered
+      ? hasEdge('soundtrackAudioFit', 'output', 'soundtrackLayerMix', 'main') &&
+        hasEdge('soundtrackLayerInput', 'audio', 'soundtrackLayerMix', 'layer') &&
+        edges.filter((edge) => edge.target === ids.soundtrackLayerMix).length === 2 &&
+        hasEdge('soundtrackLayerMix', 'output', 'exportWithAudio', 'audio')
+      : hasEdge('soundtrackAudioFit', 'output', 'exportWithAudio', 'audio'));
   const exporterEdges = edges.filter((edge) => edge.target === ids.exportWithAudio);
   const videoEdge = exporterEdges.find((edge) => edge.targetHandle === 'video');
   const videoSource = nodes.find((node) => node.id === videoEdge?.source);

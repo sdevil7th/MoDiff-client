@@ -18,6 +18,8 @@ export const CONTROLLED_WORKFLOW_NODE_KEYS = {
   soundtrackPipeline: 'modules.DiffusersAudio.LoadPipeline',
   soundtrackGenerate: 'modules.DiffusersAudio.Generate',
   audioFit: 'modules.Audio.FitDuration',
+  soundLayerInput: 'modules.Audio.Load',
+  soundLayerMix: 'modules.Audio.MixLayer',
   videoPipeline: 'modules.DiffusersVideo.LoadPipeline',
   lyricVideoQuantization: 'modules.DiffusersRuntime.PipelineQuantizationConfigV2',
   lyricVideoRecipe: 'modules.DiffusersRuntime.DiffusersExecutionRecipe',
@@ -48,6 +50,7 @@ export const CONTROLLED_GRAPH_CONTRACT_IDS = [
   'quality-video.i2v.v1',
   'quality-video.t2v.v1',
   'soundtrack.v1',
+  'soundtrack.layer.v2',
   'lyric-video.v1',
 ] as const;
 
@@ -67,6 +70,8 @@ export type ControlledNodeRole =
   | 'soundtrackPipeline'
   | 'soundtrackGenerate'
   | 'soundtrackAudioFit'
+  | 'soundtrackLayerInput'
+  | 'soundtrackLayerMix'
   | 'lyricAudioFit'
   | 'lyricVideoPipeline'
   | 'lyricVideoQuantization'
@@ -94,6 +99,8 @@ export const CONTROLLED_ROLE_NODE_KEYS: Partial<Record<ControlledNodeRole, strin
   soundtrackPipeline: CONTROLLED_WORKFLOW_NODE_KEYS.soundtrackPipeline,
   soundtrackGenerate: CONTROLLED_WORKFLOW_NODE_KEYS.soundtrackGenerate,
   soundtrackAudioFit: CONTROLLED_WORKFLOW_NODE_KEYS.audioFit,
+  soundtrackLayerInput: CONTROLLED_WORKFLOW_NODE_KEYS.soundLayerInput,
+  soundtrackLayerMix: CONTROLLED_WORKFLOW_NODE_KEYS.soundLayerMix,
   lyricAudioFit: CONTROLLED_WORKFLOW_NODE_KEYS.audioFit,
   lyricVideoPipeline: CONTROLLED_WORKFLOW_NODE_KEYS.videoPipeline,
   lyricVideoQuantization: CONTROLLED_WORKFLOW_NODE_KEYS.lyricVideoQuantization,

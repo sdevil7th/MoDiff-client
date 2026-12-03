@@ -3,6 +3,25 @@
   "scope": "Approved supplementary display assets; no current-template or hardware qualification.",
   "workflowAssets": [
     {
+      "id": "subway-musician-passing-vehicle.v1",
+      "title": "Subway Musician — Passing Vehicle",
+      "status": "approved",
+      "workflowExecutionSpecId": "wan-22-ti2v-5b:text-to-video:v1",
+      "editedTemplateId": "wan_22_ti2v_5b_seed_vault",
+      "templateLockHash": "tpl_0993ad15",
+      "inputContractHash": "tic_5cd29121",
+      "outputPath": "/template-gallery/showcases/subway-musician-passing-vehicle.v1.mp4",
+      "posterPath": "/template-gallery/showcases/subway-musician-passing-vehicle.v1.poster.jpg",
+      "recordPath": "/template-gallery/showcases/subway-musician-passing-vehicle.v1.json",
+      "mediaSHA256": "024695fa17ad234093b043d3e679e9156f4da4822c707674bb1ebc37a30e6665",
+      "posterSHA256": "55f0a5eaf4b2356630482ea6603843c4001882f24ab68251bc1a01a4004ee711",
+      "recordSHA256": "b3640538fa524b802115be23c8156f3ffe7d507245facb25cbd6176deefefebe",
+      "width": 1280,
+      "height": 704,
+      "mediaKind": "video",
+      "modelLabel": "Wan 2.2 TI2V 5B and ACE-Step"
+    },
+    {
       "id": "ltx25-monday-morning-brisk-crossing.v1",
       "title": "Monday Morning in New York — Brisk Crossing",
       "status": "approved",

@@ -1532,6 +1532,7 @@ export type StudioTemplateWorkflowBlockSettings = {
     keyscale?: string;
     timesignature?: string;
     audioFit: StudioAudioFitSettings;
+    soundLayer?: { levelDb: number; startSeconds: number };
   };
   lyricVideo?: {
     recipeVersion?: 'nine-scenes:v2';

@@ -18,6 +18,7 @@ import {
   waitForStudioGraphDefinitionStability,
 } from './graphBridge';
 import {
+  CONTROLLED_ROLE_NODE_KEYS,
   CONTROLLED_WORKFLOW_NODE_KEYS,
   type ControlledGraphContractId,
   type ControlledNodeRole,
@@ -823,6 +824,9 @@ export async function addSoundtrackWorkflowBlock(
     CONTROLLED_WORKFLOW_NODE_KEYS.soundtrackPipeline,
     CONTROLLED_WORKFLOW_NODE_KEYS.soundtrackGenerate,
     CONTROLLED_WORKFLOW_NODE_KEYS.audioFit,
+    ...(settings.soundLayer
+      ? [CONTROLLED_WORKFLOW_NODE_KEYS.soundLayerInput, CONTROLLED_WORKFLOW_NODE_KEYS.soundLayerMix]
+      : []),
     CONTROLLED_WORKFLOW_NODE_KEYS.exportWithAudio,
   ];
   const missing = await ensureRegistryKeys(requiredKeys);
@@ -839,7 +843,7 @@ export async function addSoundtrackWorkflowBlock(
   const videoSource = upscaler ?? videoCompose ?? videoGenerate;
   if (!videoSource || !videoExport) throw new Error('Soundtrack requires a Studio video graph.');
 
-  return runControlledGraphTransaction(context, 'soundtrack.v1', () => {
+  return runControlledGraphTransaction(context, settings.soundLayer ? 'soundtrack.layer.v2' : 'soundtrack.v1', () => {
     const quantization = ensureControlledNode(
       CONTROLLED_WORKFLOW_NODE_KEYS.soundtrackQuantization,
       'soundtrackQuantization',
@@ -862,7 +866,7 @@ export async function addSoundtrackWorkflowBlock(
       y: 420,
     });
     const exporter = ensureControlledNode(CONTROLLED_WORKFLOW_NODE_KEYS.exportWithAudio, 'exportWithAudio', {
-      x: 1050,
+      x: settings.soundLayer ? 1490 : 1050,
       y: 140,
     });
 
@@ -877,13 +881,41 @@ export async function addSoundtrackWorkflowBlock(
     removeEdgesBetween(videoSource, videoExport);
     useFlowStore.getState().setNodeUiState(videoExport, { disabled: true });
 
+    let mixedAudio = audioFit;
+    if (settings.soundLayer) {
+      const layer = ensureControlledNode(CONTROLLED_WORKFLOW_NODE_KEYS.soundLayerInput, 'soundtrackLayerInput', {
+        x: 620,
+        y: 960,
+      });
+      mixedAudio = ensureControlledNode(CONTROLLED_WORKFLOW_NODE_KEYS.soundLayerMix, 'soundtrackLayerMix', {
+        x: 1050,
+        y: 520,
+      });
+      setParamIfPresent(layer, ['file'], form.referenceAudio);
+      setParamIfPresent(mixedAudio, ['level_db'], settings.soundLayer.levelDb);
+      setParamIfPresent(mixedAudio, ['start_seconds'], settings.soundLayer.startSeconds);
+      removeEdgesBetween(audioFit, exporter);
+      if (
+        !ensureConnection(audioFit, ['output'], mixedAudio, ['main']) ||
+        !ensureConnection(layer, ['audio'], mixedAudio, ['layer'])
+      )
+        throw new Error('The sound layer could not be connected to the fitted main track.');
+    } else {
+      const previous = ['soundtrackLayerInput', 'soundtrackLayerMix'] as const;
+      removeControlledNodes(
+        previous.flatMap((role) => {
+          const node = findControlledNode(CONTROLLED_ROLE_NODE_KEYS[role]!, role);
+          return node ? [node.id] : [];
+        }),
+      );
+    }
     const videoHandles = upscaler ? ['output', 'image'] : videoCompose ? ['video'] : ['video_out'];
     if (
       !ensureConnection(quantization, ['quantization_config'], recipe, ['quantization_config']) ||
       !ensureConnection(recipe, ['execution_recipe'], pipeline, ['execution_recipe']) ||
       !ensureConnection(pipeline, ['pipeline'], generate, ['pipeline']) ||
       !ensureConnection(generate, ['audio'], audioFit, ['audio']) ||
-      !ensureConnection(audioFit, ['output'], exporter, ['audio']) ||
+      !ensureConnection(mixedAudio, ['output'], exporter, ['audio']) ||
       !ensureConnection(videoSource, videoHandles, exporter, ['video'])
     ) {
       throw new Error('Soundtrack nodes were created, but their audio/video handles are unavailable.');

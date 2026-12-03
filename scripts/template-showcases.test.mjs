@@ -43,7 +43,7 @@ test('accepted showcase bytes have unique, immutable review identities and only 
     assert.ok([row.width, row.height].every((size) => Number.isInteger(size) && size > 0));
     const base = `/template-gallery/showcases/${row.id}`;
     assert.equal(row.outputPath, base + '.mp4');
-    assert.ok([base + '.poster.png', base + '.poster.webp'].includes(row.posterPath));
+    assert.ok([base + '.poster.png', base + '.poster.webp', base + '.poster.jpg'].includes(row.posterPath));
     assert.equal(row.recordPath, base + '.json');
     for (const [path, hash] of [
       [row.outputPath, row.mediaSHA256],
@@ -71,7 +71,9 @@ test('featured media never replaces current-template exactness or the actual def
   try {
     const { STUDIO_TEMPLATES } = await server.ssrLoadModule('/src/studio/templates.ts');
     const exact = await server.ssrLoadModule('/src/studio/templateExactness.ts');
-    const { getTemplateShowcase } = await server.ssrLoadModule('/src/studio/templateShowcases.ts');
+    const { getTemplateShowcase, editedTemplateExample } = await server.ssrLoadModule(
+      '/src/studio/templateShowcases.ts',
+    );
     const manifest = exact.parseTemplateGalleryManifest(
       JSON.parse(fs.readFileSync('public/template-gallery/manifest.json', 'utf8')),
     );
@@ -93,6 +95,15 @@ test('featured media never replaces current-template exactness or the actual def
     }
     const other = STUDIO_TEMPLATES.find((t) => t.id === 'flux2_dev_text_to_image');
     assert.equal(getTemplateShowcase(other.id), undefined);
+    const subway = STUDIO_TEMPLATES.find((t) => t.id === 'wan_22_ti2v_5b_seed_vault');
+    const edited = editedTemplateExample(subway);
+    assert.ok(edited.mediaPath.endsWith('/subway-musician-passing-vehicle.v1.mp4'));
+    assert.ok(edited.thumbnailPath.endsWith('.poster.jpg'));
+    assert.equal(editedTemplateExample(other), undefined);
+    const differentLayer = structuredClone(subway);
+    differentLayer.inputBindings[0].defaultAssets[0].runtimeSha256 = 'sha256:bytes:' + '0'.repeat(64);
+    assert.equal(editedTemplateExample(differentLayer), undefined);
+    assert.equal(editedTemplateExample({ ...subway, workflowBlockSettings: {} }), undefined);
   } finally {
     await server.close();
   }

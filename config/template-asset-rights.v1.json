@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "assetSetId": "sha256:canonical-json:2fc79cbb1c9f5a520d57def2623affaeedd307f12f2e34065ec482e485bed13d",
+  "assetSetId": "sha256:canonical-json:3fa5e05c32bacfeb558a57bd7fb1db296b09139c414617bdd2cd2a769a4ebb53",
   "records": [
     {
       "path": "template-gallery/ace_step_audio_continuation.wav",
@@ -7734,6 +7734,27 @@
       "humanApprovalPacketSHA256": "a7a2ce4e3e9bdfddcd33a4f3c2a7df0b69c0e815eef0493a9f0a748acf1716b8",
       "publicationBasis": "Maintainer approved the exact files and confirmed redistribution rights for the scoped saved cases with model terms retained.",
       "provenanceTemplateId": "stable_video_lighthouse_headland"
+    },
+    {
+      "path": "template-gallery/inputs/subway-station-and-vehicle.v1.wav",
+      "sha256": "sha256:bytes:36708da21f13741835ddac6b464ebd61c746271854b331b7f5fae0b612cedbc6",
+      "publishDecision": "approved",
+      "holdReason": null,
+      "creatorOrRightsholder": "MoDiff project maintainers, as confirmed by workspace maintainer",
+      "creationMethod": "Original procedural stereo ambience and passing-vehicle sound effect",
+      "sourceUrl": null,
+      "sourceRevision": null,
+      "sourceLicense": "Original project-authored material",
+      "modelTerms": [],
+      "aiGenerated": false,
+      "humanLikenessConsent": "not-applicable",
+      "marks": [],
+      "requiredAttribution": [],
+      "assetLicense": "Apache-2.0",
+      "reviewedBy": "MoDiff workspace maintainer",
+      "reviewedAt": "2026-12-03",
+      "humanApprovalPacketSHA256": "0c0f075f6190905e204e5f3de99df4597d0ed6ddd0d701680e0a341e4d51b980",
+      "provenanceTemplateId": "wan_22_ti2v_5b_seed_vault"
     },
     {
       "path": "template-gallery/inputs/wan_a14b_wind_across_pond.first.png",
@@ -31620,6 +31641,75 @@
       "reviewedAt": "2026-11-18",
       "reviewClass": "exact-file-owner-approved-supplementary-workflow-showcase",
       "humanApprovalPacketSHA256": "102b403c456c00c578eaf9a7499f4ed338948792bb5aa4bbddc948b1f7cb4b8a"
+    },
+    {
+      "path": "template-gallery/showcases/subway-musician-passing-vehicle.v1.json",
+      "sha256": "sha256:bytes:b3640538fa524b802115be23c8156f3ffe7d507245facb25cbd6176deefefebe",
+      "publishDecision": "approved",
+      "holdReason": null,
+      "creatorOrRightsholder": "MoDiff project maintainers, as confirmed by workspace maintainer",
+      "creationMethod": "Project-authored redacted soundtrack recipe",
+      "sourceUrl": null,
+      "sourceRevision": null,
+      "sourceLicense": "Original project-authored material",
+      "modelTerms": [],
+      "aiGenerated": false,
+      "humanLikenessConsent": "not-applicable",
+      "marks": [],
+      "requiredAttribution": [],
+      "assetLicense": "Apache-2.0",
+      "reviewedBy": "MoDiff workspace maintainer",
+      "reviewedAt": "2026-12-03",
+      "humanApprovalPacketSHA256": "0c0f075f6190905e204e5f3de99df4597d0ed6ddd0d701680e0a341e4d51b980",
+      "provenanceTemplateId": "wan_22_ti2v_5b_seed_vault"
+    },
+    {
+      "path": "template-gallery/showcases/subway-musician-passing-vehicle.v1.mp4",
+      "sha256": "sha256:bytes:024695fa17ad234093b043d3e679e9156f4da4822c707674bb1ebc37a30e6665",
+      "publishDecision": "approved",
+      "holdReason": null,
+      "creatorOrRightsholder": "MoDiff project maintainers, as confirmed by workspace maintainer",
+      "creationMethod": "Retained Wan picture and ACE-Step guitar with an approved original sound layer",
+      "sourceUrl": "https://huggingface.co/ACE-Step/acestep-v15-xl-turbo-diffusers/tree/200ba991ae448051e14b0183157e35c2d27c9fb0",
+      "sourceRevision": "ACE-Step/acestep-v15-xl-turbo-diffusers@200ba991ae448051e14b0183157e35c2d27c9fb0 | Wan-AI/Wan2.2-TI2V-5B-Diffusers@b8fff7315c768468a5333511427288870b2e9635",
+      "sourceLicense": "Maintainer-authorized original file; recorded model terms retained",
+      "modelTerms": [
+        "ACE-Step/acestep-v15-xl-turbo-diffusers: MIT; https://huggingface.co/ACE-Step/acestep-v15-xl-turbo-diffusers/tree/200ba991ae448051e14b0183157e35c2d27c9fb0",
+        "Wan-AI/Wan2.2-TI2V-5B-Diffusers: Apache-2.0; https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers/tree/b8fff7315c768468a5333511427288870b2e9635"
+      ],
+      "aiGenerated": true,
+      "humanLikenessConsent": "synthetic",
+      "marks": [],
+      "requiredAttribution": [],
+      "assetLicense": "Apache-2.0",
+      "reviewedBy": "MoDiff workspace maintainer",
+      "reviewedAt": "2026-12-03",
+      "humanApprovalPacketSHA256": "0c0f075f6190905e204e5f3de99df4597d0ed6ddd0d701680e0a341e4d51b980",
+      "provenanceTemplateId": "wan_22_ti2v_5b_seed_vault"
+    },
+    {
+      "path": "template-gallery/showcases/subway-musician-passing-vehicle.v1.poster.jpg",
+      "sha256": "sha256:bytes:55f0a5eaf4b2356630482ea6603843c4001882f24ab68251bc1a01a4004ee711",
+      "publishDecision": "approved",
+      "holdReason": null,
+      "creatorOrRightsholder": "MoDiff project maintainers, as confirmed by workspace maintainer",
+      "creationMethod": "Frame extracted from the approved corrected video",
+      "sourceUrl": "https://huggingface.co/ACE-Step/acestep-v15-xl-turbo-diffusers/tree/200ba991ae448051e14b0183157e35c2d27c9fb0",
+      "sourceRevision": "ACE-Step/acestep-v15-xl-turbo-diffusers@200ba991ae448051e14b0183157e35c2d27c9fb0 | Wan-AI/Wan2.2-TI2V-5B-Diffusers@b8fff7315c768468a5333511427288870b2e9635",
+      "sourceLicense": "Maintainer-authorized original file; recorded model terms retained",
+      "modelTerms": [
+        "ACE-Step/acestep-v15-xl-turbo-diffusers: MIT; https://huggingface.co/ACE-Step/acestep-v15-xl-turbo-diffusers/tree/200ba991ae448051e14b0183157e35c2d27c9fb0",
+        "Wan-AI/Wan2.2-TI2V-5B-Diffusers: Apache-2.0; https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers/tree/b8fff7315c768468a5333511427288870b2e9635"
+      ],
+      "aiGenerated": true,
+      "humanLikenessConsent": "synthetic",
+      "marks": [],
+      "requiredAttribution": [],
+      "assetLicense": "Apache-2.0",
+      "reviewedBy": "MoDiff workspace maintainer",
+      "reviewedAt": "2026-12-03",
+      "humanApprovalPacketSHA256": "0c0f075f6190905e204e5f3de99df4597d0ed6ddd0d701680e0a341e4d51b980",
+      "provenanceTemplateId": "wan_22_ti2v_5b_seed_vault"
     },
     {
       "path": "template-gallery/smollm2_rain_gauge.json",

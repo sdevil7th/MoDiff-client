@@ -11323,6 +11323,28 @@ test('workflow verification permits only the exact disabled soundtrack export fa
   const graph = { nodes, edges };
 
   assert.doesNotThrow(() => verifyNoDeadWorkflowNodes(workflow, graph));
+  const layeredGraph = {
+    nodes: [
+      ...nodes,
+      managedNode('bed', 'soundtrackLayerInput', 'modules.Audio', 'Load'),
+      managedNode('mix', 'soundtrackLayerMix', 'modules.Audio', 'MixLayer'),
+    ],
+    edges: [
+      ...edges.filter((wire) => wire.source !== 'soundtrack-fit'),
+      edge('soundtrack-fit', 'output', 'mix', 'main'),
+      edge('bed', 'audio', 'mix', 'layer'),
+      edge('mix', 'output', 'mux-export', 'audio'),
+    ],
+  };
+  assert.doesNotThrow(() => verifyNoDeadWorkflowNodes(workflow, layeredGraph));
+  assert.throws(
+    () =>
+      verifyNoDeadWorkflowNodes(workflow, {
+        ...layeredGraph,
+        edges: layeredGraph.edges.filter((wire) => wire.targetHandle !== 'layer'),
+      }),
+    /disabled nodes.*base-export/,
+  );
   assert.throws(
     () =>
       verifyNoDeadWorkflowNodes(workflow, {

@@ -760,7 +760,7 @@ export function createTemplateOperationGraph(
         pipeline: utility(CONTROLLED_WORKFLOW_NODE_KEYS.soundtrackPipeline, 2),
         generate: utility(CONTROLLED_WORKFLOW_NODE_KEYS.soundtrackGenerate, 3),
         audioFit: utility(CONTROLLED_WORKFLOW_NODE_KEYS.audioFit, 4),
-        exporter: utility(CONTROLLED_WORKFLOW_NODE_KEYS.exportWithAudio, 5),
+        exporter: utility(CONTROLLED_WORKFLOW_NODE_KEYS.exportWithAudio, settings.soundLayer ? 7 : 5),
       };
       const fieldValues = soundtrackWorkflowFieldValues(settings, resolveStudioResourceForm(form), {
         attentionBackend: form.attentionBackend ?? 'auto',
@@ -775,7 +775,18 @@ export function createTemplateOperationGraph(
       connect(soundtrack.recipe, ['execution_recipe'], soundtrack.pipeline, ['execution_recipe']);
       connect(soundtrack.pipeline, ['pipeline'], soundtrack.generate, ['pipeline']);
       connect(soundtrack.generate, ['audio'], soundtrack.audioFit, ['audio']);
-      connect(soundtrack.audioFit, ['output'], soundtrack.exporter, ['audio']);
+      let mixedAudio = soundtrack.audioFit;
+      if (settings.soundLayer) {
+        const layer = utility(CONTROLLED_WORKFLOW_NODE_KEYS.soundLayerInput, 5);
+        layer.data.label = 'Sound layer';
+        set(layer, ['file'], form.referenceAudio);
+        mixedAudio = utility(CONTROLLED_WORKFLOW_NODE_KEYS.soundLayerMix, 6);
+        set(mixedAudio, ['level_db'], settings.soundLayer.levelDb);
+        set(mixedAudio, ['start_seconds'], settings.soundLayer.startSeconds);
+        connect(soundtrack.audioFit, ['output'], mixedAudio, ['main']);
+        connect(layer, ['audio'], mixedAudio, ['layer']);
+      }
+      connect(mixedAudio, ['output'], soundtrack.exporter, ['audio']);
       connect(
         graph.nodes.find((node) => node.id === videoInput.source)!,
         [videoInput.sourceHandle!],

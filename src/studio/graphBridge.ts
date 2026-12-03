@@ -877,6 +877,15 @@ function fieldSchemaHash(binding: StudioGraphBinding, form: StudioFormState) {
   });
 }
 
+const soundtrackRoles: ControlledNodeRole[] = [
+  'soundtrackQuantization',
+  'soundtrackRecipe',
+  'soundtrackPipeline',
+  'soundtrackGenerate',
+  'soundtrackAudioFit',
+  'exportWithAudio',
+];
+
 const CONTROLLED_CONTRACT_ROLES: Partial<Record<ControlledGraphContractId, ControlledNodeRole[]>> = {
   'upscale.image.v1': ['upscaler', 'upscalePreview'],
   'upscale.video.v1': ['upscaler'],
@@ -906,14 +915,8 @@ const CONTROLLED_CONTRACT_ROLES: Partial<Record<ControlledGraphContractId, Contr
     'qualityVideoLoopResult',
     'qualityVideoJoin',
   ],
-  'soundtrack.v1': [
-    'soundtrackQuantization',
-    'soundtrackRecipe',
-    'soundtrackPipeline',
-    'soundtrackGenerate',
-    'soundtrackAudioFit',
-    'exportWithAudio',
-  ],
+  'soundtrack.v1': soundtrackRoles,
+  'soundtrack.layer.v2': [...soundtrackRoles, 'soundtrackLayerInput', 'soundtrackLayerMix'],
   'lyric-video.v1': [
     'lyricVideoQuantization',
     'lyricVideoRecipe',
@@ -988,8 +991,9 @@ function controlledContractsAreCompatible(
   if (contracts.has('upscale.quality-loop.v1') !== (qualityContracts.length === 1 && upscaleContracts.length === 1)) {
     return false;
   }
-  if (qualityContracts.length && (contracts.has('video-sequence.v1') || contracts.has('soundtrack.v1'))) return false;
-  if (contracts.has('soundtrack.v1') && !isVideoMode(binding.mode)) return false;
+  const soundtrackContracts = contractIds.filter((id) => id.startsWith('soundtrack.'));
+  if (soundtrackContracts.length > 1 || (soundtrackContracts.length && !isVideoMode(binding.mode))) return false;
+  if (qualityContracts.length && (contracts.has('video-sequence.v1') || soundtrackContracts.length)) return false;
   if (
     contracts.has('lyric-video.v1') &&
     (!isAudioMode(binding.mode) || contractIds.some((id) => id.includes('video-sequence')))
@@ -1145,9 +1149,17 @@ function expectedControlledEdgeSpecs(
     }
   }
 
-  if (contracts.has('soundtrack.v1')) {
+  if (contracts.has('soundtrack.v1') || contracts.has('soundtrack.layer.v2')) {
     const videoSource = upscaler ?? compose ?? binding.nodes.wanGenerate;
     remove((spec) => spec.target === binding.nodes.videoExport);
+    let mixedAudio = id('soundtrackAudioFit');
+    if (contracts.has('soundtrack.layer.v2')) {
+      mixedAudio = id('soundtrackLayerMix');
+      add(
+        makeConnectionSpec(id('soundtrackAudioFit'), ['output'], mixedAudio, ['main']),
+        makeConnectionSpec(id('soundtrackLayerInput'), ['audio'], mixedAudio, ['layer']),
+      );
+    }
     add(
       makeConnectionSpec(id('soundtrackQuantization'), ['quantization_config'], id('soundtrackRecipe'), [
         'quantization_config',
@@ -1155,7 +1167,7 @@ function expectedControlledEdgeSpecs(
       makeConnectionSpec(id('soundtrackRecipe'), ['execution_recipe'], id('soundtrackPipeline'), ['execution_recipe']),
       makeConnectionSpec(id('soundtrackPipeline'), ['pipeline'], id('soundtrackGenerate'), ['pipeline']),
       makeConnectionSpec(id('soundtrackGenerate'), ['audio'], id('soundtrackAudioFit'), ['audio']),
-      makeConnectionSpec(id('soundtrackAudioFit'), ['output'], id('exportWithAudio'), ['audio']),
+      makeConnectionSpec(mixedAudio, ['output'], id('exportWithAudio'), ['audio']),
       makeConnectionSpec(
         videoSource,
         upscaler ? ['output', 'image'] : compose ? ['video'] : ['video_out'],
@@ -1318,7 +1330,8 @@ function controlledGraphSemanticsAreValid(binding: StudioGraphBinding, form: Stu
     disabled.add(binding.nodes.wanGenerate ?? '');
     disabled.add(binding.nodes.videoExport ?? '');
   }
-  if (contracts.has('soundtrack.v1')) disabled.add(binding.nodes.videoExport ?? '');
+  if (contracts.has('soundtrack.v1') || contracts.has('soundtrack.layer.v2'))
+    disabled.add(binding.nodes.videoExport ?? '');
   for (const nodeId of binding.managedNodeIds) {
     const node = getNode(nodeId);
     if (!node || (node.data.uiState?.disabled === true) !== disabled.has(nodeId)) return false;
@@ -2586,6 +2599,7 @@ export function refreshStudioManagedGraphBinding(managedExtensionNodeIds: readon
 }
 
 function controlledContractFamily(contractId: ControlledGraphContractId) {
+  if (contractId.startsWith('soundtrack.')) return 'soundtrack';
   if (contractId.startsWith('lora.')) return 'lora';
   if (contractId.startsWith('upscale.')) return 'upscale';
   if (contractId.startsWith('quality-video.')) return 'quality-video';

@@ -1,6 +1,7 @@
 import { featured, workflowAssets } from './templateShowcases.json';
 import { resolveTemplateAssetUrl } from './templateAssets';
-import type { StudioTemplateId } from './types';
+import { getTemplateInputContractHash, getTemplateLockHash } from './templateExactness';
+import type { StudioTemplate, StudioTemplateId } from './types';
 
 function showcasePaths(id: string, extension: 'webp' | 'mp4') {
   const base = `/template-gallery/showcases/${id}`;
@@ -14,6 +15,20 @@ function showcasePaths(id: string, extension: 'webp' | 'mp4') {
 export function getTemplateShowcase(templateId: StudioTemplateId) {
   const entry = featured.find((asset) => asset.featuredTemplateId === templateId);
   return entry?.status === 'approved' ? { title: entry.title, ...showcasePaths(entry.id, 'webp') } : undefined;
+}
+
+/** An approved post-production edit can illustrate its receiving recipe without replacing a run receipt. */
+export function editedTemplateExample(template: StudioTemplate) {
+  const edit = workflowAssets.find((row) => row.editedTemplateId === template.id && row.status === 'approved');
+  if (
+    !edit ||
+    edit.templateLockHash !== getTemplateLockHash(template) ||
+    edit.inputContractHash !== getTemplateInputContractHash(template)
+  )
+    return undefined;
+  const { mediaPath, recordPath } = showcasePaths(edit.id, 'mp4');
+  const thumbnailPath = resolveTemplateAssetUrl(edit.posterPath);
+  return mediaPath && thumbnailPath && recordPath ? { mediaPath, thumbnailPath, recordPath } : undefined;
 }
 
 /** The checked-in catalog's file and workflow identities are verified by the showcase test. */

@@ -53,13 +53,26 @@ function templateShowcaseDisplayPlugin(): Plugin {
           featuredTemplateId,
         })),
         workflowAssets: registry.workflowAssets.map(
-          ({ id, title, status, modelLabel, workflowExecutionSpecId, posterPath }) => ({
+          ({
             id,
             title,
             status,
             modelLabel,
             workflowExecutionSpecId,
             posterPath,
+            editedTemplateId,
+            templateLockHash,
+            inputContractHash,
+          }) => ({
+            id,
+            title,
+            status,
+            modelLabel,
+            workflowExecutionSpecId,
+            posterPath,
+            editedTemplateId,
+            templateLockHash,
+            inputContractHash,
           }),
         ),
       });

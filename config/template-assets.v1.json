@@ -3123,6 +3123,15 @@
       "height": 576
     },
     {
+      "path": "template-gallery/inputs/subway-station-and-vehicle.v1.wav",
+      "size": 968044,
+      "sha256": "sha256:bytes:36708da21f13741835ddac6b464ebd61c746271854b331b7f5fae0b612cedbc6",
+      "contentType": "audio/x-wav",
+      "purposes": [
+        "runtime"
+      ]
+    },
+    {
       "path": "template-gallery/inputs/wan_a14b_wind_across_pond.first.png",
       "size": 669116,
       "sha256": "sha256:bytes:cd29e54e208f6040d3f4cbbf8c9f096d537f8c71dffb50d5abae3298cc49deaf",
@@ -11936,6 +11945,33 @@
       "height": 576
     },
     {
+      "path": "template-gallery/showcases/subway-musician-passing-vehicle.v1.json",
+      "size": 838,
+      "sha256": "sha256:bytes:b3640538fa524b802115be23c8156f3ffe7d507245facb25cbd6176deefefebe",
+      "contentType": "application/json",
+      "purposes": [
+        "runtime"
+      ]
+    },
+    {
+      "path": "template-gallery/showcases/subway-musician-passing-vehicle.v1.mp4",
+      "size": 41081436,
+      "sha256": "sha256:bytes:024695fa17ad234093b043d3e679e9156f4da4822c707674bb1ebc37a30e6665",
+      "contentType": "video/mp4",
+      "purposes": [
+        "runtime"
+      ]
+    },
+    {
+      "path": "template-gallery/showcases/subway-musician-passing-vehicle.v1.poster.jpg",
+      "size": 78849,
+      "sha256": "sha256:bytes:55f0a5eaf4b2356630482ea6603843c4001882f24ab68251bc1a01a4004ee711",
+      "contentType": "image/jpeg",
+      "purposes": [
+        "runtime"
+      ]
+    },
+    {
       "path": "template-gallery/smollm2_rain_gauge.json",
       "size": 1190,
       "sha256": "sha256:bytes:c92d19b1c39c5157b09f19d654c871f7453a9c794c733265fd89b7cc9521ea43",
@@ -12542,9 +12578,9 @@
       "height": 1024
     }
   ],
-  "assetSetId": "sha256:canonical-json:2fc79cbb1c9f5a520d57def2623affaeedd307f12f2e34065ec482e485bed13d",
+  "assetSetId": "sha256:canonical-json:3fa5e05c32bacfeb558a57bd7fb1db296b09139c414617bdd2cd2a769a4ebb53",
   "status": "ready",
-  "assetCount": 1296,
-  "totalBytes": 1295252364,
+  "assetCount": 1300,
+  "totalBytes": 1337381531,
   "missingAssets": []
 }

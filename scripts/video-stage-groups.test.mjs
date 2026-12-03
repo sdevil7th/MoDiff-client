@@ -616,6 +616,25 @@ test('soundtrack secondary owner receives the same Model Setup grouping as stand
     ({ module, action }) => module === 'modules.DiffusersAudio' && action === 'LoadPipeline',
   );
   assert.equal(soundtrackOwner?.params.mode.value, 'text_to_audio');
+  const byAction = (action) => Object.entries(compiled.nodes).find(([, node]) => node.action === action);
+  const [mixId, mix] = byAction('MixLayer');
+  assert.equal(mix.params.main.sourceId, byAction('FitDuration')[0]);
+  assert.equal(compiled.nodes[mix.params.layer.sourceId].action, 'Load');
+  assert.equal(compiled.nodes[mix.params.layer.sourceId].module, 'modules.Audio');
+  assert.equal(mix.params.start_seconds.value, 0);
+  assert.equal(mix.params.level_db.value, 0);
+  assert.equal(byAction('ExportWithAudio')[1].params.audio.sourceId, mixId);
+  const legacy = structuredClone(template);
+  delete legacy.workflowBlockSettings.soundtrack.soundLayer;
+  const oldGraph = builder.createTemplateOperationGraph(legacy, form, starter, fixture.registry, spec, capability, {
+    operationContracts: operations,
+    studioModelCapabilities: parsed.capabilities,
+  });
+  const oldCompiled = exporter.useFlowStore
+    .getState()
+    .exportGraph('legacy-soundtrack', undefined, { sourceGraph: oldGraph, randomizeSeeds: false });
+  const [, oldOutput] = Object.entries(oldCompiled.nodes).find(([, node]) => node.action === 'ExportWithAudio');
+  assert.equal(oldCompiled.nodes[oldOutput.params.audio.sourceId].action, 'FitDuration');
   assert.equal(flattened.nodes.filter((node) => node.data.action === 'FitDuration').length, 1);
   assert.equal(flattened.nodes.filter((node) => node.data.action === 'ExportWithAudio').length, 1);
 });
@@ -793,9 +812,11 @@ test('retained video template factories preserve creative settings on their exac
           (edge) => edge.source === soundtrack.id && edge.target === fit.id && edge.targetHandle === 'audio',
         ),
       );
+      const mix = flat.nodes.find((node) => node.data.action === 'MixLayer');
+      const audioSource = settings.soundLayer ? mix : fit;
       assert.ok(
         flat.edges.some(
-          (edge) => edge.source === fit.id && edge.target === exportNode.id && edge.targetHandle === 'audio',
+          (edge) => edge.source === audioSource.id && edge.target === exportNode.id && edge.targetHandle === 'audio',
         ),
       );
       assert.equal(

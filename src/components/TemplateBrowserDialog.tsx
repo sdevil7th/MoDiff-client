@@ -21,7 +21,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { enqueueSnackbar } from '../ui/snackbar';
-import { getTemplateShowcase } from '../studio/templateShowcases';
+import { editedTemplateExample, getTemplateShowcase } from '../studio/templateShowcases';
 import { useNodesStore } from '../stores/useNodeStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { isWorkflowOperationCancelled, useStudioStore } from '../stores/useStudioStore';
@@ -1180,7 +1180,7 @@ function TemplateBrowserCard({
     beforePath,
     mediaPath: cardMediaPath,
     thumbnailPath,
-  } = getTemplateCardMedia(template, manifest, { currentRecipeOnly: true });
+  } = { ...getTemplateCardMedia(template, manifest, { currentRecipeOnly: true }), ...editedTemplateExample(template) };
   const hasUsageRestrictions = acknowledgementRequiredForTemplate(template).length > 0;
 
   return (
@@ -1370,6 +1370,7 @@ function TemplateRecipeDetail({
 }) {
   const currentEntry = findManifestEntry(template, manifest, { requireCardPreview: false });
   const showcase = getTemplateShowcase(template.id);
+  const edited = editedTemplateExample(template);
   const previousEntry = currentEntry
     ? undefined
     : findHistoricalTemplateManifestEntry(template, manifest, { requireCardPreview: false });
@@ -1378,13 +1379,15 @@ function TemplateRecipeDetail({
     ?.filter((binding) => binding.origin === 'template')
     .flatMap((binding) => binding.defaultAssets)
     .find((asset) => asset.previewPath)?.previewPath;
-  const thumbnailPath = templateManifestPath(
-    isRetainedVideoPreview(template, currentEntry)
-      ? currentEntry?.posterPath
-      : (currentEntry?.thumbnailPath ?? currentEntry?.posterPath),
-  );
+  const thumbnailPath =
+    edited?.thumbnailPath ??
+    templateManifestPath(
+      isRetainedVideoPreview(template, currentEntry)
+        ? currentEntry?.posterPath
+        : (currentEntry?.thumbnailPath ?? currentEntry?.posterPath),
+    );
   const beforePath = templateManifestPath(sourceEntry?.beforePath ?? bundledSourcePreview);
-  const afterPath = templateManifestPath(currentEntry?.afterPath ?? currentEntry?.outputPath);
+  const afterPath = edited?.mediaPath ?? templateManifestPath(currentEntry?.afterPath ?? currentEntry?.outputPath);
   const inputPresentation = templateInputPresentation(template);
   const createLabel = isPlanningOnlyTemplate(template)
     ? 'Planning only'
@@ -1457,6 +1460,11 @@ function TemplateRecipeDetail({
           />
         ) : (
           <RecipePreviewPlaceholder status={previewStatus} />
+        )}
+        {edited && (
+          <a className="text-xs text-modiff-blue underline" href={edited.recordPath} target="_blank" rel="noreferrer">
+            Reviewed soundtrack edit · View the recording and mix settings
+          </a>
         )}
         {beforePath && !afterPath && (
           <a href={beforePath} className="text-xs text-modiff-blue underline" target="_blank" rel="noreferrer">

@@ -500,6 +500,8 @@ const SOURCE_LICENSES = new URL('../public/THIRD_PARTY_LICENSES.txt', import.met
 // in the largest startup chunk, total startup and deferred code. The existing
 // limits cover the measured 588052/770086/381105 bytes.
 const MAX_STARTUP_CHUNK_GZIP_BYTES =
+  // Versioned layered soundtracks and their pinned input: 590299 to 590645.
+  346 +
   // Typed media routing and deferred action confirmation. Paired gzip 588827 to 590299 bytes.
   1472 +
   // Layered NF4 policy parsing and saved model switching add 264 gzip bytes (588573 to 588837).
@@ -846,6 +848,8 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
+  // Same four startup chunks with the reviewed sound layer: 772334 to 772678.
+  344 +
   // Typed media routing and deferred action confirmation. Paired gzip 770856 to 772334 bytes.
   1478 +
   // The same four startup chunks total 770874 bytes, up from 770608.
