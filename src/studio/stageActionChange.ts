@@ -5,6 +5,7 @@ import { visualStageForNode, stageDefinition, type StageMode, type VisualCatalog
 import { matchingNodeHandleForDrop } from '../workflow/nodeConnectionMatching';
 import { acceptsOperationValue } from '../workflow/operationFieldValue';
 import { nodeDisplayLabel } from '../workflow/nodePresentation';
+import { nodeConnectorParam } from './nodeConnectorResolution';
 
 function editable(p: NodeParams) {
   return p.value !== undefined && p.display !== 'output' && !p.display?.startsWith('ui_');
@@ -81,7 +82,7 @@ export function changeStageAction(
       !peer ||
       !matchingNodeHandleForDrop(
         next,
-        peer.data.params[peerField]?.type,
+        nodeConnectorParam(peer, peerField)?.type,
         upstream ? 'source' : 'target',
         { node: peer.data, handleId: peerField },
         true,

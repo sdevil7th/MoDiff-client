@@ -5,6 +5,43 @@ import { join, resolve } from 'node:path';
 import { mkdtempSync, mkdirSync, readFileSync, rmdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { test } from 'node:test';
+import { exactPrivateTemplateReceipt } from './private-workflow-qualification.mjs';
+
+test('private template qualification binds the canonical recipe and keeps publication withheld', () => {
+  const candidate = {
+    template: { id: 'template' },
+    workflow: { manifest: { id: 'workflow', sourceTemplateId: 'template' } },
+    privateReview: {
+      templateLockHash: 'lock',
+      promptSettingsHash: 'prompt',
+      workflowId: 'workflow',
+      canonicalWorkflowHash: 'graph',
+      redistributionAuthorized: false,
+    },
+    privateRun: {
+      preview: 'withheld',
+      canonicalDefaultsExecuted: true,
+      templateExecution: { executionDurationSeconds: 3 },
+    },
+    currentCatalogTemplateLockHash: 'lock',
+    currentPromptSettingsHash: 'prompt',
+    graphHash: 'graph',
+  };
+  assert.equal(exactPrivateTemplateReceipt(candidate).evidenceMatch, 'exact_private_template');
+  for (const change of [
+    { graphHash: 'variant' },
+    { currentPromptSettingsHash: 'edited' },
+    { currentCatalogTemplateLockHash: 'old' },
+    { workflow: undefined },
+    { privateReview: undefined },
+    { template: { id: 'another-template' } },
+    { privateReview: { ...candidate.privateReview, redistributionAuthorized: true } },
+    { privateRun: { ...candidate.privateRun, preview: 'published' } },
+    { privateRun: { ...candidate.privateRun, canonicalDefaultsExecuted: false } },
+    { privateRun: { ...candidate.privateRun, templateExecution: undefined } },
+  ])
+    assert.equal(exactPrivateTemplateReceipt({ ...candidate, ...change }), null);
+});
 
 import retainedGalleryAuthoringArchives from '../config/retained-gallery-authoring-archives.v1.json' with { type: 'json' };
 import { canonicalJsonHash } from './canonical-json.mjs';

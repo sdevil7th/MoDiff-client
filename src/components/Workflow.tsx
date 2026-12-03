@@ -48,6 +48,8 @@ import { modiffOverlays, reactFlowCss } from '../theme';
 import { useWorkflowAltDrag } from '../workflow/useWorkflowAltDrag';
 import { createNodeMeasurementDispatch } from '../workflow/nodeMeasurementDispatch';
 import { FRESH_STAGE_CONTROL_LOAD_TIMEOUT_MS, waitForGraphNodeMeasurements } from '../workflow/graphLayout';
+import { visualStageForNode } from '../studio/visualNodeCatalog';
+import { useStageWireRouting } from '../workflow/useStageWireRouting';
 import { useWorkflowConnections, workflowConnectionParam } from '../workflow/useWorkflowConnections';
 import { useWorkflowDrop } from '../workflow/useWorkflowDrop';
 import { enqueueSnackbar } from '../ui/snackbar';
@@ -82,6 +84,7 @@ const AlertDialog = lazy(() => import('./AlertDialog'));
 const SettingsDialog = lazy(() => import('./SettingsDialog'));
 const LightboxDialog = lazy(() => import('./LightboxDialog'));
 const NodeSearchDialog = lazy(() => import('./NodeSearchDialog'));
+const StageWireChoice = lazy(() => import('./StageWireChoice'));
 const MediaAttachmentDialog = lazy(() => import('./MediaAttachmentDialog'));
 function onConnectionError(error: unknown) {
   enqueueSnackbar(error instanceof Error ? error.message : 'Could not connect these nodes.', {
@@ -447,6 +450,12 @@ function Workflow() {
       workflowConnectionParam(nodes, getParam, id, param, key),
     [getParam, nodes],
   );
+  const {
+    connect: connectStageWire,
+    canRoute: canRouteStageWire,
+    pending: stageWirePending,
+    dismiss: dismissStageWire,
+  } = useStageWireRouting(edgeType, onConnectionError);
   const connectWithFeedback = useCallback(
     (connection: Parameters<typeof onConnect>[0]) => {
       try {
@@ -478,6 +487,25 @@ function Workflow() {
     async (source: { nodeId: string; handleId: string }, targetId: string) => {
       const context = captureWorkflowOperationContext();
       const state = useFlowStore.getState();
+      const target = state.nodes.find((n) => n.id === targetId);
+      const match = target && visualStageForNode(useNodesStore.getState().visualNodeCatalog, target.data);
+      const input = match?.mode.awaitWire ?? match?.mode.fromWire?.input;
+      if (
+        input &&
+        connectionScopeIsValid({
+          source: source.nodeId,
+          sourceHandle: source.handleId,
+          target: targetId,
+          targetHandle: input,
+        }) &&
+        connectStageWire({
+          source: source.nodeId,
+          sourceHandle: source.handleId,
+          target: targetId,
+          targetHandle: input,
+        })
+      )
+        return true;
       // Encoding sockets have their own exact endpoint path. Dropping on the
       // encoding body or an invalid socket must not launch a role wizard either.
       if (isFocusedImageEncoding(state.nodes.find((node) => node.id === targetId)?.data.blockInstanceV2)) return false;
@@ -506,7 +534,7 @@ function Workflow() {
         return false;
       }
     },
-    [getConnectionParam, activeWorkflowTabId],
+    [getConnectionParam, activeWorkflowTabId, connectStageWire, connectionScopeIsValid],
   );
   const {
     anchorPosition,
@@ -533,6 +561,8 @@ function Workflow() {
     updateNodeInternals,
     connectionScopeIsValid,
     onMediaDrop,
+    routeStageWire: connectStageWire,
+    canRouteStageWire: canRouteStageWire,
     onEncodingConnect,
     onConnectionError,
   });
@@ -652,6 +682,7 @@ function Workflow() {
   const handleEdgeReconnect = useCallback(
     (oldEdge: Edge, connection: Connection) => {
       try {
+        if (connectStageWire(connection, undefined, oldEdge)) return;
         onReconnect(oldEdge, connection);
         saveActiveWorkflowTab(true);
       } catch (error) {
@@ -661,7 +692,7 @@ function Workflow() {
         });
       }
     },
-    [onReconnect, saveActiveWorkflowTab],
+    [onReconnect, saveActiveWorkflowTab, connectStageWire],
   );
 
   const handleTrackedNodeDragStart = useCallback(
@@ -1472,6 +1503,11 @@ function Workflow() {
           />
         </Suspense>
       ) : null}
+      {stageWirePending && stageWirePending.tabId === activeWorkflowTabId && (
+        <Suspense fallback={null}>
+          <StageWireChoice key={stageWirePending.key} request={stageWirePending} onClose={dismissStageWire} />
+        </Suspense>
+      )}
       {mediaDrop && mediaDrop.tabId === activeWorkflowTabId ? (
         <Suspense fallback={null}>
           <MediaAttachmentDialog

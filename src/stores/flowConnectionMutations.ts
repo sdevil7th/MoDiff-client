@@ -78,7 +78,13 @@ function isCrossingGesture(source: CustomNodeType, target: CustomNodeType, conne
   );
 }
 
-function commitCrossingGraph(connection: Connection, nodes: CustomNodeType[], edges: Edge[], replaced?: Edge) {
+export function commitCrossingGraph(
+  connection: Connection,
+  nodes: CustomNodeType[],
+  edges: Edge[],
+  replaced?: Edge,
+  edgeType = 'default',
+) {
   const connections = canonicalBlockCrossingConnectionsV2(connection, nodes);
   const replacedIds = new Set([
     ...(replaced ? [replaced.id] : []),
@@ -93,7 +99,7 @@ function commitCrossingGraph(connection: Connection, nodes: CustomNodeType[], ed
     decorateConnectionEdge(
       {
         id: index === 0 && replaced ? replaced.id : `edge-${nanoid()}`,
-        type: replaced?.type ?? 'default',
+        type: replaced?.type ?? edgeType,
         ...conn,
       },
       nodes,

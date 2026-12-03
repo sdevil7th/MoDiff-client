@@ -4,6 +4,8 @@
     {
       "workflowId": "AceStepAudioPipeline:text_to_audio:ace_step_chinese_new_year_lora",
       "sourceTemplateId": "ace_step_chinese_new_year_lora",
+      "templateLockHash": "tpl_da72ba42",
+      "promptSettingsHash": "ps_75d8d96a",
       "canonicalWorkflowHash": "sha256:workflow-graph-v1:de99a9b5808b8b33fe525f91790fd305a2f103794f7a90999fedc5ba090bc066",
       "executedGraphHash": "sha256:canonical-graph-v1:ce45c39f7d7609926d49d5d7845cbbb0423bdf053d7defe1035a7323e7344038",
       "scope": "research_academic_only",
@@ -28,6 +30,8 @@
     {
       "workflowId": "FluxDevPipeline:text_to_image:flux_lora_ghibli_story",
       "sourceTemplateId": "flux_lora_ghibli_story",
+      "templateLockHash": "tpl_8e9143ed",
+      "promptSettingsHash": "ps_df2d27f3",
       "canonicalWorkflowHash": "sha256:workflow-graph-v1:96d9f17a0cbfb5a729ebe93de880d465e813fc4741e854ed636fccc37257a5e5",
       "executedGraphHash": "sha256:canonical-graph-v1:fabb185a7af01004fdb72edba477648345aca64db5a4f1a0aa1b0c022f5d9103",
       "scope": "personal_noncommercial",

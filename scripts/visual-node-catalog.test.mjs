@@ -313,3 +313,73 @@ test('changing a manual stage restores action-specific settings and refuses an i
   );
   assert.equal(image.data.params.path.value, 'example.png');
 });
+test('connected stages choose from the origin port, preserve saved actions and ask about ambiguous inputs', async () => {
+  const { stageWireChoices } = await server.ssrLoadModule('/src/workflow/stageWireRouting.ts');
+  const { applyStageWire } = await server.ssrLoadModule('/src/workflow/stageWireCommit.ts');
+  const defs = structuredClone(registry);
+  const waiting = defs['modules.Primitive.ConnectedMedia'];
+  waiting.params.source = { display: 'input', type: ['image', 'video', 'audio', 'string'] };
+  const makeGraph = (stageId, type) => {
+    const stage = catalog.stages.find((s) => s.id === stageId);
+    for (const m of stage.modes.filter((m) => m.fromWire)) {
+      defs[m.node].params[m.fromWire.input] = { display: 'input', type: m.fromWire.types };
+      if (m.fromWire.input === 'value') defs[m.node].params.value.type = 'any';
+    }
+    return {
+      nodes: [
+        {
+          id: 'producer',
+          type: 'custom',
+          position: { x: 0, y: 0 },
+          data: { module: 'custom.Test', action: 'Produce', params: { out: { display: 'output', type } } },
+        },
+        { id: 'target', type: 'custom', position: { x: 400, y: 0 }, data: api.stageDefinition(stage.modes[0], defs) },
+      ],
+      edges: [],
+    };
+  };
+  const wire = { source: 'producer', sourceHandle: 'out', target: 'target', targetHandle: 'source' };
+  for (const [stage, type, node] of [
+    ['export', 'image', 'modules.Image.Save'],
+    ['export', 'audio', 'modules.Audio.Export'],
+    ['export', 'video_asset', 'modules.Video.ExportClip'],
+    ['preview', 'audio', 'modules.Audio.Preview'],
+    ['preview', 'video', 'modules.Video.Preview'],
+    ['preview', 'latent', 'modules.ModularDiffusers.LatentsPreview'],
+    ['upscale', 'image', 'modules.Spandrel.Upscaler'],
+    ['upscale', 'video_asset', 'modules.Video.UpscaleVideo'],
+    ['control-map', 'image', 'modules.ImageFilters.Canny'],
+    ['control-map', 'video', 'modules.VideoConditioning.EdgePreprocessor'],
+    ['control-map', 'video_asset', 'modules.VideoConditioning.ClipEdgePreprocessor'],
+  ]) {
+    const graph = makeGraph(stage, type);
+    const plan = stageWireChoices(graph, wire, catalog, defs);
+    assert.equal(plan.confirm, false);
+    assert.deepEqual(
+      plan.choices.map((m) => m.node),
+      [node],
+    );
+    const after = applyStageWire(graph, wire, plan.choices[0], catalog, defs, [], 'default');
+    assert.equal(after.edges[0].targetHandle, plan.choices[0].fromWire.input);
+    assert.equal(after.nodes[1].data.action, defs[node].action);
+    assert.equal(graph.nodes[1].data.action, 'ConnectedMedia');
+    const reopened = JSON.parse(JSON.stringify(after));
+    assert.equal(
+      stageWireChoices(reopened, { ...wire, targetHandle: after.edges[0].targetHandle }, catalog, defs),
+      null,
+    );
+    if (stage === 'export' && type === 'image') {
+      reopened.nodes[0].data.params.out.type = 'audio';
+      assert.equal(stageWireChoices(reopened, { ...wire, targetHandle: 'image' }, catalog, defs).confirm, true);
+    }
+  }
+  const unknown = makeGraph('export', ['audio', 'image']);
+  assert.equal(stageWireChoices(unknown, wire, catalog, defs).confirm, true);
+  assert.deepEqual(
+    stageWireChoices(unknown, wire, catalog, defs)
+      .choices.map((m) => m.node)
+      .sort(),
+    ['modules.Audio.Export', 'modules.Image.Save'],
+  );
+  assert.deepEqual(stageWireChoices(makeGraph('export', 'model'), wire, catalog, defs).choices, []);
+});

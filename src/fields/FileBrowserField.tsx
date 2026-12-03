@@ -1,6 +1,6 @@
 // Derived from cubiq/Mellon-client and modified by the MoDiff project.
 
-import { useState, useRef, type ReactNode } from 'react';
+import { useEffect, useState, useRef, type ReactNode } from 'react';
 import { useUpdateNodeInternals } from '@xyflow/react';
 
 import { FieldProps } from '../components/NodeContent';
@@ -12,6 +12,7 @@ import InputField from './InputField';
 import { SourceVideoPlayer } from './SourceVideoPlayer';
 import { FieldFrame, FileDropFrame } from '../ui';
 import { uploadBackendFile } from '../utils/backendUpload';
+import fieldAction from '../utils/fieldAction';
 import { GraphControlInput, GraphIconButton } from '../ui/GraphControls';
 import {
   bundledPublicAssetUrl,
@@ -114,6 +115,15 @@ export default function FileBrowserField(props: FieldProps) {
   const fieldValue = baseFieldValue.length > 0 ? baseFieldValue : [''];
   const displayValue = fieldValue.filter((file: string) => isImage(file) || isVideo(file) || isAudio(file)) || [];
   const isTextFieldEditable = props.fieldOptions?.editable !== false;
+  // File selection, upload, removal and reopening all update the same store value.
+  // Read-only path displays have no InputField to dispatch their schema action.
+  const selectionKey =
+    !isTextFieldEditable && props.onChange ? JSON.stringify([props.nodeId, props.fieldKey, currentValues]) : '';
+  const latestProps = useRef(props);
+  latestProps.current = props;
+  useEffect(() => {
+    if (selectionKey) void fieldAction(latestProps.current, latestProps.current.value);
+  }, [selectionKey]);
 
   async function uploadFiles(candidates: File[]) {
     if (props.disabled || uploadInProgress.current) return;

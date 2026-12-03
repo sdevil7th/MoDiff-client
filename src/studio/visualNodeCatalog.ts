@@ -17,6 +17,9 @@ export type StageMode = {
   terms?: string[];
   settings?: Record<string, string>;
   guidance?: 'plain' | 'guided';
+  awaitWire?: string;
+  wireTypes?: string[];
+  fromWire?: { input: string; types: string[]; manual?: boolean };
 };
 export type VisualStage = {
   id: string;
@@ -50,6 +53,12 @@ function validMode(x: unknown) {
     isRecord(x) &&
     builtinKey(x.node) &&
     text(x.label, 180) &&
+    (x.awaitWire === undefined || (text(x.awaitWire, 80) && textList(x.wireTypes, 32, (type) => text(type, 80)))) &&
+    (x.fromWire === undefined ||
+      (isRecord(x.fromWire) &&
+        text(x.fromWire.input, 80) &&
+        textList(x.fromWire.types, 32, (item) => text(item, 80)) &&
+        (x.fromWire.manual === undefined || typeof x.fromWire.manual === 'boolean'))) &&
     (x.guidance === undefined || x.guidance === 'plain' || x.guidance === 'guided') &&
     (x.terms === undefined || textList(x.terms, 40, (word) => text(word, 180))) &&
     (x.settings === undefined ||
@@ -106,6 +115,9 @@ export function stageDefinition(mode: StageMode, registry: Record<string, NodeDa
   if (!node || mode.node !== `${node.module}.${node.action}`) return null;
   if (!mode.settings) return node;
   const params = { ...node.params };
+  if (mode.awaitWire && mode.wireTypes && params[mode.awaitWire]) {
+    params[mode.awaitWire] = { ...params[mode.awaitWire], type: mode.wireTypes };
+  }
   for (const [field, value] of Object.entries(mode.settings)) {
     const param = params[field];
     if (
@@ -285,7 +297,13 @@ export function visualStageForNode(catalog: VisualCatalog | null, node: NodeData
       };
   }
   for (const stage of catalog?.stages ?? []) {
-    const modes = stage.modes.filter((m) => m.node === key);
+    const modes = stage.modes.filter(
+      (m) =>
+        m.node === key &&
+        (!m.awaitWire ||
+          !m.settings ||
+          Object.entries(m.settings).every(([k, v]) => (node.params[k]?.value ?? node.params[k]?.default) === v)),
+    );
     const mode =
       modes.find(
         (m) =>

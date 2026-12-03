@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { canonicalGraphIdentity } from './live-proof-provenance.mjs';
+import { canonicalGraphIdentity, executionReceiptIdentity } from './live-proof-provenance.mjs';
 import { validateNativeVariantOutput } from './native-variant-run-evidence.mjs';
 import { readCanonicalEvidenceFile } from './release-contract-core.mjs';
 import { decodedMediaHash } from './template-gallery-harness.mjs';
@@ -238,6 +238,27 @@ export async function readPrivateWorkflowQualification({
       assert.ok(motion.largestAdjacentZoomDelta < 0.02);
     }
   }
+  let templateExecution;
+  if (manifest.id !== framepack) {
+    const loader = resolved.find((row) => row.action === route.loaders[0][0]);
+    const params = graph.nodes[loader.nodeId].params;
+    const dtype = loader.fields.dtype?.value;
+    const offloadMode = loader.fields.offload_mode?.value;
+    assert.equal(dtype, params.dtype.value);
+    assert.equal(offloadMode, params.offload_mode.value);
+    assert.equal(dtype, 'bfloat16');
+    assert.equal(offloadMode, 'model_cpu');
+    assert.equal(loader.fields.auto_offload?.value, true);
+    // These two reviewed graphs load regular weights without a quantizer.
+    assert.ok(!params.quant_config?.sourceId && !params.quant_config?.value);
+    const identity = executionReceiptIdentity(task, { modelType: manifest.modelType, dtype, offloadMode });
+    templateExecution = {
+      runtimeFingerprint: task.runtimeFingerprint.fingerprint,
+      resourceCandidateId: identity.resourceCandidateId,
+      executionDurationSeconds: identity.elapsedSeconds,
+      peakMemoryBytes: identity.peakMemoryBytes,
+    };
+  }
   return {
     scope: review.scope,
     preview: 'withheld',
@@ -249,5 +270,42 @@ export async function readPrivateWorkflowQualification({
     capturedAt: new Date(task.completed_at * 1000).toISOString(),
     canonicalDefaultsExecuted: manifest.id !== framepack,
     proofKind: 'real_backend_private_workflow',
+    ...(templateExecution ? { templateExecution } : {}),
   };
+}
+
+export function exactPrivateTemplateReceipt({
+  template,
+  workflow,
+  privateReview,
+  privateRun,
+  graphHash,
+  currentCatalogTemplateLockHash,
+  currentPromptSettingsHash,
+}) {
+  return privateReview &&
+    workflow &&
+    privateReview.templateLockHash === currentCatalogTemplateLockHash &&
+    privateReview.promptSettingsHash === currentPromptSettingsHash &&
+    privateReview.workflowId === workflow?.manifest.id &&
+    privateReview.canonicalWorkflowHash === graphHash &&
+    workflow.manifest.sourceTemplateId === template.id &&
+    privateRun?.canonicalDefaultsExecuted &&
+    privateRun.preview === 'withheld' &&
+    privateReview.redistributionAuthorized === false &&
+    privateRun.templateExecution
+    ? {
+        templateId: template.id,
+        ...privateRun.templateExecution,
+        modelRevision: privateRun.modelRevision,
+        graphHash: privateRun.graphHash,
+        canonicalWorkflowHash: graphHash,
+        outputHash: privateRun.outputHash,
+        evidenceSha256: privateRun.evidenceSha256,
+        taskId: privateRun.taskId,
+        capturedAt: privateRun.capturedAt,
+        proofKind: privateRun.proofKind,
+        evidenceMatch: 'exact_private_template',
+      }
+    : null;
 }

@@ -27,7 +27,7 @@ import { selectReviewedExperimentalWorkflows } from './workflow-library-manifest
 import { readReviewedBoundTemplateAssociations } from './retained-template-association.mjs';
 import { createRetainedGalleryReleaseReader, retainedFullGraphImageResource } from './retained-gallery-release.mjs';
 import { canonicalJsonHash } from './canonical-json.mjs';
-import { readPrivateWorkflowQualification } from './private-workflow-qualification.mjs';
+import { exactPrivateTemplateReceipt, readPrivateWorkflowQualification } from './private-workflow-qualification.mjs';
 import { readPrivateGalleryReviews } from './template-asset-release-contract.mjs';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -453,6 +453,40 @@ try {
   const packageSet = buildBackendInstallerPackageSet(BACKEND_ROOT);
   packageSet.contractHash = contractHash('package-set-v2', packageSet);
 
+  const privateReviews = readPrivateGalleryReviews(
+    CLIENT_ROOT,
+    gallerySource,
+    readJson(join(CLIENT_ROOT, 'config', 'template-assets.v1.json')),
+    gallery,
+  );
+  const reviewedPrivateWorkflows = privateReviews.map((review) => {
+    const record = workflowRecords.find(({ manifest }) => manifest.id === review.workflowId);
+    if (!record) throw new Error(`Missing private workflow source: ${review.workflowId}`);
+    return { review, ...record };
+  });
+  const privateWorkflowIds = new Set(privateReviews.map(({ workflowId }) => workflowId));
+  if (privateWorkflowIds.size !== privateReviews.length) {
+    throw new Error('Private workflow reviews contain duplicate workflow IDs.');
+  }
+  const canonicalPrivateGraphs = await exportCanonicalWorkflowGraphs(
+    CLIENT_ROOT,
+    reviewedPrivateWorkflows.map(({ graph }) => graph),
+  );
+  const privateQualifications = new Map();
+  for (const [index, { manifest, contract, review }] of reviewedPrivateWorkflows.entries()) {
+    const verified = await readPrivateWorkflowQualification({
+      backendRoot: BACKEND_ROOT,
+      manifest,
+      canonicalHash: contract.graphHash,
+      expectedGraph: canonicalPrivateGraphs[index],
+      canonicalReceipt: canonicalReceiptsByWorkflow.get(manifest.id),
+      review,
+      usagePolicy: usagePolicyForRepository,
+    });
+    if (verified) privateQualifications.set(manifest.id, verified);
+  }
+
+  const privateByTemplate = new Map(privateReviews.map((review) => [review.sourceTemplateId, review]));
   const templates = STUDIO_TEMPLATES.map((template) => {
     const profile = STUDIO_MODEL_PROFILES[template.modelType];
     const artifactCatalogEntry = artifactByModel.get(template.modelType);
@@ -490,6 +524,17 @@ try {
     const galleryReceipt = receipt(template.id, galleryEntry, proof);
     const currentCatalogTemplateLockHash = getTemplateLockHash(template);
     const currentPromptSettingsHash = getPromptSettingsHash(lockedSettings);
+    const privateReview = privateByTemplate.get(template.id);
+    const privateRun = privateQualifications.get(workflow?.manifest.id);
+    const privateReceipt = exactPrivateTemplateReceipt({
+      template,
+      workflow,
+      privateReview,
+      privateRun,
+      graphHash,
+      currentCatalogTemplateLockHash,
+      currentPromptSettingsHash,
+    });
     const historicalCandidates = [...(directReceiptsByTemplate.get(template.id) ?? []), galleryReceipt]
       .filter(Boolean)
       .sort((left, right) => String(left.capturedAt ?? '').localeCompare(String(right.capturedAt ?? '')));
@@ -503,6 +548,7 @@ try {
     const currentHistoricalEvidence = selectCurrentHistoricalEvidence(assessedHistoricalCandidates);
     const latestHistoricalEvidence = assessedHistoricalCandidates.at(-1) ?? null;
     const lastSuccessfulRun =
+      privateReceipt ??
       retainedReceipt ??
       (currentHistoricalEvidence
         ? {
@@ -540,7 +586,7 @@ try {
             ? latestHistoricalEvidence.assessment.reasons.map((reason) => `qualification_receipt_${reason}`)
             : []),
           ...incompleteReceiptFields.map((field) => `qualification_receipt_${field}`),
-          ...(approvedGalleryExample ? [] : ['approved_gallery_example']),
+          ...(approvedGalleryExample || privateReceipt ? [] : ['approved_gallery_example']),
         ];
     const declaredBackendNodes = templateBackendNodeKeys(template);
     const backendNodes = workflow?.contract.backendNodes ?? declaredBackendNodes;
@@ -586,7 +632,11 @@ try {
           }
         : null,
       qualificationReceiptMissingFields: incompleteReceiptFields,
-      ...(retainedReceipt ? { qualificationReceiptScope: retainedReceipt.evidenceMatch } : {}),
+      ...(privateReceipt
+        ? { qualificationReceiptScope: privateRun.scope, preview: 'withheld' }
+        : retainedReceipt
+          ? { qualificationReceiptScope: retainedReceipt.evidenceMatch }
+          : {}),
       evidencePolicy: template.evidencePolicy ?? 'generated',
       qualificationExemption,
       releaseEligible: Boolean(qualificationExemption) || missingReleaseEvidence.length === 0,
@@ -594,38 +644,6 @@ try {
     };
   }).sort((left, right) => left.id.localeCompare(right.id));
 
-  const privateReviews = readPrivateGalleryReviews(
-    CLIENT_ROOT,
-    gallerySource,
-    readJson(join(CLIENT_ROOT, 'config', 'template-assets.v1.json')),
-    gallery,
-  );
-  const reviewedPrivateWorkflows = privateReviews.map((review) => {
-    const record = workflowRecords.find(({ manifest }) => manifest.id === review.workflowId);
-    if (!record) throw new Error(`Missing private workflow source: ${review.workflowId}`);
-    return { review, ...record };
-  });
-  const privateWorkflowIds = new Set(privateReviews.map(({ workflowId }) => workflowId));
-  if (privateWorkflowIds.size !== privateReviews.length) {
-    throw new Error('Private workflow reviews contain duplicate workflow IDs.');
-  }
-  const canonicalPrivateGraphs = await exportCanonicalWorkflowGraphs(
-    CLIENT_ROOT,
-    reviewedPrivateWorkflows.map(({ graph }) => graph),
-  );
-  const privateQualifications = new Map();
-  for (const [index, { manifest, contract, review }] of reviewedPrivateWorkflows.entries()) {
-    const verified = await readPrivateWorkflowQualification({
-      backendRoot: BACKEND_ROOT,
-      manifest,
-      canonicalHash: contract.graphHash,
-      expectedGraph: canonicalPrivateGraphs[index],
-      canonicalReceipt: canonicalReceiptsByWorkflow.get(manifest.id),
-      review,
-      usagePolicy: usagePolicyForRepository,
-    });
-    if (verified) privateQualifications.set(manifest.id, verified);
-  }
   const workflows = workflowRecords
     .map(({ manifest, graph, contract }) => {
       const artifact = artifactByModel.get(manifest.modelType);

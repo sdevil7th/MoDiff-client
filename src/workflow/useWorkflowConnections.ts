@@ -92,6 +92,8 @@ type UseWorkflowConnectionsOptions = {
   setParam: SetParam;
   updateNodeInternals: (id: string) => void;
   connectionScopeIsValid?: (connection: Connection) => boolean;
+  routeStageWire: (connection: Connection, pending?: CustomNodeType) => boolean;
+  canRouteStageWire: (connection: Connection) => boolean | undefined;
   onMediaDrop?: (source: { nodeId: string; handleId: string }, targetId: string) => Promise<boolean>;
   onEncodingConnect: (connection: Connection, pendingNode?: CustomNodeType, signal?: AbortSignal) => Promise<void>;
   onConnectionError: (error: unknown) => void;
@@ -127,6 +129,8 @@ export function useWorkflowConnections({
   updateNodeInternals,
   connectionScopeIsValid,
   onMediaDrop,
+  routeStageWire,
+  canRouteStageWire,
   onEncodingConnect,
   onConnectionError,
 }: UseWorkflowConnectionsOptions) {
@@ -209,6 +213,10 @@ export function useWorkflowConnections({
           committed = true;
           return;
         }
+        if (connection && routeStageWire(connection, newNode)) {
+          committed = true;
+          return;
+        }
         useFlowStore.getState().addNodeWithConnection(newNode, connection);
         if (wasEmpty && useStudioStore.getState().graphBinding) useStudioStore.getState().detachManagedGraph();
         prepareWorkflowForManualInsertion();
@@ -217,7 +225,7 @@ export function useWorkflowConnections({
         if (committed && searchContextRef.current === context) setDropHandle(null);
       }
     },
-    [anchorPosition, screenToFlowPosition, edgeType, onEncodingConnect, dropHandle],
+    [anchorPosition, screenToFlowPosition, edgeType, onEncodingConnect, dropHandle, routeStageWire],
   );
 
   const switchSearchOutput = useCallback(
@@ -259,6 +267,8 @@ export function useWorkflowConnections({
         return 'Cannot connect these sockets across this node boundary.';
       }
 
+      const route = canRouteStageWire(conn);
+      if (route !== undefined) return route ? null : 'This output has no compatible action in the selected stage.';
       const sourceType = getParam(conn.source, conn.sourceHandle, 'type') || 'default';
       const targetType = getParam(conn.target, conn.targetHandle, 'type') || 'default';
       if (!connectionTypesAreCompatible(sourceType, targetType))
@@ -267,7 +277,7 @@ export function useWorkflowConnections({
         return 'Cannot connect: these sockets have incompatible model or operation requirements.';
       return null;
     },
-    [connectionScopeIsValid, getParam],
+    [connectionScopeIsValid, getParam, canRouteStageWire],
   );
 
   // Hover validation stays silent. Explain rejection only when the user drops.
@@ -476,12 +486,13 @@ export function useWorkflowConnections({
         void onEncodingConnect(conn).catch(onConnectionError);
         return;
       }
+      if (routeStageWire(conn)) return;
       onConnect({
         ...conn,
         edgeType,
       });
     },
-    [handleIsValidConnection, onConnect, edgeType, onEncodingConnect, onConnectionError],
+    [handleIsValidConnection, onConnect, edgeType, onEncodingConnect, onConnectionError, routeStageWire],
   );
 
   const closeNodeSearchDialog = useCallback(() => {
