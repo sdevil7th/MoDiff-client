@@ -261,19 +261,21 @@ const NodeContent = memo(function NodeContent({
       switches ? state.edges.filter((edge) => edge.target === nodeId).map((edge) => edge.targetHandle) : [],
     ),
   );
+  const orderedParams =
+    mode === 'controls' ? savedStockControlOrder(graphNode?.data, params, nodesRegistry[identity]?.params) : params;
   const activeParams = switches
     ? visibleGatedNodeControls(
         switches,
-        identity === EXECUTION_RECIPE_NODE ? effectiveRecipeTiling(params, 'vae_tiling', tilingPolicy) : params,
+        identity === EXECUTION_RECIPE_NODE
+          ? effectiveRecipeTiling(orderedParams, 'vae_tiling', tilingPolicy)
+          : orderedParams,
         fullParams,
         (key) => suppliedFields.includes(key),
       )
-    : params;
+    : orderedParams;
   const activeControls = orderedActiveNodeControls(
     identity,
-    mode === 'controls'
-      ? savedStockControlOrder(graphNode?.data, activeParams, nodesRegistry[identity]?.params)
-      : activeParams,
+    activeParams,
     fullParams,
     connectedGate,
     modeRequiredByAdapter,

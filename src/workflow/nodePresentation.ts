@@ -323,6 +323,12 @@ export function nodeHelpDescription(identity: string, key: string | null, saved?
 
 /** Improve built-in captions at render time while keeping authored aliases and field IDs. */
 export function nodeFieldDisplayLabel(identity: string, field: string, label: string): string {
+  if (
+    (identity === 'modules.Video.Compose' || identity === 'modules.Video.ExportWithAudio') &&
+    field === 'duration_seconds' &&
+    (label === field || label === 'Duration_seconds')
+  )
+    return 'Duration (seconds)';
   const presentation = FIELD_PRESENTATIONS[identity]?.[field];
   if (presentation && (presentation[0] === label || (identity === 'modules.Image.Preview' && label === field)))
     return presentation[1];

@@ -12,6 +12,7 @@ import NodeContent from './NodeContent';
 import ModelSetupAdapterControls from './ModelSetupAdapterControls';
 import { isModelSetupAdapter } from '../workflow/modelSetupAdapters';
 import { modelSetupControlGroupLabel, modelSetupControlPresentation } from '../workflow/modelSetupControlPresentation';
+import { visibleStageMediaOptions } from '../workflow/gatedNodeControls';
 
 export type StageInspectorControls = Pick<
   ComponentProps<typeof NodeContent>,
@@ -47,7 +48,8 @@ export default function StageNodeControls({
           studioModelCapabilities,
         })
       : undefined;
-    const controlParams = inspectorParams ?? presentation?.params ?? view.controlParams;
+    const controlParams =
+      inspectorParams ?? presentation?.params ?? visibleStageMediaOptions(instance, view.controlParams, edges);
     const owners = new Set(
       graph.nodes
         .filter((n) => operationOwnsModel(n.data.operationAuthoring?.operation))

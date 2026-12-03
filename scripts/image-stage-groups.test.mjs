@@ -70,6 +70,85 @@ test('saved text generators expose sampling filters only when they can have an e
   }
 });
 
+test('optional video guidance, shot seed and attention scale preserve saved values and wired suppliers', async () => {
+  const { graphNodeControlParams } = await server.ssrLoadModule('/src/studio/graphNodeControls.ts');
+  const { visibleStageMediaOptions } = await server.ssrLoadModule('/src/workflow/gatedNodeControls.ts');
+  const sequence = 'ace-step-audio-pipeline/text-to-audio--ace-step-lyric-music-video';
+  for (const [file, module, action, toggle, amount] of [
+    ['wan-vace-pipeline/text-to-video', 'DiffusersVideo', 'Generate', 'use_guidance_scale_2', 'guidance_scale_2'],
+    [sequence, 'DiffusersVideo', 'Denoise', 'use_guidance_scale_2', 'guidance_scale_2'],
+    [
+      'ltx2-condition-pipeline/image-to-video',
+      'DiffusersVideo',
+      'GenerateVideoAudio',
+      'use_guidance_scale_2',
+      'guidance_scale_2',
+    ],
+    [null, 'DiffusersVideo', 'GenerateSequence', 'use_guidance_scale_2', 'guidance_scale_2'],
+    [null, 'DiffusersVideo', 'GenerateLTX2', 'use_guidance_scale_2', 'guidance_scale_2'],
+    [sequence, 'VideoConditioning', 'ShotInputs', 'use_seed_override', 'seed_override'],
+    [null, 'Tensor', 'AttentionArguments', 'enable_lora_scale', 'lora_scale'],
+  ]) {
+    const graph = file && JSON.parse(readFileSync(path.resolve('../MoDiff/data/graphs/studio', file + '.json')));
+    const node = graph
+      ? graph.nodes.find((n) => n.data.action === action)
+      : {
+          id: action,
+          data: {
+            module: 'modules.' + module,
+            action,
+            params: {
+              [amount]: { type: 'float' },
+              [toggle]: { type: 'bool' },
+            },
+          },
+        };
+    const params = node.data.params;
+    if (params[toggle].hidden) {
+      // The saved model does not offer this override. A compatible model can reveal both controls.
+      const unavailable = graphNodeControlParams(node, [], undefined, graph.nodes);
+      assert.ok(!unavailable[toggle] && !unavailable[amount]);
+      params[toggle].hidden = false;
+      params[amount].hidden = false;
+    }
+    params[toggle].value = false;
+    params[amount].value = 7;
+    const before = structuredClone(params);
+    const fields = (wired) =>
+      Object.keys(
+        graphNodeControlParams(node, wired ? [{ target: node.id, targetHandle: wired }] : [], undefined, [node]),
+      );
+    assert.ok(fields().includes(toggle) && !fields().includes(amount), action);
+    assert.ok(fields(amount).includes(amount) && fields(toggle).includes(amount), action);
+    assert.deepEqual(params, before);
+    params[toggle].value = true;
+    assert.ok(fields().indexOf(toggle) < fields().indexOf(amount), action);
+    assert.equal(params[amount].value, 7);
+
+    const instance = {
+      instanceId: 'stage',
+      effectiveGraph: { nodes: [{ nodeId: 'member', data: node.data }], edges: [] },
+      effectiveInterface: {
+        controls: [
+          [amount, 'amount'],
+          [toggle, 'enabled'],
+        ].map(([fieldId, controlId]) => ({ controlId, binding: { nodeId: 'member', fieldId } })),
+        boundary: {
+          inputs: [{ portId: 'external', binding: { nodeId: 'member', fieldOrPortId: amount } }],
+          outputs: [],
+        },
+      },
+    };
+    const controls = { amount: { ...params[amount] }, enabled: { ...params[toggle], value: false } };
+    const projected = (edges = []) => Object.keys(visibleStageMediaOptions(instance, controls, edges));
+    assert.deepEqual(projected(), ['enabled']);
+    assert.deepEqual(projected([{ target: 'stage', targetHandle: 'external' }]), ['enabled', 'amount']);
+    instance.effectiveGraph.edges.push({ targetNodeId: 'member', targetPortId: toggle });
+    assert.deepEqual(projected(), ['enabled', 'amount']);
+    assert.equal(controls.amount.value, 7);
+  }
+});
+
 test('only the built-in raw guider and modular offload controls follow their literal activation switch', async () => {
   const { orderedActiveNodeControls: entries } = await server.ssrLoadModule('/src/workflow/gatedNodeControls.ts');
   const guider = {

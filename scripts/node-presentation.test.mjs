@@ -73,6 +73,19 @@ test('distinct loader, edit, output and generation contracts have unambiguous ca
   assert.equal(new Set(labels).size, labels.length);
 });
 
+test('canvas and Help render raw video duration outputs with units and preserve authored aliases', () => {
+  for (const action of ['Compose', 'ExportWithAudio']) {
+    const caption = (label) => presentation.nodeFieldDisplayLabel('modules.Video.' + action, 'duration_seconds', label);
+    assert.equal(caption('duration_seconds'), 'Duration (seconds)');
+    assert.equal(caption('Duration_seconds'), 'Duration (seconds)');
+    assert.equal(caption('Finished sequence length'), 'Finished sequence length');
+  }
+  assert.equal(
+    presentation.nodeFieldDisplayLabel('custom.Video', 'duration_seconds', 'duration_seconds'),
+    'duration_seconds',
+  );
+});
+
 test('custom and unknown operations keep their declared names, even with generate/edit/export in their identity', () => {
   for (const module of ['custom.PictureTools', 'modules.FutureTools']) {
     const data = { ...node('Unused', 'GenerateEditExport', 'Extract Foreground Mask'), module };

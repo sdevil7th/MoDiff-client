@@ -1,5 +1,8 @@
 import type { StudioExecutionProfile } from '../studio/types';
 import type { useNodesStore, NodeData, NodeParams } from '../stores/useNodeStore';
+import type { Edge } from '@xyflow/react';
+import type { BlockInstanceV2 } from '../studio/blockSchemaV2';
+import { blockMemberHasExternalWireV2 } from '../studio/blockCrossingConnectionsV2';
 
 export const EXECUTION_RECIPE_NODE = 'modules.DiffusersRuntime.DiffusersExecutionRecipe';
 export const recipeSwitches = {
@@ -13,11 +16,16 @@ export const recipeSwitches = {
   },
 };
 const secondaryGuidanceSwitches = { use_guidance_scale_2: ['guidance_scale_2'] };
-const imageGenerators = new Set(
-  ['Generate', 'Edit', 'Inpaint', 'ControlGenerate', 'ControlEdit', 'ControlInpaint'].map(
+const shotSeedSwitches = { use_seed_override: ['seed_override'] };
+const attentionScaleSwitches = { enable_lora_scale: ['lora_scale'] };
+const secondaryGuidanceActions = new Set([
+  ...['Generate', 'Edit', 'Inpaint', 'ControlGenerate', 'ControlEdit', 'ControlInpaint'].map(
     (name) => `modules.DiffusersImage.${name}`,
   ),
-);
+  ...['Generate', 'Denoise', 'GenerateSequence', 'GenerateVideoAudio', 'GenerateLTX2'].map(
+    (name) => `modules.DiffusersVideo.${name}`,
+  ),
+]);
 const samplingSwitches = { do_sample: ['temperature', 'top_p', 'top_k'] };
 const textGenerators = new Set(
   ['GenerateText', 'GenerateImageVideoText', 'GenerateAnyToAny'].map(
@@ -25,11 +33,47 @@ const textGenerators = new Set(
   ),
 );
 
+function mediaOptionSwitches(identity: string) {
+  if (secondaryGuidanceActions.has(identity)) return secondaryGuidanceSwitches;
+  if (identity === 'modules.VideoConditioning.ShotInputs') return shotSeedSwitches;
+  if (identity === 'modules.Tensor.AttentionArguments') return attentionScaleSwitches;
+}
+
 export function nodeControlSwitches(identity: string) {
   if (identity === EXECUTION_RECIPE_NODE || identity === 'modules.DiffusersRuntime.ApplyPipelineRuntimeConfig')
     return recipeSwitches;
-  if (textGenerators.has(identity)) return samplingSwitches;
-  if (imageGenerators.has(identity)) return secondaryGuidanceSwitches;
+  return textGenerators.has(identity) ? samplingSwitches : mediaOptionSwitches(identity);
+}
+
+/** A compact stage binds its editors to member fields. Keep authored, shared and wired controls available. */
+export function visibleStageMediaOptions(
+  instance: BlockInstanceV2,
+  displayed: Record<string, NodeParams>,
+  edges: readonly Edge[],
+) {
+  let visible = displayed;
+  for (const { nodeId, data } of instance.effectiveGraph.nodes) {
+    const switches = mediaOptionSwitches(`${data.module}.${data.action}`);
+    if (!switches) continue;
+    const fieldIds = new Map(
+      instance.effectiveInterface.controls
+        .filter((c) => c.binding.nodeId === nodeId && !c.sealed && !c.mirrorBindings?.length)
+        .map((c) => [c.binding.fieldId, c.controlId]),
+    );
+    const fields = Object.fromEntries(
+      [...fieldIds].flatMap(([key, id]) => (displayed[id] ? [[key, displayed[id]]] : [])),
+    );
+    visible = visibleGatedNodeControls(
+      switches,
+      visible,
+      fields,
+      (key) =>
+        instance.effectiveGraph.edges.some((edge) => edge.targetNodeId === nodeId && edge.targetPortId === key) ||
+        blockMemberHasExternalWireV2(instance, nodeId, [key], 'input', edges),
+      (key) => fieldIds.get(key),
+    );
+  }
+  return visible;
 }
 
 // Both JSON editors are parsed by the runtime even when their feature is off.

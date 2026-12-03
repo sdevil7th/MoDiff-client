@@ -13,7 +13,12 @@ import type { BlockJsonValue } from './blockSchemaV2';
 import { syncManagedNodeControlChange } from './managedControlSync';
 import type { AppModeInput } from './types';
 import { modelSetupControlPresentation } from '../workflow/modelSetupControlPresentation';
-import { EXECUTION_RECIPE_NODE, nodeControlSwitches, visibleGatedNodeControls } from '../workflow/gatedNodeControls';
+import {
+  EXECUTION_RECIPE_NODE,
+  nodeControlSwitches,
+  visibleGatedNodeControls,
+  visibleStageMediaOptions,
+} from '../workflow/gatedNodeControls';
 import { visualOperationGroup } from '../workflow/visualOperationGroupProjection';
 import { isFocusedStageNode } from '../workflow/encodingNodePresentation';
 import { effectiveRecipeTiling, workflowRecipeTilingPolicy } from '../workflow/recipeTilingPresentation';
@@ -40,7 +45,8 @@ export function graphNodeControlParams(
   // Model Setup depends on current adapter policy and connected suppliers.
   const identity = `${node.data.module}.${node.data.action}`;
   const switches = !instance && nodeControlSwitches(identity);
-  const cacheable = !setup && !switches;
+  const mediaStage = instance && !setup && isFocusedStageNode(instance);
+  const cacheable = !setup && !switches && !mediaStage;
   const cached = cacheable ? controlsBySource.get(source) : undefined;
   if (cached) return cached;
   const base = instance ? blockControlParamsV2(instance) : node.data.params;
@@ -59,7 +65,9 @@ export function graphNodeControlParams(
           node.data.params,
           (key) => workflowEdges.some((edge) => edge.target === node.id && edge.targetHandle === key),
         )
-      : base;
+      : mediaStage
+        ? visibleStageMediaOptions(instance, base, workflowEdges)
+        : base;
   const controls = Object.fromEntries(
     Object.entries(params)
       .filter(([key, param]) => {
