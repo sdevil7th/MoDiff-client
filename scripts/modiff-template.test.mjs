@@ -3454,6 +3454,7 @@ test('required-audio video manifests bind the soundtrack without revoking a reus
   const expected = template.example.expectedOutput;
   const proof = {
     templateId: template.id,
+    templateInputContractHash: templateExactnessModule.getTemplateInputContractHash(template),
     promptSettingsHash: templateExactnessModule.getPromptSettingsHash(
       templateExactnessModule.getTemplateLockedSettings(template),
     ),
