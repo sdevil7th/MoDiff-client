@@ -19692,7 +19692,7 @@ test('controlled workflow families seal and restore exact schema-v3 graph proofs
     ['qwen_upscale_finish', ['upscale.image.v1'], {}],
     ['ltx_video_animated_story', ['upscale.video.v1', 'video-sequence.v1'], {}],
     ['ltx_video_long_showcase', ['quality-video.i2v.v1', 'upscale.quality-loop.v1'], {}],
-    ['wan_22_ti2v_5b_seed_vault', ['soundtrack.v1'], {}],
+    ['wan_22_ti2v_5b_seed_vault', ['soundtrack.layer.v2'], {}],
     ['ace_step_lyric_music_video', ['lyric-video.v1'], {}],
   ] as const;
 
@@ -19769,6 +19769,16 @@ test('controlled workflow families seal and restore exact schema-v3 graph proofs
       );
     }
     if (templateId === 'wan_22_ti2v_5b_seed_vault') {
+      const mixInputs = await page.evaluate(() => {
+        const { nodes, edges } = window.__MODIFF_E2E__!.getState().flow;
+        const mix = nodes.find((node) => node.studioRole === 'soundtrackLayerMix');
+        return Object.fromEntries(
+          edges
+            .filter((edge) => edge.target === mix?.id)
+            .map((edge) => [edge.targetHandle, nodes.find((node) => node.id === edge.source)?.studioRole]),
+        );
+      });
+      expect(mixInputs).toEqual({ main: 'soundtrackAudioFit', layer: 'soundtrackLayerInput' });
       const pipeline = await page.evaluate(() =>
         window.__MODIFF_E2E__!.getState().flow.nodes.find((node) => node.studioRole === 'soundtrackPipeline'),
       );
@@ -19919,7 +19929,7 @@ test('legacy controlled workflow transactions are idempotent across supported re
   await page.evaluate(() =>
     window.__MODIFF_E2E__!.applyControlledWorkflowBlockForTest('upscaler', 'wan_vace_cinematic_text_to_video'),
   );
-  await assertContracts(['soundtrack.v1', 'upscale.video.v1']);
+  await assertContracts(['soundtrack.layer.v2', 'upscale.video.v1']);
 
   await page.evaluate(() => window.__MODIFF_E2E__!.applyLegacyTemplateForTest('wan_vace_cinematic_text_to_video'));
   await page.evaluate(() =>
