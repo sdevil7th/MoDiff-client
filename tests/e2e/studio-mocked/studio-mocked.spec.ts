@@ -20643,7 +20643,7 @@ test('mocked Studio blocks missing models, marks loader red, and keeps local tab
   const templateSearch = page.getByTestId('template-browser-search');
   for (const [templateId, query] of [
     ['ltx_video_image_to_video', 'Rally Car Tracking Shot'],
-    ['wan_vace_masked_object_replace', 'Amber Glass Replacement'],
+    ['wan_vace_amber_glass_stabilized', 'Amber Glass Replacement'],
   ] as const) {
     await templateSearch.fill(query);
     const card = page.getByTestId(`template-browser-card-${templateId}`);

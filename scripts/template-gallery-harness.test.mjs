@@ -1166,7 +1166,7 @@ test('gallery harness loads all Studio templates from the TypeScript runtime', (
   const retained = JSON.parse(
     readFileSync(new URL('../config/retained-gallery-approved-batch.v1.json', import.meta.url), 'utf8'),
   );
-  const expectedCount = 98 + Object.keys(retained).length;
+  const expectedCount = 97 + Object.keys(retained).length;
   assert.equal(runtime.templates.length, expectedCount);
   const ids = new Set(runtime.templates.map((template) => template.id));
   assert.equal(ids.size, expectedCount);

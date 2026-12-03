@@ -45,7 +45,7 @@ test('coverage reads normalized delivery operations rather than source literals'
   for (const id of [
     'wan_vace_cinematic_text_to_video',
     'wan_vace_video_color_grade',
-    'wan_vace_masked_object_replace',
+    'wan_vace_amber_glass_stabilized',
     'wan_vace_outpaint_reframe',
     'wan_vace_grayscale_control',
     'wan_vace_video_to_video',
@@ -61,4 +61,18 @@ test('coverage reads normalized delivery operations rather than source literals'
     assert.equal(template.videoDelivery, 'native');
     assert.ok(!template.workflowBlocks?.includes('upscaler'), `${id}: retain native delivery`);
   }
+});
+
+test('Amber Glass ships the stabilized recipe and keeps the retired orbit definition for saved graphs', async () => {
+  const catalog = await server.ssrLoadModule('/src/studio/templates.ts');
+  const retiredId = 'wan_vace_masked_object_replace';
+  assert.equal(
+    [...templates, ...catalog.PLANNING_STUDIO_TEMPLATES].some(({ id }) => id === retiredId),
+    false,
+  );
+  assert.equal(
+    catalog.RETIRED_STUDIO_TEMPLATES.find(({ id }) => id === retiredId)?.example.lockedSettings.numFrames,
+    161,
+  );
+  assert.equal(templates.filter(({ id }) => id === 'wan_vace_amber_glass_stabilized').length, 1);
 });

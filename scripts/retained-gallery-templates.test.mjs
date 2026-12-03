@@ -147,7 +147,12 @@ test('retained Gallery recipes preserve the native graph identities and standalo
     assert.equal(exactness.getPromptSettingsHash(settings), reviewedCatalogLock.promptSettingsHash);
     if (recipe.inputSha256) assert.equal(exactness.getTemplateInputContractHash(template), undefined);
     const source = sources.get(`${template.modelType}|${template.mode}`);
-    const authored = published.find(({ id }) => id === recipe.sourceTaskTemplateId);
+    const authored = published.find(
+      (entry) =>
+        entry.id === recipe.sourceTaskTemplateId &&
+        entry.modelType === template.modelType &&
+        entry.mode === template.mode,
+    );
     const task = skeletons.find(({ id }) => id === recipe.sourceTaskTemplateId);
     assert.equal(source.id, recipe.sourceTaskTemplateId, recipe.workflowId);
     assert.deepEqual(source, authored ?? { ...task, taskContract: true });

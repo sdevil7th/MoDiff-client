@@ -7,6 +7,7 @@ export type TemplateQualityKind =
   | 'image_outpaint'
   | 'image_control'
   | 'image_layers'
+  | 'media_edit'
   | 'image_upscale'
   | 'depth_estimation'
   | 'text_generation'
@@ -241,6 +242,7 @@ const REQUIRED_SEMANTIC_GROUPS: Record<TemplateQualityKind, readonly TemplateSem
   image_outpaint: ['source_role', 'canvas_extension', 'continuity', 'visual_treatment'],
   image_control: ['control_structure', 'control_adherence', 'transformation', 'visual_treatment'],
   image_layers: ['source_role', 'layer_structure', 'layer_editability', 'preservation'],
+  media_edit: [],
   image_upscale: [],
   depth_estimation: [],
   text_generation: ['text_request'],
@@ -250,6 +252,12 @@ const REQUIRED_SEMANTIC_GROUPS: Record<TemplateQualityKind, readonly TemplateSem
 };
 
 export const BLANK_NEGATIVE_DECLARATIONS: readonly BlankNegativeDeclaration[] = [
+  {
+    id: 'builtin-video-audio-mix',
+    modelTypes: ['BuiltinVideoOperation'],
+    modes: ['video_to_video_with_audio'],
+    reason: 'Remuxing an existing video uses the picture and audio tracks directly.',
+  },
   {
     id: 'spandrel-image-upscale-no-negative-input',
     modelTypes: ['SpandrelImageUpscale'],
@@ -382,6 +390,8 @@ const NEGATIVE_CATEGORY_PATTERNS: Record<TemplateNegativeCategory, readonly RegE
 };
 
 export function classifyTemplateQualityKind(template: Pick<StudioTemplate, 'mode' | 'modelType'>): TemplateQualityKind {
+  if (template.modelType === 'BuiltinVideoOperation' && template.mode === 'video_to_video_with_audio')
+    return 'media_edit';
   if (template.mode === 'depth_estimation') return 'depth_estimation';
   if (template.mode === 'image_upscale') return 'image_upscale';
   if (template.mode === 'text_generation') return 'text_generation';
@@ -610,6 +620,12 @@ export function auditTemplateQuality(
         ]
       : [];
   const issues = [...layoutIssues, ...semanticIssues, ...negative.issues];
+  if (kind === 'media_edit' && (resolvedPrompt?.trim() || template.negativePrompt?.trim())) {
+    issues.push({
+      code: 'unsupported_prompt_input',
+      message: 'Editing the sound mix uses media inputs without prompts.',
+    });
+  }
   if (kind === 'depth_estimation' && (resolvedPrompt?.trim() || template.negativePrompt?.trim())) {
     issues.push({ code: 'unsupported_prompt_input', message: 'Depth estimation uses a source image without prompts.' });
   }

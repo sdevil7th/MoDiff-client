@@ -3123,6 +3123,15 @@
       "height": 576
     },
     {
+      "path": "template-gallery/inputs/subway-musician-guitar.v1.wav",
+      "size": 970830,
+      "sha256": "sha256:bytes:e7129ae76b655ce7414da941d918f9646e0a6b218fbf5a0403516944e6bc26f6",
+      "contentType": "audio/x-wav",
+      "purposes": [
+        "runtime"
+      ]
+    },
+    {
       "path": "template-gallery/inputs/subway-station-and-vehicle.v1.wav",
       "size": 968044,
       "sha256": "sha256:bytes:36708da21f13741835ddac6b464ebd61c746271854b331b7f5fae0b612cedbc6",
@@ -12578,9 +12587,9 @@
       "height": 1024
     }
   ],
-  "assetSetId": "sha256:canonical-json:3fa5e05c32bacfeb558a57bd7fb1db296b09139c414617bdd2cd2a769a4ebb53",
+  "assetSetId": "sha256:canonical-json:cdf7d20291dab1f05b0fc33824eed8c26f1f366a0c0cf8cfc85e25b7c808341d",
   "status": "ready",
-  "assetCount": 1300,
-  "totalBytes": 1337381531,
+  "assetCount": 1301,
+  "totalBytes": 1338352361,
   "missingAssets": []
 }

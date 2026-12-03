@@ -2964,6 +2964,11 @@ test('template prompt recipes are distinct, detailed, and not generic placeholde
       }
       continue;
     }
+    if (template.workflowBlockSettings?.retainedSoundMix) {
+      assert.deepEqual([template.prompt, template.negativePrompt], ['', '']);
+      assert.equal(templateQualityModule.auditTemplateQuality(template).passed, true);
+      continue;
+    }
     const backendDefaultPrompt =
       !template.prompt && template.executionSelection?.backendDefaultInputs?.includes('prompt');
     if (backendDefaultPrompt) {
@@ -3532,7 +3537,7 @@ test('Wan VACE execution pins the app-installed immutable model revision', () =>
 
 test('qualified Wan gallery proofs use native five-second shots without reducing recommended steps', () => {
   for (const template of [...templatesModule.STUDIO_TEMPLATES, ...templatesModule.PLANNING_STUDIO_TEMPLATES]) {
-    if (!template.id.startsWith('wan_')) continue;
+    if (!template.id.startsWith('wan_') || template.modelType === 'BuiltinVideoOperation') continue;
     if (template.example?.retainedVideoPreview) {
       // The Gallery can replay a reviewed native run with its original prompt.
       // All default Wan showcases still use the common negative prompt guard.
@@ -3552,9 +3557,11 @@ test('qualified Wan gallery proofs use native five-second shots without reducing
     'wan_vace_video_to_video',
   ];
   for (const id of ids) {
-    const template = [...templatesModule.STUDIO_TEMPLATES, ...templatesModule.PLANNING_STUDIO_TEMPLATES].find(
-      (item) => item.id === id,
-    );
+    const template = [
+      ...templatesModule.STUDIO_TEMPLATES,
+      ...templatesModule.PLANNING_STUDIO_TEMPLATES,
+      ...templatesModule.RETIRED_STUDIO_TEMPLATES,
+    ].find((item) => item.id === id);
     assert.ok(template, `${id} exists`);
     if (id === 'wan_vace_direct_text_to_video') {
       assert.equal(template.example.status, 'blocked', `${id} stays hidden after failed motion qualification`);
@@ -3566,7 +3573,11 @@ test('qualified Wan gallery proofs use native five-second shots without reducing
       assert.ok(!template.workflowBlocks.includes('video_sequence'), `${id} uses direct single-shot generation`);
       assert.ok(template.requiredBackendCapabilities.includes('modules.DiffusersVideo.Generate'));
     } else if (id === 'wan_vace_masked_object_replace') {
-      assert.equal(template.example.lockedSettings.numFrames, 161, `${id} keeps its accepted full-orbit proof`);
+      assert.equal(
+        template.example.lockedSettings.numFrames,
+        161,
+        `${id} preserves its historical full-orbit settings`,
+      );
     } else {
       assert.equal(template.example.lockedSettings.numFrames, 81, `${id} uses a native five-second motion window`);
     }
@@ -3581,7 +3592,7 @@ test('qualified Wan gallery proofs use native five-second shots without reducing
     assert.equal(template.example.lockedSettings.steps, expectedSteps, `${id} preserves the upstream quality recipe`);
   }
 
-  const wanTi2v = templatesModule.STUDIO_TEMPLATES.find((item) => item.id === 'wan_22_ti2v_5b_seed_vault');
+  const wanTi2v = templatesModule.HISTORICAL_SUBWAY_GENERATOR;
   assert.equal(
     wanTi2v.example.lockedSettings.steps,
     50,

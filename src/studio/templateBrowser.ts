@@ -75,7 +75,7 @@ export const TEMPLATE_BROWSER_CATEGORIES: Array<{ id: TemplateBrowserCategoryId;
 
 const TEMPLATE_DISPLAY_NAME_OVERRIDES: Partial<Record<StudioTemplate['id'], string>> = {
   low_vram: 'Quick Preview',
-  wan_22_ti2v_5b_seed_vault: 'Subway Musician · Compose the soundtrack',
+  wan_22_ti2v_5b_seed_vault: 'Subway Musician · Edit the sound mix',
   wan_ti2v_subway_musician: 'Subway Musician · Platform performance',
 };
 

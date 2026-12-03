@@ -28,7 +28,7 @@ import { inspectCurrentGraph, validateCurrentRun } from '../studio/runReadiness'
 import { prepareExecutionScope } from '../workflow/prepareExecutionScope';
 import { coordinateGraphRun } from '../studio/runCoordinator';
 import { applyHuggingFaceClusterRuntimeHints } from '../studio/huggingFaceClusterRuntime';
-import { PLANNING_STUDIO_TEMPLATES, STUDIO_TEMPLATES } from '../studio/templates';
+import { HISTORICAL_SUBWAY_GENERATOR, PLANNING_STUDIO_TEMPLATES, STUDIO_TEMPLATES } from '../studio/templates';
 import { hasTemplateOperationRecipe } from '../studio/templateOperationSelections';
 import { getFormDefaultsForMode } from '../studio/modelProfiles';
 import type { StudioTaskTemplateSkeleton } from '../studio/taskTemplateContracts';
@@ -232,7 +232,8 @@ async function applyTemplate(
   }
   // Explicit fixture for saved managed-workflow regressions. Fresh authoring
   // and Gallery harnesses always use the current selected operation recipe.
-  const template = legacyForTest ? { ...selected, executionSelection: undefined } : selected;
+  const historical = selected.workflowBlockSettings?.retainedSoundMix ? HISTORICAL_SUBWAY_GENERATOR : selected;
+  const template = legacyForTest ? { ...historical, executionSelection: undefined } : selected;
   await useNodesStore.getState().fetchStudioModelCapabilities();
 
   if (!useStudioStore.getState().workflowCanvasHydrated) {

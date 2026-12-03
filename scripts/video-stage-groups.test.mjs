@@ -174,7 +174,8 @@ before(async () => {
   starterParser = await server.ssrLoadModule('/src/workflow/operationStarterRequest.ts');
   drafts = await server.ssrLoadModule('/src/workflow/workflowDraft.ts');
   setupAdapters = await server.ssrLoadModule('/src/workflow/modelSetupAdapters.ts');
-  ({ STUDIO_TEMPLATES: templates } = await server.ssrLoadModule('/src/studio/templates.ts'));
+  const catalog = await server.ssrLoadModule('/src/studio/templates.ts');
+  templates = [catalog.HISTORICAL_SUBWAY_GENERATOR, ...catalog.STUDIO_TEMPLATES, ...catalog.RETIRED_STUDIO_TEMPLATES];
   secondaryStages = await server.ssrLoadModule('/src/studio/templateSecondaryStages.ts');
   const operations = contracts.parseOperationContracts(
     fixture.publicPayload.operationContracts,

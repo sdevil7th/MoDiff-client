@@ -977,7 +977,7 @@ test('native template browser creates every selected migration layout', async ({
     'wan_21_t2v_13b_seed_vault',
     'wan_vace_cinematic_text_to_video',
     'wan_vace_video_color_grade',
-    'wan_vace_masked_object_replace',
+    'wan_vace_amber_glass_stabilized',
     'wan_vace_outpaint_reframe',
     'wan_vace_grayscale_control',
     'wan_vace_video_to_video',

@@ -1,3 +1,4 @@
+import { readNativeTemplateReview } from './native-template-review.mjs';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -439,8 +440,13 @@ try {
   });
   const { STUDIO_MODEL_PROFILES } = await vite.ssrLoadModule('/src/studio/modelProfiles.ts');
   const { templateBackendNodeKeys } = await vite.ssrLoadModule('/src/studio/templateBackendCapabilities.ts');
-  const { getPromptSettingsHash, getTemplateLockHash, getTemplateLockedSettings, findManifestEntry } =
-    await vite.ssrLoadModule('/src/studio/templateExactness.ts');
+  const {
+    getPromptSettingsHash,
+    getTemplateLockHash,
+    getTemplateInputContractHash,
+    getTemplateLockedSettings,
+    findManifestEntry,
+  } = await vite.ssrLoadModule('/src/studio/templateExactness.ts');
   const retainedTemplateAssociations = await readReviewedBoundTemplateAssociations({
     approvalRoot: RETAINED_TEMPLATE_REVIEW_ROOT,
     vite,
@@ -486,13 +492,18 @@ try {
     if (verified) privateQualifications.set(manifest.id, verified);
   }
 
+  const nativeReviewRows = readJson(join(CLIENT_ROOT, 'config', 'native-template-reviews.v1.json')).reviews;
+  const replayByTemplate = new Map(nativeReviewRows.map((row) => [row.id, row]));
+  if (replayByTemplate.size !== nativeReviewRows.length) throw new Error('Duplicate native template review.');
   const privateByTemplate = new Map(privateReviews.map((review) => [review.sourceTemplateId, review]));
   const templates = STUDIO_TEMPLATES.map((template) => {
     const profile = STUDIO_MODEL_PROFILES[template.modelType];
     const artifactCatalogEntry = artifactByModel.get(template.modelType);
     const galleryEntry = galleryByTemplate.get(template.id);
     const proof = readLatestProof(galleryEntry);
-    const workflow = findCanonicalWorkflowRecord(workflowRecords, template);
+    const workflow = template.workflowBlockSettings?.retainedSoundMix
+      ? null
+      : findCanonicalWorkflowRecord(workflowRecords, template);
     const retainedRecipe = retainedRecipesByTemplate.get(template.id);
     const lockedSettings = getTemplateLockedSettings(template);
     const retainedReceipt = retainedRecipe
@@ -524,6 +535,14 @@ try {
     const galleryReceipt = receipt(template.id, galleryEntry, proof);
     const currentCatalogTemplateLockHash = getTemplateLockHash(template);
     const currentPromptSettingsHash = getPromptSettingsHash(lockedSettings);
+    const replay = readNativeTemplateReview({
+      backendRoot: BACKEND_ROOT,
+      template,
+      review: replayByTemplate.get(template.id),
+      lock: currentCatalogTemplateLockHash,
+      promptHash: currentPromptSettingsHash,
+      inputHash: getTemplateInputContractHash(template),
+    });
     const privateReview = privateByTemplate.get(template.id);
     const privateRun = privateQualifications.get(workflow?.manifest.id);
     const privateReceipt = exactPrivateTemplateReceipt({
@@ -548,6 +567,7 @@ try {
     const currentHistoricalEvidence = selectCurrentHistoricalEvidence(assessedHistoricalCandidates);
     const latestHistoricalEvidence = assessedHistoricalCandidates.at(-1) ?? null;
     const lastSuccessfulRun =
+      replay ??
       privateReceipt ??
       retainedReceipt ??
       (currentHistoricalEvidence
@@ -565,7 +585,13 @@ try {
         : null);
     const qualificationExemption = template.evidencePolicy === 'user_supplied' ? 'user_supplied_artifact' : null;
     const incompleteReceiptFields =
-      qualificationExemption || retainedReceipt ? [] : receiptMissingFields(lastSuccessfulRun);
+      qualificationExemption || retainedReceipt
+        ? []
+        : receiptMissingFields(lastSuccessfulRun).filter(
+            (field) =>
+              !(field === 'resourceCandidateId' && replay?.resourceMode === 'expert') &&
+              !(field === 'modelRevision' && replay && template.workflowBlockSettings?.retainedSoundMix),
+          );
     const galleryApproval = assessGalleryReleaseApproval(galleryEntry, {
       matchesCurrentRecipe: Boolean(
         findManifestEntry(template, {
@@ -579,19 +605,23 @@ try {
     const missingReleaseEvidence = qualificationExemption
       ? []
       : [
-          ...(graphHash ? [] : ['graph_hash']),
-          ...(modelRevision ? [] : ['exact_model_revision']),
+          ...(graphHash || replay?.graphHash ? [] : ['graph_hash']),
+          ...(modelRevision || (replay && template.workflowBlockSettings?.retainedSoundMix)
+            ? []
+            : ['exact_model_revision']),
           ...(lastSuccessfulRun ? [] : ['successful_real_run_receipt']),
           ...(!lastSuccessfulRun && latestHistoricalEvidence && !latestHistoricalEvidence.assessment.matches
             ? latestHistoricalEvidence.assessment.reasons.map((reason) => `qualification_receipt_${reason}`)
             : []),
           ...incompleteReceiptFields.map((field) => `qualification_receipt_${field}`),
-          ...(approvedGalleryExample || privateReceipt ? [] : ['approved_gallery_example']),
+          ...(approvedGalleryExample || privateReceipt || replay ? [] : ['approved_gallery_example']),
         ];
     const declaredBackendNodes = templateBackendNodeKeys(template);
     const backendNodes = workflow?.contract.backendNodes ?? declaredBackendNodes;
     assertBackendNodeKeys(backendNodes, backendNodeRegistry, template.id);
-    const artifactRequirements = requiredArtifacts(template, profile, artifactCatalogEntry);
+    const artifactRequirements = template.workflowBlockSettings?.retainedSoundMix
+      ? []
+      : requiredArtifacts(template, profile, artifactCatalogEntry);
     artifactRequirements.push(...qualificationModelArtifacts(lastSuccessfulRun?.modelRevision, artifactRequirements));
     return {
       id: template.id,
@@ -599,7 +629,7 @@ try {
       mode: template.mode,
       modelType: template.modelType,
       schemaHash: contractHash('template-schema-v1', schema),
-      graphHash,
+      graphHash: replay?.graphHash ?? graphHash,
       canonicalWorkflowId: workflow?.manifest.id ?? null,
       canonicalWorkflowPath: workflow?.manifest.graphPath ?? null,
       exactModelRevision: modelRevision,
@@ -618,7 +648,7 @@ try {
       defaultAssets: templateInputs(template, 'template'),
       userInputs: templateInputs(template, 'user'),
       downstreamGraphInputs: templateInputs(template, 'graph'),
-      resourceRecipes: resourceContract(profile, template),
+      resourceRecipes: template.workflowBlockSettings?.retainedSoundMix ? null : resourceContract(profile, template),
       outputContract: outputContract(template),
       lastSuccessfulRealRun: lastSuccessfulRun,
       historicalEvidence: latestHistoricalEvidence
@@ -632,11 +662,13 @@ try {
           }
         : null,
       qualificationReceiptMissingFields: incompleteReceiptFields,
-      ...(privateReceipt
-        ? { qualificationReceiptScope: privateRun.scope, preview: 'withheld' }
-        : retainedReceipt
-          ? { qualificationReceiptScope: retainedReceipt.evidenceMatch }
-          : {}),
+      ...(replay
+        ? { qualificationReceiptScope: replay.evidenceMatch }
+        : privateReceipt
+          ? { qualificationReceiptScope: privateRun.scope, preview: 'withheld' }
+          : retainedReceipt
+            ? { qualificationReceiptScope: retainedReceipt.evidenceMatch }
+            : {}),
       evidencePolicy: template.evidencePolicy ?? 'generated',
       qualificationExemption,
       releaseEligible: Boolean(qualificationExemption) || missingReleaseEvidence.length === 0,
@@ -649,7 +681,12 @@ try {
       const artifact = artifactByModel.get(manifest.modelType);
       const retainedRecipe = retainedRecipesByWorkflow.get(manifest.id);
       const authoring = canonicalAuthoring.find((row) => row.canonicalWorkflowId === manifest.id);
-      const namedTemplate = templates.find((template) => template.id === manifest.sourceTemplateId);
+      const namedTemplate = templates.find(
+        (template) =>
+          template.id === manifest.sourceTemplateId &&
+          (template.qualificationReceiptScope !== 'exact_reviewed_template_replay' ||
+            (template.modelType === manifest.modelType && template.canonicalWorkflowId === manifest.id)),
+      );
       const retainedSource = templates.find(
         (template) =>
           retainedRecipe &&

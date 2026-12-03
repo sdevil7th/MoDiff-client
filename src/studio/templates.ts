@@ -1232,7 +1232,7 @@ const TEMPLATE_PROMPTS: Array<[prompt: string, negativePrompt: string]> = [
     '色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走',
   ],
   [
-    'Continue exactly from the supplied fine-dining kitchen keyframe in one continuous five-second photoreal documentary shot. This is the final carrot-garnish cut for a composed root-vegetable course. Preserve the same adult chef, white jacket, dark apron, face, natural two-hand anatomy, one chef knife, one carrot, separated carrot rounds, walnut cutting board, white plate, folded towel, copper pans, stainless pass, camera height, lens and warm service light. Motion starts in the first frame: the chef keeps the guide hand in a safe curled claw grip and completes one slow controlled slicing action—the unchanged knife descends through the carrot, contacts the board, one new round separates cleanly, then the blade lifts slightly and holds. A stabilized close side camera slides slowly along the counter for the entire shot, creating visible foreground parallax while the chef shifts weight naturally. Keep five fingers per visible hand, one unchanged knife, one unchanged carrot, stationary plate, towel and background cookware, physically plausible contact and consistent shadows. No extra person, extra limb, extra utensil, repeated chopping, morphing food, cutaway, flambé, liquid splash, reflection figure, logo or writing.',
+    'A single uninterrupted five-second documentary shot continuing the supplied opening image, camera fixed in place. One chef, one rigid steel knife, one carrot. At the start the knife pauses above the carrot. Halfway through the chef makes exactly one deliberate downward stroke, separating one carrot slice. The chef then sets the knife flat on the board and lets go. During the last two seconds both empty hands rest still beside the board and the single separated slice stays visible. Keep the knife handle, blade, hands and cutting board consistent throughout. Warm natural kitchen lighting.',
     'deformity, deformed anatomy, deformed limbs, malformed hands, extra fingers, missing fingers, fused fingers, extra hand, extra arm, detached limb, changing face, identity drift, painting, illustration, animation, cartoon, game render, plastic CGI, low resolution, pixelation, excessive blur, static frame, frozen action, camera freeze, flicker, temporal jitter, warped knife, bending knife, duplicate knife, extra utensil, morphing carrot, fused slices, floating food, impossible contact, unsafe grip, abrupt camera jump, extra person, text, subtitle, logo, watermark',
   ],
   [
@@ -1506,6 +1506,94 @@ const QWEN_LOW_VRAM_TEMPLATE_SETTINGS: Partial<StudioTemplateLockedSettings> = {
   quantizationMode: 'none',
   autoOffload: true,
   offloadMode: QWEN_LOW_VRAM_OFFLOAD_MODE,
+};
+
+// Retain the original two-model recipe for saved generation workflows.
+const subwayGenerationRecipe: StudioTemplateSource = {
+  id: 'wan_22_ti2v_5b_seed_vault',
+  label: 'Wan 2.2 TI2V 5B — Music Video with ACE-Step: Subway Musician',
+  mode: 'text_to_video',
+  modelType: 'WanTI2VPipeline',
+  category: 'video_generation',
+  tags: ['wan 2.2', 'ace-step', 'text-to-video', 'music video', 'street musician', 'generated soundtrack'],
+  difficulty: 'intermediate',
+  inputRequirements: {},
+  inputBindings: [
+    {
+      id: 'station-sound-layer',
+      label: 'Station and passing vehicle sound layer',
+      mediaType: 'audio',
+      origin: 'template',
+      requiredAt: 'workflow_start',
+      field: 'referenceAudio',
+      defaultAssets: [
+        {
+          id: 'subway-station-and-vehicle-v1',
+          label: 'Station ambience with a passing vehicle',
+          mediaType: 'audio',
+          runtimePath: '/template-gallery/inputs/subway-station-and-vehicle.v1.wav',
+          runtimeSha256: 'sha256:bytes:36708da21f13741835ddac6b464ebd61c746271854b331b7f5fae0b612cedbc6',
+          fileName: 'station-and-vehicle.wav',
+        },
+      ],
+    },
+  ],
+  videoDelivery: 'native',
+  requiredBackendCapabilities: [
+    'modules.DiffusersVideo.LoadPipeline',
+    'modules.DiffusersVideo.Generate',
+    'modules.DiffusersAudio.LoadPipeline',
+    'modules.DiffusersAudio.Generate',
+    'modules.Audio.FitDuration',
+    'modules.Audio.Load',
+    'modules.Audio.MixLayer',
+    'modules.Video.ExportWithAudio',
+  ],
+  workflowBlocks: ['soundtrack'],
+  workflowBlockSettings: {
+    soundtrack: {
+      model: {
+        source: 'hub',
+        value: 'ACE-Step/acestep-v15-xl-turbo-diffusers',
+        revision: '200ba991ae448051e14b0183157e35c2d27c9fb0',
+      },
+      pipelineClass: 'AceStepPipeline',
+      prompt:
+        'Instrumental diegetic solo acoustic-guitar soundtrack matching existing subway footage. For the entire twelve seconds, perform forceful uninterrupted 84 BPM eighth-note down-up chord strumming on one warm steel-string acoustic guitar. Start the established strumming pattern immediately and keep its energy, tempo, and full-chord attack constant past ten seconds. Use a clear alternating downstroke-upstroke pick pattern, realistic pick attack, and natural fret noise, with no pauses or melodic detours. Do not cadence, resolve, decay, slow down, thin out, or stop early; the usable soundtrack will be cut from the middle of this continuous performance. Keep subtle station room ambience far beneath the guitar. No fingerpicking, arpeggio, lead melody, vocals, spoken words, drums, percussion, bass, band, synthesizer, applause, crowd cheering, fade-in, fade-out, or early ending.',
+      negativePrompt:
+        'fingerpicking, fingerpicked riff, arpeggio, arpeggiated guitar, lead guitar, lead melody, guitar solo, single-note melody, sparse picking, gentle picking, vocals, singing, speech, drums, percussion, bass guitar, full band, synthesizer, electronic beat, applause, crowd cheering, silence, pause, breakdown, cadence, final chord, early resolution, early decay, early ending, long intro, fade-in, fade-out, clipping, abrupt cutoff',
+      durationSeconds: 12,
+      steps: 8,
+      guidanceScale: 1,
+      seed: 1684710282,
+      bpm: 84,
+      keyscale: 'E minor',
+      timesignature: '4/4',
+      soundLayer: { levelDb: 0, startSeconds: 0 },
+      audioFit: {
+        sourceStartSeconds: 1,
+        sourceDurationSeconds: 121 / 24,
+        targetDurationSeconds: 121 / 24,
+        delaySeconds: 4 / 24,
+        targetSampleRate: 48000,
+        fadeInSeconds: 0.008,
+        fadeOutSeconds: 0.12,
+      },
+    },
+  },
+  vramEstimate:
+    'About 32 GB resident BF16 on the qualified Radeon host; smaller systems require a qualified Diffusers offload recipe',
+  runtimeEstimate:
+    'Estimated about 3 hr 45 min for the official 50-step Wan shot plus under one minute for ACE-Step and muxing',
+  description:
+    'Generate the subway performance, fit the ACE-Step guitar to the picture, and mix in station ambience and a passing vehicle before exporting the MP4.',
+  presetId: 'wan_ti2v_quality',
+  example: videoExample(
+    898471028164125,
+    'Estimated about 3 hr 45 min on the qualified Radeon 8060S host',
+    { width: 1280, height: 704, numFrames: 121, fps: 24, steps: 50, guidanceScale: 5, shift: 8 },
+    { frames: 121, durationSeconds: 5.04, requiresAudio: true },
+  ),
 };
 
 const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
@@ -3688,14 +3776,50 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
   },
   {
     id: 'wan_22_ti2v_5b_seed_vault',
-    label: 'Wan 2.2 TI2V 5B — Music Video with ACE-Step: Subway Musician',
-    mode: 'text_to_video',
-    modelType: 'WanTI2VPipeline',
-    category: 'video_generation',
-    tags: ['wan 2.2', 'ace-step', 'text-to-video', 'music video', 'street musician', 'generated soundtrack'],
+    label: 'Built-in Video Operations — Edit the sound mix: Subway Musician',
+    mode: 'video_to_video_with_audio',
+    modelType: 'BuiltinVideoOperation',
+    category: 'video_edit',
+    tags: ['sound mix', 'guitar', 'passing vehicle', 'street musician', 'Wan', 'ACE-Step'],
     difficulty: 'intermediate',
-    inputRequirements: {},
+    inputRequirements: { sourceVideo: true, sourceAudio: true, referenceAudio: true },
     inputBindings: [
+      {
+        id: 'subway-picture',
+        label: 'Approved subway performance',
+        mediaType: 'video',
+        origin: 'template',
+        requiredAt: 'workflow_start',
+        field: 'sourceVideo',
+        defaultAssets: [
+          {
+            id: 'subway-picture-v1',
+            label: 'Approved subway performance',
+            mediaType: 'video',
+            runtimePath: '/template-gallery/showcases/subway-musician-passing-vehicle.v1.mp4',
+            runtimeSha256: 'sha256:bytes:024695fa17ad234093b043d3e679e9156f4da4822c707674bb1ebc37a30e6665',
+            fileName: 'subway-performance.mp4',
+          },
+        ],
+      },
+      {
+        id: 'subway-guitar',
+        label: 'Isolated guitar',
+        mediaType: 'audio',
+        origin: 'template',
+        requiredAt: 'workflow_start',
+        field: 'sourceAudio',
+        defaultAssets: [
+          {
+            id: 'subway-guitar-v1',
+            label: 'Isolated guitar',
+            mediaType: 'audio',
+            runtimePath: '/template-gallery/inputs/subway-musician-guitar.v1.wav',
+            runtimeSha256: 'sha256:bytes:e7129ae76b655ce7414da941d918f9646e0a6b218fbf5a0403516944e6bc26f6',
+            fileName: 'subway-guitar.wav',
+          },
+        ],
+      },
       {
         id: 'station-sound-layer',
         label: 'Station and passing vehicle sound layer',
@@ -3717,60 +3841,34 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
     ],
     videoDelivery: 'native',
     requiredBackendCapabilities: [
-      'modules.DiffusersVideo.LoadPipeline',
-      'modules.DiffusersVideo.Generate',
-      'modules.DiffusersAudio.LoadPipeline',
-      'modules.DiffusersAudio.Generate',
-      'modules.Audio.FitDuration',
+      'modules.Video.Load',
       'modules.Audio.Load',
+      'modules.Audio.TrimPad',
       'modules.Audio.MixLayer',
-      'modules.Video.ExportWithAudio',
+      'modules.Video.MuxAudioAsset',
     ],
-    workflowBlocks: ['soundtrack'],
     workflowBlockSettings: {
-      soundtrack: {
-        model: {
-          source: 'hub',
-          value: 'ACE-Step/acestep-v15-xl-turbo-diffusers',
-          revision: '200ba991ae448051e14b0183157e35c2d27c9fb0',
-        },
-        pipelineClass: 'AceStepPipeline',
-        prompt:
-          'Instrumental diegetic solo acoustic-guitar soundtrack matching existing subway footage. For the entire twelve seconds, perform forceful uninterrupted 84 BPM eighth-note down-up chord strumming on one warm steel-string acoustic guitar. Start the established strumming pattern immediately and keep its energy, tempo, and full-chord attack constant past ten seconds. Use a clear alternating downstroke-upstroke pick pattern, realistic pick attack, and natural fret noise, with no pauses or melodic detours. Do not cadence, resolve, decay, slow down, thin out, or stop early; the usable soundtrack will be cut from the middle of this continuous performance. Keep subtle station room ambience far beneath the guitar. No fingerpicking, arpeggio, lead melody, vocals, spoken words, drums, percussion, bass, band, synthesizer, applause, crowd cheering, fade-in, fade-out, or early ending.',
-        negativePrompt:
-          'fingerpicking, fingerpicked riff, arpeggio, arpeggiated guitar, lead guitar, lead melody, guitar solo, single-note melody, sparse picking, gentle picking, vocals, singing, speech, drums, percussion, bass guitar, full band, synthesizer, electronic beat, applause, crowd cheering, silence, pause, breakdown, cadence, final chord, early resolution, early decay, early ending, long intro, fade-in, fade-out, clipping, abrupt cutoff',
-        durationSeconds: 12,
-        steps: 8,
-        guidanceScale: 1,
-        seed: 1684710282,
-        bpm: 84,
-        keyscale: 'E minor',
-        timesignature: '4/4',
-        soundLayer: { levelDb: 0, startSeconds: 0 },
-        audioFit: {
-          sourceStartSeconds: 1,
-          sourceDurationSeconds: 121 / 24,
-          targetDurationSeconds: 121 / 24,
-          delaySeconds: 4 / 24,
-          targetSampleRate: 48000,
-          fadeInSeconds: 0.008,
-          fadeOutSeconds: 0.12,
-        },
-      },
+      retainedSoundMix: { durationSeconds: 121 / 24, sampleRate: 48000, levelDb: 0, startSeconds: 0 },
     },
-    vramEstimate:
-      'About 32 GB resident BF16 on the qualified Radeon host; smaller systems require a qualified Diffusers offload recipe',
-    runtimeEstimate:
-      'Estimated about 3 hr 45 min for the official 50-step Wan shot plus under one minute for ACE-Step and muxing',
+    vramEstimate: 'Runs on CPU',
+    runtimeEstimate: 'A few seconds after the three source files are available',
     description:
-      'Generate the subway performance, fit the ACE-Step guitar to the picture, and mix in station ambience and a passing vehicle before exporting the MP4.',
-    presetId: 'wan_ti2v_quality',
-    example: videoExample(
-      898471028164125,
-      'Estimated about 3 hr 45 min on the qualified Radeon 8060S host',
-      { width: 1280, height: 704, numFrames: 121, fps: 24, steps: 50, guidanceScale: 5, shift: 8 },
-      { frames: 121, durationSeconds: 5.04, requiresAudio: true },
-    ),
+      'Adjust the passing vehicle against the isolated guitar and export the original picture with your mix. Open the original Wan and ACE-Step workflow to generate a new performance.',
+    presetId: 'video_balanced',
+    predictability: {
+      lockReason: 'The three source files and mix settings determine the result.',
+      exactnessNotes: ['The original picture is copied and the mixed audio is encoded for MP4.'],
+      deterministicSettings: {},
+    },
+    example: {
+      mediaType: 'video',
+      status: 'unverified',
+      lockedSeed: 0,
+      lockedSettings: { resourceMode: 'expert' },
+      modelRevision: 'builtin',
+      runtimeEstimate: 'A few seconds',
+      expectedOutput: { width: 1280, height: 704, frames: 121, durationSeconds: 121 / 24, requiresAudio: true },
+    },
   },
   {
     id: 'wan_22_i2v_seed_vault',
@@ -3962,10 +4060,11 @@ function withVideoDeliveryWorkflow(template: StudioTemplateSource, index: number
   const normalized = withTemplateRecipeDefaults(
     {
       ...template,
-      executionSelection:
-        IMAGE_TEMPLATE_EXECUTION_SELECTIONS[template.id] ??
-        AUDIO_TEMPLATE_EXECUTION_SELECTIONS[template.id] ??
-        VIDEO_TEMPLATE_EXECUTION_SELECTIONS[template.id],
+      executionSelection: template.workflowBlockSettings?.retainedSoundMix
+        ? undefined
+        : (IMAGE_TEMPLATE_EXECUTION_SELECTIONS[template.id] ??
+          AUDIO_TEMPLATE_EXECUTION_SELECTIONS[template.id] ??
+          VIDEO_TEMPLATE_EXECUTION_SELECTIONS[template.id]),
       inputBindings: [
         ...(template.inputBindings ?? []).filter((binding) => binding.origin !== 'template'),
         ...generatedInputBindings.filter(
@@ -3974,7 +4073,7 @@ function withVideoDeliveryWorkflow(template: StudioTemplateSource, index: number
         ...explicitTemplateInputBindings,
       ],
     },
-    TEMPLATE_PROMPTS[index]!,
+    template.workflowBlockSettings?.retainedSoundMix ? ['', ''] : TEMPLATE_PROMPTS[index]!,
     index,
   );
   if (!normalized.outputKinds?.includes('video')) return normalized;
@@ -4008,6 +4107,11 @@ function withVideoDeliveryWorkflow(template: StudioTemplateSource, index: number
     },
   };
 }
+
+export const HISTORICAL_SUBWAY_GENERATOR = withVideoDeliveryWorkflow(
+  subwayGenerationRecipe,
+  BASE_STUDIO_TEMPLATES.findIndex((template) => template.id === subwayGenerationRecipe.id),
+);
 
 const TWO_CONTROL_RADIO_PROMPT =
   'An original studio product photograph of one compact ceramic field radio on a pale limestone plinth. Its warm ivory glazed body has a flat top and smooth sides. All user controls are on the front: exactly two circular brass knobs arranged vertically in a narrow strip at the far left, beside one dark woven speaker grille. No controls on the top or sides, and no other knobs, buttons, switches, gauges or badges. Show the radio in front three-quarter view with generous negative space, soft daylight from the left, realistic grounded contact shadows and fine ceramic, brass, woven fabric and limestone texture. Unbranded, quiet neutral background and restrained colors. No people, logos or readable text.';
@@ -5281,8 +5385,15 @@ export const PLANNING_STUDIO_TEMPLATES: StudioTemplate[] = NORMALIZED_STUDIO_TEM
   (template) => template.example?.status === 'blocked',
 );
 
+// Preserve historical template and input identities for saved documents.
+export const RETIRED_STUDIO_TEMPLATES = NORMALIZED_STUDIO_TEMPLATES.filter(
+  (template) => template.id === 'wan_vace_masked_object_replace',
+);
+
 export const STUDIO_TEMPLATES: StudioTemplate[] = [
-  ...NORMALIZED_STUDIO_TEMPLATES.filter((template) => template.example?.status !== 'blocked'),
+  ...NORMALIZED_STUDIO_TEMPLATES.filter(
+    (template) => template.example?.status !== 'blocked' && !RETIRED_STUDIO_TEMPLATES.includes(template),
+  ),
   ...RETAINED_GALLERY_TEMPLATES,
 ];
 

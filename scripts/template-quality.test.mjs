@@ -179,6 +179,7 @@ test('the complete catalog audits authored prompts and reports backend defaults 
       'image_outpaint',
       'image_control',
       'image_layers',
+      'media_edit',
       'image_upscale',
       'depth_estimation',
       'text_generation',
@@ -187,6 +188,17 @@ test('the complete catalog audits authored prompts and reports backend defaults 
       'audio',
     ]),
   );
+});
+
+test('editing a retained sound mix accepts media and rejects conditioning prompts', () => {
+  const mix = templatesModule.STUDIO_TEMPLATES.find((item) => item.id === 'wan_22_ti2v_5b_seed_vault');
+  const audit = qualityModule.auditTemplateQuality(mix);
+  assert.equal(audit.kind, 'media_edit');
+  assert.equal(audit.passed, true);
+  for (const field of ['prompt', 'negativePrompt']) {
+    const result = qualityModule.auditTemplateQuality({ ...mix, [field]: 'Play the guitar louder.' });
+    assert.ok(result.issues.some((issue) => issue.code === 'unsupported_prompt_input'));
+  }
 });
 
 test('depth, upscale, and text audits follow the input contracts of their own tasks', () => {

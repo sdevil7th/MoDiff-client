@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "assetSetId": "sha256:canonical-json:3fa5e05c32bacfeb558a57bd7fb1db296b09139c414617bdd2cd2a769a4ebb53",
+  "assetSetId": "sha256:canonical-json:cdf7d20291dab1f05b0fc33824eed8c26f1f366a0c0cf8cfc85e25b7c808341d",
   "records": [
     {
       "path": "template-gallery/ace_step_audio_continuation.wav",
@@ -7734,6 +7734,30 @@
       "humanApprovalPacketSHA256": "a7a2ce4e3e9bdfddcd33a4f3c2a7df0b69c0e815eef0493a9f0a748acf1716b8",
       "publicationBasis": "Maintainer approved the exact files and confirmed redistribution rights for the scoped saved cases with model terms retained.",
       "provenanceTemplateId": "stable_video_lighthouse_headland"
+    },
+    {
+      "path": "template-gallery/inputs/subway-musician-guitar.v1.wav",
+      "sha256": "sha256:bytes:e7129ae76b655ce7414da941d918f9646e0a6b218fbf5a0403516944e6bc26f6",
+      "publishDecision": "approved",
+      "holdReason": null,
+      "creatorOrRightsholder": "MoDiff project maintainers, as confirmed by workspace maintainer",
+      "creationMethod": "Isolated instrumental ACE-Step guitar decoded from the retained original performance",
+      "sourceUrl": "https://huggingface.co/ACE-Step/acestep-v15-xl-turbo-diffusers",
+      "sourceRevision": "200ba991ae448051e14b0183157e35c2d27c9fb0",
+      "sourceLicense": "Maintainer-authorized generated performance; recorded model terms retained",
+      "modelTerms": [
+        "ACE-Step/acestep-v15-xl-turbo-diffusers: MIT; https://huggingface.co/ACE-Step/acestep-v15-xl-turbo-diffusers/tree/200ba991ae448051e14b0183157e35c2d27c9fb0",
+        "Wan-AI/Wan2.2-TI2V-5B-Diffusers: Apache-2.0; https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers/tree/b8fff7315c768468a5333511427288870b2e9635"
+      ],
+      "aiGenerated": true,
+      "humanLikenessConsent": "not-applicable",
+      "marks": [],
+      "requiredAttribution": [],
+      "assetLicense": "Apache-2.0",
+      "reviewedBy": "MoDiff workspace maintainer",
+      "reviewedAt": "2026-12-03",
+      "humanApprovalPacketSHA256": "5dde57986a501fa1942e5ece0d70ec03fc4947595e08aa823dfc07161d75b57c",
+      "provenanceTemplateId": "wan_22_ti2v_5b_seed_vault"
     },
     {
       "path": "template-gallery/inputs/subway-station-and-vehicle.v1.wav",

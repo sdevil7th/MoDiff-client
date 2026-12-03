@@ -18,7 +18,12 @@ const server = await createServer({
   appType: 'custom',
 });
 const exactness = await server.ssrLoadModule('/src/studio/templateExactness.ts');
-const { STUDIO_TEMPLATES: templates } = await server.ssrLoadModule('/src/studio/templates.ts');
+const {
+  STUDIO_TEMPLATES: activeTemplates,
+  RETIRED_STUDIO_TEMPLATES: retiredTemplates,
+  HISTORICAL_SUBWAY_GENERATOR,
+} = await server.ssrLoadModule('/src/studio/templates.ts');
+const templates = [...activeTemplates, ...retiredTemplates];
 test.after(() => server.close());
 
 const manifest = JSON.parse(readFileSync(resolve(root, 'public/template-gallery/manifest.json'), 'utf8'));
@@ -109,7 +114,8 @@ test('all reconciled records reproduce their original locks and preserve histori
     const recipe = exactness.findHistoricalTemplateRecipe(template, manifest);
     assert.equal(recipe?.entry, entry, record.templateId);
     assert.equal(exactness.getTemplateLockHash(recipe.template, entry.modelRevision), record.bindings.templateLockHash);
-    assert.equal(exactness.getTemplateLockHash(template, entry.modelRevision), record.currentTemplateLockHash);
+    const generation = template.workflowBlockSettings?.retainedSoundMix ? HISTORICAL_SUBWAY_GENERATOR : template;
+    assert.equal(exactness.getTemplateLockHash(generation, entry.modelRevision), record.currentTemplateLockHash);
     assert.equal(exactness.findManifestEntry(template, manifest), undefined);
     assert.equal(record.currentGraphExecutionProved, false);
     if (record.creator.executionSelection) {

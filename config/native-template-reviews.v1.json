@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "reviews": [
+    {
+      "id": "wan_22_i2v_seed_vault",
+      "media": "88ee8de5d250647155e155645a107139c6f6cf27154b0d1c10a6b924b422ff2f",
+      "evidence": "b41b8d802c61fdee186e662d45cc7779f152c361c4212b89b7a7d16bd114fe2c",
+      "templateLock": "tpl_545d6d6e",
+      "promptHash": "ps_cedcf50b",
+      "inputContract": null,
+      "graph": "sha256:canonical-graph-v1:696fca6c9acbe35a236dc0316b73c2af9023a7aeeab77d4c66e8744a2c6ea361",
+      "modelRevision": "Wan-AI/Wan2.2-I2V-A14B-Diffusers@596658fd9ca6b7b71d5057529bbf319ecbc61d74",
+      "decision": "approved_private"
+    },
+    {
+      "id": "wan_22_ti2v_5b_seed_vault",
+      "media": "4af69dad493143b35234b7fc0ddaee589e20f6fc7c2f5726efc3f6f3bc8ef9c8",
+      "evidence": "4e9c50d1fa6228305b93a88b3c5055cfc568e6ffcb4132abde76ab7134c49734",
+      "templateLock": "tpl_61947b6a",
+      "promptHash": "ps_910c83ba",
+      "inputContract": "tic_10f988ba",
+      "graph": "sha256:canonical-graph-v1:2827ecd0075205d1fd363615a8ea7922d434f557c89e16b8f04385d31c37d1ce",
+      "modelRevision": null,
+      "decision": "approved_private"
+    }
+  ]
+}

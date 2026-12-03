@@ -1647,3 +1647,13 @@ expectation is retained in the pre-registration declaration. Petal changes and
 limited motion remain accepted visual limitations, not flawless geometry claims.
 
 For integrated FLUX Canny and Depth image edits, a resource comparison locks the source and guide separately to the original `Image.Load` outputs, their distinct sampler sockets and their byte hashes. The resource reader checks the editor's actual input decodes, effective controls, immutable checkpoint and terminal preview. Both families use the same underlying Diffusers editor class. Their checkpoint and workflow identifiers distinguish them. A disk-group comparison also records the fresh loader's transformer and second text-encoder scratch files on disk during the measured task.
+
+### Retained picture and editable sound
+
+Subway Musician opens the approved performance, isolated guitar and station ambience as three pinned inputs. The default edit fits the guitar to the picture, mixes the station track at its recorded level and copies the video stream into the export. Adjust the level on **Mix sound layer** to change the station and vehicle sound independently. **Open original Wan and ACE-Step workflow** opens the generation recipe. The Gallery continues to display the previously published master.
+
+The Templates browser lists the stabilized Amber Glass replacement. Existing saved graphs still use their original node and input identifiers.
+
+### Private template runs
+
+The release checker can associate a private export with its exact authoring recipe. It verifies the input files, the graph exported from the canvas, the executed graph, the completed native task, the reviewed output bytes and the current recipe settings. The public review index contains hashes. Run records and media stay in the private qualification workspace. A missing workspace leaves the template open on that machine. An editable sound mix provides template evidence only. Model workflow and hardware qualification use their own receipts.

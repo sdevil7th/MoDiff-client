@@ -64,7 +64,12 @@ import { getTemplateReadiness, type TemplateReadinessResult } from '../studio/te
 import { resolveTemplateInputs } from '../studio/templateInputs';
 import { createWorkflowFromTemplate } from '../studio/templateWorkflow';
 import { isPlanningOnlyTemplate } from '../studio/templateCreationPolicy';
-import { getPreset, PLANNING_STUDIO_TEMPLATES, STUDIO_TEMPLATES } from '../studio/templates';
+import {
+  getPreset,
+  HISTORICAL_SUBWAY_GENERATOR,
+  PLANNING_STUDIO_TEMPLATES,
+  STUDIO_TEMPLATES,
+} from '../studio/templates';
 import { acknowledgementRequiredForTemplate } from '../studio/modelUsagePolicies';
 import { resolveStudioResourceForm } from '../studio/resourcePlanner';
 import { useModelUsageTermsGate } from '../studio/useModelUsageTerms';
@@ -1090,6 +1095,12 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
                   runtimeEstimate={runtimeEstimateForTemplate(selectedTemplate)}
                   requiresTermsReview={templateNeedsTermsReview(selectedTemplate)}
                   template={selectedTemplate}
+                  onOpenGenerator={
+                    selectedTemplate.id === HISTORICAL_SUBWAY_GENERATOR.id &&
+                    selectedTemplate.workflowBlockSettings?.retainedSoundMix
+                      ? () => requestCreateFromTemplate(HISTORICAL_SUBWAY_GENERATOR)
+                      : undefined
+                  }
                   onBack={() => setSelectedTemplateId(null)}
                   onCreate={() => {
                     requestCreateFromTemplate(selectedTemplate);
@@ -1340,6 +1351,7 @@ function TemplateRecipeDetail({
   installingRepo,
   manifest,
   previewStatus,
+  onOpenGenerator,
   onBack,
   onCreate,
   onInstallRepo,
@@ -1356,6 +1368,7 @@ function TemplateRecipeDetail({
   installingRepo: string | null;
   manifest: TemplateGalleryManifest | null;
   previewStatus: RecipePreviewStatus;
+  onOpenGenerator?: () => void;
   onBack: () => void;
   onCreate: () => void;
   onInstallRepo: (repoId: string, repair?: boolean, selection?: { revision?: string; files?: string[] }) => void;
@@ -1460,6 +1473,11 @@ function TemplateRecipeDetail({
           />
         ) : (
           <RecipePreviewPlaceholder status={previewStatus} />
+        )}
+        {onOpenGenerator && (
+          <ModiffButton disabled={disabled} onClick={onOpenGenerator}>
+            Open original Wan and ACE-Step workflow
+          </ModiffButton>
         )}
         {edited && (
           <a className="text-xs text-modiff-blue underline" href={edited.recordPath} target="_blank" rel="noreferrer">

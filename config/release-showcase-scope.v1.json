@@ -4,7 +4,7 @@
   "name": "Registered showcase preview without AMD-cloud backlog",
   "dataset": {
     "repository": "sourav-das/modiff-template-gallery",
-    "revision": "84e6289cd46e0a8b9534619b14e6961e80dc0962"
+    "revision": "1067ae476a2491705fd3fe0b342554edb6eb46dc"
   },
   "originalCampaign": {
     "total": 89,
@@ -1240,5 +1240,5 @@
       "countedAsComplete": false
     }
   ],
-  "profileHash": "sha256:canonical-json:c634bbbcf324aa0b45f4ac39d8e456e51f894db5c9fdfe2d980702efc686a134"
+  "profileHash": "sha256:canonical-json:56bf744c7f9395937b9e68f5a2d7b5e337abc8f85e1547c1bb643d80a4de2912"
 }

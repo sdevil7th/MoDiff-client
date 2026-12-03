@@ -4,7 +4,7 @@ import { retainedVideoPreviewMatches } from './retainedVideoPreview';
 import { coerceStudioTemplateId } from './outputContracts';
 import templateGalleryContract from './templateGalleryContract.json';
 import { resolveTemplateAssetUrl } from './templateAssets';
-import { getPreset } from './templates';
+import { getPreset, HISTORICAL_SUBWAY_GENERATOR } from './templates';
 import type {
   StudioFormState,
   StudioTemplate,
@@ -337,6 +337,7 @@ export function getTemplateLockHash(
 ) {
   const workflowLock =
     template.workflowBlocks?.length ||
+    template.workflowBlockSettings?.retainedSoundMix ||
     template.workflowBlockSettings?.encodingInputs ||
     template.workflowBlockSettings?.videoPromptWindows
       ? {
@@ -513,6 +514,8 @@ export function findHistoricalTemplateRecipe(
   manifest: TemplateGalleryManifest | null | undefined,
   options: { requireCardPreview?: boolean } = {},
 ) {
+  if (template.workflowBlockSettings?.retainedSoundMix && template.id === HISTORICAL_SUBWAY_GENERATOR.id)
+    template = HISTORICAL_SUBWAY_GENERATOR;
   if (!template.executionSelection || !manifest || manifest.schemaVersion !== 2) return undefined;
   for (const record of historicalSelectionRecords) {
     if (record.templateId !== template.id) continue;

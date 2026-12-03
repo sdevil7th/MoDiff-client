@@ -195,6 +195,23 @@ export async function createTemplateOperationWorkflow(
   context: WorkflowOperationContext = captureWorkflowOperationContext(),
 ) {
   assertWorkflowOperationContext(context);
+  const mix = template.workflowBlockSettings?.retainedSoundMix;
+  if (mix) {
+    const previous = structuredClone(useFlowStore.getState().toObject());
+    const [{ createRetainedSoundMix }, { commitOperationGraph, operationGraphSignature }] = await Promise.all([
+      import('./retainedSoundMix'),
+      import('../workflow/operationGraphTransaction'),
+    ]);
+    if (template.requiredBackendCapabilities?.some((key) => !useNodesStore.getState().nodesRegistry[key]))
+      await useNodesStore.getState().fetchNodes();
+    assertWorkflowOperationContext(context);
+    const graph = createRetainedSoundMix(mix, form, useNodesStore.getState().nodesRegistry);
+    commitOperationGraph(graph, context, operationGraphSignature(previous), 'Create editable sound mix');
+    useStudioStore.getState().clearGraphBinding();
+    useStudioStore.getState().saveActiveWorkflowTab(true);
+    advanceWorkflowOperationContext(context);
+    return { warnings: [] as string[] };
+  }
   const selection = template.executionSelection;
   if (
     !selection ||

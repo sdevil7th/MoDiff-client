@@ -1,9 +1,12 @@
 import type { StudioMode, StudioTemplate, StudioTemplateExecutionSelection, StudioTemplateId } from './types';
 
 /** Route fresh media templates through their exact backend-owned recipe. */
-export function hasTemplateOperationRecipe(template: Pick<StudioTemplate, 'executionSelection' | 'example'>) {
+export function hasTemplateOperationRecipe(
+  template: Pick<StudioTemplate, 'executionSelection' | 'example' | 'workflowBlockSettings'>,
+) {
   return Boolean(
-    template.executionSelection && ['image', 'audio', 'video'].includes(template.example?.mediaType ?? ''),
+    template.workflowBlockSettings?.retainedSoundMix ||
+    (template.executionSelection && ['image', 'audio', 'video'].includes(template.example?.mediaType ?? '')),
   );
 }
 

@@ -1478,6 +1478,7 @@ export type StudioTemplateLoraSettings = {
 };
 
 export type StudioTemplateWorkflowBlockSettings = {
+  retainedSoundMix?: { durationSeconds: number; sampleRate: number; levelDb: number; startSeconds: number };
   /** Fresh graph only: bounded JSON arrays wired to declared encoding inputs. */
   encodingInputs?: { role: StudioGraphRole; values: Record<string, number[]> };
   /** Fresh graph only: initial settings for a generator that declares prompt windows. */

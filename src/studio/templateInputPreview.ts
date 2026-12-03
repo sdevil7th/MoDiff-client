@@ -1,7 +1,7 @@
 import { resolveTemplateAssetUrl } from './templateAssets';
-import { PLANNING_STUDIO_TEMPLATES, STUDIO_TEMPLATES } from './templates';
+import { PLANNING_STUDIO_TEMPLATES, RETIRED_STUDIO_TEMPLATES, STUDIO_TEMPLATES } from './templates';
 
-const BUNDLED_INPUT_ASSETS = [...STUDIO_TEMPLATES, ...PLANNING_STUDIO_TEMPLATES]
+const BUNDLED_INPUT_ASSETS = [...STUDIO_TEMPLATES, ...PLANNING_STUDIO_TEMPLATES, ...RETIRED_STUDIO_TEMPLATES]
   .flatMap((template) => template.inputBindings ?? [])
   .flatMap((binding) => (binding.origin === 'template' ? binding.defaultAssets : []))
   .filter((asset) => Boolean(asset.fileName?.trim()));
