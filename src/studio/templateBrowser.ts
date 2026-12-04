@@ -316,7 +316,7 @@ const CATEGORY_FEATURES: Record<TemplateBrowserCategoryId, StudioTemplate['id']>
   'getting-started': 'z_image_quick_concept',
   image: MOUNTAIN_LANDSCAPE,
   edit: 'qwen_product_relight',
-  control: 'qwen_layered_sunset_and_peaks',
+  control: 'flux_control_canny',
   video: 'wan_a14b_cloudbreak_over_the_ridges',
   audio: 'minimax_music3_chamber_pop',
   text: 'janus_reykjavik_travel_note',

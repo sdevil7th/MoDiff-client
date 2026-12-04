@@ -4726,6 +4726,7 @@ test('category features and model choices come from the visible recipes and thei
     assert.ok(rows.includes(featured), category);
     if (['all', 'recommended', 'image'].includes(category)) assert.equal(featured.id, 'lumina2_larch_on_glacial_pond');
     if (category === 'audio') assert.equal(featured.id, 'minimax_music3_chamber_pop');
+    if (category === 'control') assert.equal(featured.id, 'flux_control_canny');
     if (rows.length > 1) {
       const other = rows.find((item) => item !== featured);
       assert.equal(

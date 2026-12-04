@@ -14203,6 +14203,13 @@ test('template categories feature current outputs and searchable model choices l
   const image = browser.getByTestId('template-browser-card-minimax_h3_image_old_town_cat');
   await expect(image).toBeVisible();
   await expect(browser.locator('article')).toHaveCount(1);
+  await browser.getByTestId('template-browser-category-control').click();
+  const architecture = browser.getByTestId('template-browser-card-flux_control_canny');
+  await expect(browser.locator('article').first()).toHaveAttribute(
+    'data-testid',
+    'template-browser-card-flux_control_canny',
+  );
+  await expect(architecture).toHaveAttribute('data-featured', 'true');
   await browser.getByTestId('template-browser-category-audio').click();
   const song = browser.getByTestId('template-browser-card-minimax_music3_chamber_pop');
   await expect(song).toHaveAttribute('data-featured', 'true');
