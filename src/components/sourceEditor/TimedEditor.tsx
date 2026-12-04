@@ -2,13 +2,16 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import config from '../../../app.config';
 import { requestJson } from '../../utils/requestJson';
 import { fileBackedMediaPreviewUrl } from '../../studio/outputUtils';
-import { ModiffCheckbox, ModiffFieldShell, ModiffInput, StudioButton } from '../../ui';
+import { ModiffCheckbox, ModiffDisclosure, ModiffFieldShell, ModiffInput, StudioButton } from '../../ui';
 import type { EditorProps } from './types';
 import { Choice, Numeric } from './Fields';
 import { VideoRegions } from './VideoRegions';
+import { VideoFraming } from './VideoFraming';
 import { AudioLayers } from './AudioLayers';
 
 type WindowInfo = {
+  width?: number;
+  height?: number;
   motionTracking?: boolean;
   startSeconds: number;
   endSeconds: number;
@@ -36,6 +39,12 @@ export function TimedEditor({ source, recipe, change }: EditorProps) {
   const video = recipe.kind === 'video';
   const [showSpectrum, setShowSpectrum] = useState(false);
   const [speed, setSpeed] = useState('1');
+  const [snapMode, setSnapMode] = useState('zero'),
+    [snapStatus, setSnapStatus] = useState('');
+  const snapRequest = useRef<AbortController | null>(null);
+  const currentEdit = useRef(recipe);
+  currentEdit.current = recipe;
+  useEffect(() => () => snapRequest.current?.abort(), [source]);
   const [dragRange, setDragRange] = useState<[number, number] | null>(null);
   const drag = useRef<{ start: number; x: number } | null>(null);
   const url = source
@@ -93,6 +102,41 @@ export function TimedEditor({ source, recipe, change }: EditorProps) {
     if (player.current && Number.isFinite(t)) {
       player.current.currentTime = Math.min(Math.max(t, 0), duration);
       setPosition(player.current.currentTime);
+    }
+  };
+  const snapBoundary = async (side: 'start' | 'end') => {
+    if (!source) return;
+    snapRequest.current?.abort();
+    const controller = new AbortController();
+    snapRequest.current = controller;
+    const at = side === 'start' ? recipe.start : end;
+    const radius = snapMode === 'zero' ? 0.012 : 0.1;
+    const query = new URLSearchParams({
+      file: source,
+      track: 'audio',
+      bins: '1',
+      start: String(Math.max(0, at - radius)),
+      span: String(radius * 2),
+      target: String(at),
+      snap: snapMode,
+    });
+    setSnapStatus('');
+    try {
+      const { snapTime } = await requestJson<{ snapTime: number | null }>(
+        config.serverAddress + '/media/timeline?' + query,
+        { signal: controller.signal, timeoutMs: 35000 },
+      );
+      if (controller.signal.aborted || currentEdit.current !== recipe) return;
+      if (snapTime === null || (side === 'start' ? snapTime >= end : snapTime <= recipe.start)) {
+        setSnapStatus('No matching boundary nearby. The selection is unchanged.');
+        return;
+      }
+      change({ ...recipe, [side]: snapTime });
+      seek(snapTime);
+      setSnapStatus((side === 'start' ? 'In' : 'Out') + ' moved to ' + snapTime.toFixed(5) + ' s.');
+    } catch (err) {
+      if (!controller.signal.aborted)
+        setSnapStatus(err instanceof Error ? err.message : 'Could not inspect this boundary.');
     }
   };
   const move = (direction: -1 | 1) => {
@@ -157,6 +201,9 @@ export function TimedEditor({ source, recipe, change }: EditorProps) {
             {...mediaProps}
             className="w-full"
           />
+        )}
+        {video && info?.width && info?.height && (
+          <VideoFraming width={info.width} height={info.height} recipe={recipe} change={change} />
         )}
         {info && (
           <>
@@ -352,6 +399,29 @@ export function TimedEditor({ source, recipe, change }: EditorProps) {
           change={(n) => change({ ...recipe, end: n })}
         />
         <StudioButton onClick={() => change({ ...recipe, end: position })}>Mark out at playhead</StudioButton>
+        {!video && (
+          <ModiffDisclosure
+            className="rounded-modiff-panel border border-modiff-border p-2"
+            label="Snap a sound boundary"
+          >
+            <div className="mt-2 grid gap-2">
+              <Choice
+                label="Find on channel 1"
+                value={snapMode}
+                values={[
+                  ['zero', 'Nearest zero crossing'],
+                  ['attack', 'Nearby sound onset'],
+                ]}
+                change={setSnapMode}
+              />
+              <div className="flex flex-wrap gap-2">
+                <StudioButton onClick={() => void snapBoundary('start')}>Snap in point</StudioButton>
+                <StudioButton onClick={() => void snapBoundary('end')}>Snap out point</StudioButton>
+              </div>
+              {snapStatus && <p role="status">{snapStatus}</p>}
+            </div>
+          </ModiffDisclosure>
+        )}
         <ModiffFieldShell label="Range name">
           <ModiffInput
             aria-label="Range name"

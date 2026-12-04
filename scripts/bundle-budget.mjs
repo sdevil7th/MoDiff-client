@@ -769,7 +769,10 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
   288 +
   288 +
   114 +
-  11568;
+  11568 +
+  // The port label can open the connected source editor. Only the trigger and
+  // its typed-role check enter startup (403 compressed bytes in the largest chunk).
+  416;
 // Shared icons initialize in graph-vendor, avoiding an entry/lazy-panel cycle
 // that captured undefined tab icons and crashed cold production startup. The
 // Earlier startup measured 589.1 KiB. Shared Block crossing, explicit movement,
@@ -1093,7 +1096,8 @@ const MAX_STARTUP_GZIP_BYTES =
   288 +
   288 +
   115 +
-  11563;
+  11563 +
+  416;
 // Deferred surfaces are measured separately so code splitting cannot hide an
 // unbounded feature bundle. These ceilings leave room for the reviewed dialogs
 // and catalog tools while preventing either one oversized deferred chunk or
@@ -1379,7 +1383,10 @@ const MAX_DEFERRED_GZIP_BYTES =
   864 +
   1561 +
   194 +
-  600;
+  600 +
+  // The source editor, portable backups and connected-source dialog together
+  // measure 15,073 compressed bytes. Their entry points add the remaining wiring.
+  15.125 * 1024;
 
 const STATIC_MODULE_REFERENCE =
   /\b(?:import(?=\s|["'{*])(?!\s*\()|export(?=\s|["'{*]))[^;]*?["'](\.\/[^"'?]+\.js)(?:\?v=[0-9a-f]{16})?["']/g;
@@ -1466,6 +1473,9 @@ const publicAsset = ({ file, rawBytes, gzipBytes }) => ({ file, rawBytes, gzipBy
 const publicAssets = assets.map(publicAsset);
 const startupAssets = assets.filter((asset) => startupNames.has(asset.name));
 const deferredAssets = assets.filter((asset) => !startupNames.has(asset.name));
+for (const name of ['SourceEditor.js', 'SourceBackup.js', 'ConnectedSourceEditor.js']) {
+  if (startupNames.has(name)) failures.push(`${name} must stay outside application startup`);
+}
 const entries = entryNames.map((name) => assetByName.get(name)).filter(Boolean);
 const entry = entries[0] ? publicAsset(entries[0]) : null;
 const largestStartupAsset = startupAssets[0] ? publicAsset(startupAssets[0]) : null;

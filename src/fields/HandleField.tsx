@@ -3,7 +3,7 @@
 import { Position, useUpdateNodeInternals } from '@xyflow/react';
 import { useShallow } from 'zustand/react/shallow';
 import { FieldProps } from '../components/NodeContent';
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import fieldAction, { consumeAutomaticSignalFieldActionSuppression, relaySignal } from '../utils/fieldAction';
 import { dataTypeClass, normalizeDataType } from '../utils/dataTypeCategory';
 import { FieldFrame } from '../ui';
@@ -19,6 +19,10 @@ import {
 import { componentStyles } from '../theme/componentPortRole';
 import { useFlowStore } from '../stores/useFlowStore';
 import { GraphTypedHandle } from '../ui/GraphTypedHandle';
+import { GraphControlButton } from '../ui/GraphControls';
+import { isSourceFileField } from '../components/sourceEditor/sourceField';
+
+const ConnectedSourceEditor = lazy(() => import('../components/sourceEditor/ConnectedSourceEditor'));
 
 export default function HandleField(props: FieldProps) {
   const type = props.fieldType === 'output' ? 'source' : 'target';
@@ -46,6 +50,20 @@ export default function HandleField(props: FieldProps) {
     }),
   );
   const connected = incoming ? edgeAppearance(incoming, source, node) : undefined;
+  const [editSource, setEditSource] = useState(false);
+  const canEditSource =
+    source &&
+    !props.disabled &&
+    !source.data.params?.file?.disabled &&
+    isSourceFileField(
+      source.data.module,
+      source.data.action,
+      'file',
+      source.data.params?.file?.fieldOptions?.sourceEditor,
+    ) &&
+    ['edit_mask', 'structure_guide', 'mask_video', 'guide_video', 'first_frame', 'last_frame'].includes(
+      incoming?.sourceHandle ?? '',
+    );
   const visualType = connected?.type ?? props.connectionType ?? props.dataType;
   const componentRole = connected?.role ?? handleComponentRole(node, fieldKey);
   const handleColor = portColor(visualType, componentRole);
@@ -143,8 +161,27 @@ export default function HandleField(props: FieldProps) {
           )}
           title={labelTitle}
         >
-          {props.label}
+          {canEditSource ? (
+            <GraphControlButton
+              className="nodrag max-w-full truncate text-left underline decoration-dotted underline-offset-2"
+              aria-label={'Edit connected source for ' + props.label}
+              title={'Edit connected source for ' + props.label}
+              onClick={(e) => {
+                e.stopPropagation();
+                setEditSource(true);
+              }}
+            >
+              {props.label}
+            </GraphControlButton>
+          ) : (
+            props.label
+          )}
         </div>
+      )}
+      {editSource && (
+        <Suspense fallback={null}>
+          <ConnectedSourceEditor destination={nodeId} input={fieldKey} close={() => setEditSource(false)} />
+        </Suspense>
       )}
     </FieldFrame>
   );

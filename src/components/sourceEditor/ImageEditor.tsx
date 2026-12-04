@@ -18,10 +18,17 @@ type Picture = {
     canvas_guide?: string;
   };
 };
-export function ImageEditor({ recipe, source, change }: EditorProps) {
+export function ImageEditor({
+  recipe,
+  source,
+  change,
+  initialTool,
+}: EditorProps & { initialTool?: 'region' | 'guide' }) {
   const [picture, setPicture] = useState<Picture>();
   const [error, setError] = useState('');
-  const [layer, setLayer] = useState('paint');
+  const [layer, setLayer] = useState(
+    initialTool === 'guide' ? 'guide' : initialTool === 'region' ? (recipe.regions[0]?.id ?? 'paint') : 'paint',
+  );
   const [chosenTool, setTool] = useState('brush');
   const [width, setWidth] = useState(12);
   const [color, setColor] = useState<string>(pixelColours.ink);

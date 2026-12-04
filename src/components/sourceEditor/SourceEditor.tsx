@@ -14,11 +14,13 @@ import { newRecipe, type Revision, type Kind, type Recipe } from './types';
 export default function SourceEditor({
   kind,
   file,
+  initialImageTool,
   onClose,
   onApply,
 }: {
   kind: Kind | 'record';
   file: string | null;
+  initialImageTool?: 'region' | 'guide';
   onClose: () => void;
   onApply: (file: string) => void;
 }) {
@@ -200,7 +202,7 @@ export default function SourceEditor({
               }}
             />
           ) : kind === 'image' ? (
-            <ImageEditor source={source} recipe={recipe} change={change} />
+            <ImageEditor source={source} recipe={recipe} change={change} initialTool={initialImageTool} />
           ) : recipe.stills ? (
             <>
               <StillSequence recipe={recipe} change={change} draw={() => setDrawingFrame(true)} />

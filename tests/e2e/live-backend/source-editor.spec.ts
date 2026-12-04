@@ -83,19 +83,49 @@ test('a Source Image can draw, expose a protected mask and guide, and reopen its
   const dialog = page.getByRole('dialog', { name: 'Draw sketch' });
   await expect(dialog.getByAltText('Source pixels')).toBeVisible({ timeout: 90000 });
   const surface = dialog.getByLabel('Draw on the source');
-  const draw = async () => {
+  const draw = async (points: number[][]) => {
     const b = await surface.boundingBox();
     if (!b) throw new Error('Canvas missing');
-    await page.mouse.move(b.x + b.width * 0.2, b.y + b.height * 0.2);
+    await page.mouse.move(b.x + b.width * points[0]![0]!, b.y + b.height * points[0]![1]!);
     await page.mouse.down();
-    await page.mouse.move(b.x + b.width * 0.6, b.y + b.height * 0.7, { steps: 6 });
+    for (const [x, y] of points.slice(1)) await page.mouse.move(b.x + b.width * x!, b.y + b.height * y!, { steps: 4 });
     await page.mouse.up();
   };
-  await draw();
+  await draw([
+    [0.12, 0.57],
+    [0.29, 0.29],
+    [0.39, 0.44],
+    [0.5, 0.22],
+    [0.83, 0.59],
+  ]);
+  await draw([
+    [0.12, 0.67],
+    [0.32, 0.62],
+    [0.46, 0.63],
+    [0.67, 0.59],
+    [0.84, 0.63],
+  ]);
+  await draw([
+    [0.3, 0.77],
+    [0.3, 0.55],
+    [0.43, 0.44],
+    [0.56, 0.55],
+    [0.56, 0.77],
+    [0.3, 0.77],
+  ]);
+  await draw([
+    [0.42, 0.77],
+    [0.42, 0.65],
+    [0.47, 0.65],
+    [0.47, 0.77],
+  ]);
   await dialog.getByRole('button', { name: 'Add region' }).click();
   await dialog.getByRole('button', { name: 'Drawing tool', exact: true }).click();
   await page.getByRole('option', { name: 'Find object in a box', exact: true }).click();
-  await draw();
+  await draw([
+    [0.28, 0.41],
+    [0.59, 0.81],
+  ]);
   await expect(dialog.getByRole('button', { name: 'Clear object estimate' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Structure guide', exact: true }).click();
   await expect(dialog.getByAltText('Structure guide')).toBeVisible();
@@ -147,6 +177,26 @@ test('a Source Image can draw, expose a protected mask and guide, and reopen its
       }),
     )
     .toContain('edit_mask');
+  const editFromWire = page.getByRole('button', { name: 'Edit connected source for Image or latents', exact: true });
+  await editFromWire.click();
+  const fromDestination = page.getByRole('dialog', { name: 'Edit image and guides' });
+  await expect(fromDestination.getByRole('button', { name: 'Region 1', exact: true })).toBeVisible();
+  await expect(fromDestination.getByRole('button', { name: 'Clear object estimate' })).toBeVisible();
+  await fromDestination.getByRole('button', { name: 'Cancel' }).click();
+  await expect(editFromWire).toBeVisible();
+  const readFile = () =>
+    page.evaluate(async (nodeId) => {
+      const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
+      return useFlowStore.getState().getParam(nodeId, 'file', 'value');
+    }, id);
+  const previous = await readFile();
+  await editFromWire.click();
+  await fromDestination.getByLabel('Region name').fill('Roof and door');
+  await fromDestination.getByRole('button', { name: 'Apply to source' }).click();
+  await expect(fromDestination).toHaveCount(0);
+  await expect.poll(readFile).not.toEqual(previous);
+  await page.keyboard.press('Control+z');
+  await expect.poll(readFile).toEqual(previous);
 });
 
 for (const kind of ['audio', 'video'] as const) {
@@ -166,11 +216,18 @@ for (const kind of ['audio', 'video'] as const) {
         '-v',
         'error',
         '-y',
-        ...(kind === 'video' ? ['-f', 'lavfi', '-i', 'testsrc2=size=320x180:rate=24:duration=2'] : []),
+        ...(kind === 'video'
+          ? [
+              '-f',
+              'lavfi',
+              '-i',
+              "color=c=0x303d4e:s=320x180:r=24:d=2,drawbox=x=0:y=116:w=320:h=64:c=0x92816a:t=fill,drawbox=x=35:y=50:w=50:h=66:c=0x778f8b:t=fill,drawbox=x=40:y=56:w=40:h=54:c=0xc4d6b2:t=fill[room];color=c=0xd69148:s=38x42:r=24:d=2[box];[room][box]overlay=x='95+45*t':y=86:shortest=1",
+            ]
+          : []),
         '-f',
         'lavfi',
         '-i',
-        'sine=frequency=440:sample_rate=48000:duration=2',
+        'aevalsrc=0.35*sin(2*PI*330*t)*(0.24+0.76*exp(-9*(t-0.36*floor(t/0.36))))|0.17*sin(2*PI*495*t)*(0.4+0.6*exp(-5*(t-0.5*floor(t/0.5)))):s=48000:d=2',
         ...(kind === 'video' ? ['-c:v', 'libx264', '-c:a', 'aac'] : []),
         file,
       ]);
@@ -229,15 +286,41 @@ for (const kind of ['audio', 'video'] as const) {
       await dialog.getByLabel('Range name').fill('Middle passage');
       await dialog.getByRole('button', { name: 'Save selection as range' }).click();
       if (kind === 'audio') {
+        await dialog.getByText('Snap a sound boundary', { exact: true }).click();
+        await dialog.getByRole('button', { name: 'Snap in point' }).click();
+        await expect(dialog.getByRole('status').filter({ hasText: /In moved to/ })).toBeVisible();
         await dialog.getByRole('button', { name: 'Range action' }).click();
         await page.getByRole('option', { name: 'Silence range', exact: true }).click();
         await expect(dialog.getByRole('img', { name: 'Waveform channel 1' })).toBeVisible();
       } else {
         await dialog.getByRole('checkbox', { name: 'Output opening and closing frames' }).click();
         await expect(dialog.getByRole('checkbox', { name: 'Keep picture and sound linked' })).toBeChecked();
+        await dialog.getByText('Clip framing', { exact: true }).click();
+        await dialog.getByRole('spinbutton', { name: 'Crop left (%)' }).fill('10');
+        await dialog.getByRole('spinbutton', { name: 'Crop left (%)' }).press('Tab');
+        await dialog.getByRole('button', { name: 'Rotate picture' }).click();
+        await page.getByRole('option', { name: '90° clockwise', exact: true }).click();
+        await dialog.getByRole('button', { name: 'Add object region' }).click();
+        await dialog.getByRole('button', { name: 'Correction shape' }).click();
+        await page.getByRole('option', { name: 'Freehand outline' }).click();
+        const overlay = dialog.getByLabel('Clip region overlay', { exact: true });
+        await overlay.scrollIntoViewIfNeeded();
+        const bounds = (await overlay.boundingBox())!;
+        const px = (v: number) => bounds.x + bounds.width * v,
+          py = (v: number) => bounds.y + bounds.height * v;
+        await page.mouse.move(px(0.365), py(0.475));
+        await page.mouse.down();
+        await page.mouse.move(px(0.485), py(0.475), { steps: 4 });
+        await page.mouse.move(px(0.485), py(0.71), { steps: 4 });
+        await page.mouse.move(px(0.365), py(0.71), { steps: 4 });
+        await page.mouse.up();
+        await expect(overlay.locator('polygon[aria-label="Object 1"]')).toBeVisible();
       }
       await dialog.getByLabel('Cue name').fill('Entry');
       await dialog.getByRole('button', { name: 'Place cue at playhead' }).click();
+      if (kind === 'video') {
+        await dialog.getByLabel('Source clip', { exact: true }).scrollIntoViewIfNeeded();
+      }
       await page.screenshot({ path: testInfo.outputPath(kind + '-editor.png'), animations: 'disabled' });
       await dialog.getByRole('button', { name: 'Preview edit' }).click();
       await expect(dialog.getByLabel('Edited result')).toBeVisible();
@@ -247,6 +330,11 @@ for (const kind of ['audio', 'video'] as const) {
       await expect(dialog.getByLabel('Out (s)', { exact: true })).toHaveValue('1.5');
       await expect(dialog.getByRole('button', { name: /^Entry ·/ })).toBeVisible();
       await expect(dialog.getByRole('button', { name: /^Middle passage ·/ })).toBeVisible();
+      if (kind === 'video') {
+        await dialog.getByText('Clip framing', { exact: true }).click();
+        await expect(dialog.getByRole('spinbutton', { name: 'Crop left (%)' })).toHaveValue('10');
+        await expect(dialog.getByRole('button', { name: 'Rotate picture' })).toHaveText('90° clockwise');
+      }
       await dialog.getByRole('button', { name: 'Cancel' }).click();
       if (kind === 'video') {
         await card.getByRole('button', { name: 'Create clip from stills' }).click();

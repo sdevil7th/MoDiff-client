@@ -1,7 +1,9 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { Choice } from './Fields';
+import { Choice, Numeric } from './Fields';
 import { ModiffFieldShell, ModiffInput, ModiffCheckbox, StudioButton } from '../../ui';
 import type { Recipe } from './types';
+import { sampleContour } from './sourceContour';
+import type { Point } from './types';
 export type Rect = [number, number, number, number];
 export type VideoRegion = {
   id: string;
@@ -9,19 +11,22 @@ export type VideoRegion = {
   role: 'edit' | 'protect';
   interpolate: boolean;
   followMotion?: boolean;
-  keys: { time: number; rect: Rect | null }[];
+  grow?: number;
+  feather?: number;
+  keys: { time: number; rect: Rect | null; contour?: number[] }[];
 };
-function rectAt(region: VideoRegion, time: number): Rect | null {
+function rectAt(region: VideoRegion, time: number): number[] | null {
   const keys = region.keys;
   const after = keys.findIndex((k) => k.time > time + 0.0000001);
   const index = (after === -1 ? keys.length : after) - 1;
   if (index < 0) return null;
   const current = keys[index]!,
-    rect = current.rect,
-    next = keys[index + 1];
-  if (!rect || !region.interpolate || !next?.rect) return rect;
+    rect = current.contour ?? current.rect,
+    next = keys[index + 1],
+    nextShape = next?.contour ?? next?.rect;
+  if (!rect || !region.interpolate || !next || !nextShape || rect.length !== nextShape.length) return rect;
   const ratio = Math.max(0, Math.min(1, (time - current.time) / (next.time - current.time)));
-  return rect.map((v, i) => v + (next.rect![i]! - v) * ratio) as Rect;
+  return rect.map((v, i) => v + (nextShape[i]! - v) * ratio);
 }
 export function VideoRegions({
   children,
@@ -42,17 +47,19 @@ export function VideoRegions({
 }) {
   const [drawing, setDrawing] = useState(false),
     [selected, setSelected] = useState('');
-  const [draft, setDraft] = useState<Rect | null>(null),
+  const [tool, setTool] = useState('box'),
+    path = useRef<Point[]>([]);
+  const [draft, setDraft] = useState<number[] | null>(null),
     start = useRef<[number, number] | null>(null);
   const regions = recipe.videoRegions ?? [],
     region = regions.find((r) => r.id === selected) ?? regions[0];
   const put = (next: VideoRegion) =>
     change({ ...recipe, videoRegions: regions.map((r) => (r.id === next.id ? next : r)) });
-  const anchor = (rect: Rect | null) => {
+  const anchor = (rect: Rect | null, contour?: number[]) => {
     if (!region) return;
     put({
       ...region,
-      keys: [...region.keys.filter((k) => Math.abs(k.time - time) > 0.000001), { time, rect }].sort(
+      keys: [...region.keys.filter((k) => Math.abs(k.time - time) > 0.000001), { time, rect, contour }].sort(
         (a, b) => a.time - b.time,
       ),
     });
@@ -64,21 +71,37 @@ export function VideoRegions({
       Math.max(0, Math.min(1, (event.clientY - b.top) / b.height)),
     ];
   };
-  const box = (r: Rect, label: string, protect: boolean) => (
-    <rect
-      key={label}
-      aria-label={label}
-      x={Math.min(r[0], r[2]) * 1000}
-      y={Math.min(r[1], r[3]) * 1000}
-      width={Math.abs(r[2] - r[0]) * 1000}
-      height={Math.abs(r[3] - r[1]) * 1000}
-      fill="none"
-      stroke={protect ? 'var(--color-hf-yellow)' : 'var(--color-modiff-text)'}
-      strokeWidth={2}
-      vectorEffect="non-scaling-stroke"
-      strokeDasharray={protect ? '7 4' : undefined}
-    />
-  );
+  const shape = (points: number[], label: string, protect: boolean) => {
+    if (points.length !== 4)
+      return (
+        <polygon
+          key={label}
+          aria-label={label}
+          fill="none"
+          stroke={protect ? 'var(--color-hf-yellow)' : 'var(--color-modiff-text)'}
+          strokeWidth={2}
+          vectorEffect="non-scaling-stroke"
+          strokeDasharray={protect ? '7 4' : undefined}
+          points={points.map((v) => v * 1000).join(' ')}
+        />
+      );
+    const r = points as Rect;
+    return (
+      <rect
+        key={label}
+        aria-label={label}
+        x={Math.min(r[0], r[2]) * 1000}
+        y={Math.min(r[1], r[3]) * 1000}
+        width={Math.abs(r[2] - r[0]) * 1000}
+        height={Math.abs(r[3] - r[1]) * 1000}
+        fill="none"
+        stroke={protect ? 'var(--color-hf-yellow)' : 'var(--color-modiff-text)'}
+        strokeWidth={2}
+        vectorEffect="non-scaling-stroke"
+        strokeDasharray={protect ? '7 4' : undefined}
+      />
+    );
+  };
   return (
     <>
       <div className="flex justify-center bg-modiff-bg">
@@ -97,14 +120,27 @@ export function VideoRegions({
               e.currentTarget.setPointerCapture(e.pointerId);
               const p = point(e);
               start.current = p;
+              path.current = [p];
               setDraft([...p, ...p]);
             }}
             onPointerMove={(e) => {
-              if (start.current && e.isPrimary) setDraft([...start.current, ...point(e)]);
+              if (!start.current || !e.isPrimary) return;
+              const p = point(e);
+              if (tool === 'freehand') {
+                if (path.current.length < 2048) path.current.push(p);
+                setDraft(path.current.flat());
+              } else setDraft([...start.current, ...p]);
             }}
             onPointerUp={(e) => {
               if (!start.current || !e.isPrimary) return;
-              anchor([...start.current, ...point(e)]);
+              if (tool === 'freehand') {
+                const contour = sampleContour([...path.current, point(e)]);
+                if (contour) {
+                  const xs = contour.filter((_, i) => i % 2 === 0),
+                    ys = contour.filter((_, i) => i % 2 === 1);
+                  anchor([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], contour);
+                }
+              } else anchor([...start.current, ...point(e)]);
               start.current = null;
               setDraft(null);
               setDrawing(false);
@@ -116,12 +152,24 @@ export function VideoRegions({
             }}
           >
             {regions.map((r) => {
-              const rect = r.followMotion
-                ? r.keys.find((k) => Math.abs(k.time - time) < 0.0001)?.rect
-                : rectAt(r, time);
-              return rect ? box(rect, r.name, r.role === 'protect') : null;
+              const key = r.keys.find((k) => Math.abs(k.time - time) < 0.0001);
+              const current = r.followMotion ? (key?.contour ?? key?.rect) : rectAt(r, time);
+              return current ? shape(current, r.name, r.role === 'protect') : null;
             })}
-            {draft && box(draft, 'New anchor', false)}
+            {draft && shape(draft, 'New anchor', false)}
+            {recipe.framing && (
+              <rect
+                aria-label="Retained crop"
+                fill="none"
+                stroke="var(--color-hf-yellow)"
+                strokeDasharray="6 3"
+                vectorEffect="non-scaling-stroke"
+                x={(recipe.framing.left ?? 0) * 10}
+                y={(recipe.framing.top ?? 0) * 10}
+                width={Math.max(0, 100 - (recipe.framing.left ?? 0) - (recipe.framing.right ?? 0)) * 10}
+                height={Math.max(0, 100 - (recipe.framing.top ?? 0) - (recipe.framing.bottom ?? 0)) * 10}
+              />
+            )}
           </svg>
         </div>
       </div>
@@ -157,6 +205,15 @@ export function VideoRegions({
       {region && (
         <div className="grid gap-2 rounded-modiff-panel border border-modiff-border p-2 sm:grid-cols-2">
           <Choice label="Object" value={region.id} values={regions.map((r) => [r.id, r.name])} change={setSelected} />
+          <Choice
+            label="Correction shape"
+            value={tool}
+            values={[
+              ['box', 'Box'],
+              ['freehand', 'Freehand outline'],
+            ]}
+            change={setTool}
+          />
           <ModiffFieldShell label="Object name">
             <ModiffInput value={region.name} onChange={(e) => put({ ...region, name: e.target.value })} />
           </ModiffFieldShell>
@@ -184,6 +241,19 @@ export function VideoRegions({
               Draw an anchor inside the selected range. Choose Preview edit to inspect the moving mask and any gaps.
             </p>
           )}
+          <Numeric
+            label="Grow or shrink edge (px)"
+            min={-32}
+            max={32}
+            value={region.grow ?? 0}
+            change={(grow) => put({ ...region, grow })}
+          />
+          <Numeric
+            label="Feather edge (px)"
+            max={128}
+            value={region.feather ?? 0}
+            change={(feather) => put({ ...region, feather })}
+          />
           <StudioButton
             onClick={() => {
               pause();

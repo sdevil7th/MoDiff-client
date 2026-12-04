@@ -24,6 +24,9 @@ export type Region = {
   invert: boolean;
 };
 export type Recipe = {
+  framing?: Partial<Record<'left' | 'right' | 'top' | 'bottom' | 'width' | 'height' | 'rotation', number>> & {
+    fit?: 'contain' | 'cover';
+  };
   stills?: { file: string; frames: number; name: string }[];
   fps?: number;
   expand?: Partial<Record<'left' | 'right' | 'top' | 'bottom', number>>;

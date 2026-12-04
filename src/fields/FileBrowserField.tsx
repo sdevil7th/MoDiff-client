@@ -7,6 +7,7 @@ import { FieldProps } from '../components/NodeContent';
 
 import { FolderOpen, X } from 'lucide-react';
 import config from '../../app.config';
+import { isSourceFileField } from '../components/sourceEditor/sourceField';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import InputField from './InputField';
 import { SourceVideoPlayer } from './SourceVideoPlayer';
@@ -82,12 +83,7 @@ export default function FileBrowserField(props: FieldProps) {
   const allowImages = allowedFieldTypes.includes('image');
   const allowVideos = allowedFieldTypes.includes('video');
   const allowAudio = allowedFieldTypes.includes('audio');
-  const sourceModule = props.module?.replace(/^modules\./, '');
-  const sourceTools =
-    props.fieldOptions?.sourceEditor === true ||
-    (props.fieldKey === 'file' &&
-      ((props.action === 'Load' && ['Image', 'Audio', 'Video'].includes(sourceModule ?? '')) ||
-        (sourceModule === 'MediaSource' && ['ReadLocalMedia', 'LocalMedia'].includes(props.action))));
+  const sourceTools = isSourceFileField(props.module, props.action, props.fieldKey, props.fieldOptions?.sourceEditor);
   const [edit, setEdit] = useState<{ kind: EditKind; file: string | null; snapshot: string } | null>(null);
   const editSource = (kind: EditKind, file: string | null = null) =>
     setEdit({ kind, file, snapshot: JSON.stringify(currentValuesRef.current) });
