@@ -14,6 +14,8 @@ export type Stroke = {
   subtract: boolean;
 };
 export type Region = {
+  objectBox?: [Point, Point];
+  objectMarks?: { point: Point; role: 'include' | 'exclude' }[];
   id: string;
   name: string;
   role: 'edit' | 'protect';

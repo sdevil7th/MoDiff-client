@@ -2,8 +2,54 @@ import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import type { Page } from '@playwright/test';
 
 test.setTimeout(300000);
+
+test('packaged Media Input restores an editable backup on a second worker', async ({ browser }, testInfo) => {
+  const first = process.env.MODIFF_PACKAGED_SOURCE_URL;
+  const second = process.env.MODIFF_PORTABLE_SOURCE_URL;
+  test.skip(!first || !second || process.env.MODIFF_NODE_UX_ISOLATED !== '1', 'Needs two isolated packaged workers');
+  const newSource = async (page: Page, url: string) => {
+    page.setDefaultTimeout(30000);
+    const launcher = page.getByTestId('task-launcher');
+    await page.addLocatorHandler(launcher, () => launcher.getByRole('button', { name: 'Close', exact: true }).click());
+    await page.goto(url);
+    await expect(page.getByRole('button', { name: 'Node library', exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Node library', exact: true }).click();
+    await page.getByTestId('stage-add-media-input').click();
+    return page.locator('.react-flow__node').filter({ hasText: 'Media Input' }).first();
+  };
+  const a = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  const b = await browser.newContext({ viewport: { width: 1100, height: 800 } });
+  try {
+    const src = await a.newPage(),
+      dst = await b.newPage();
+    const input = await newSource(src, first!);
+    await input.getByRole('button', { name: 'Draw sketch' }).click();
+    const editor = src.getByRole('dialog', { name: 'Draw sketch' });
+    await expect(editor.getByAltText('Source pixels')).toBeVisible();
+    await editor.getByRole('button', { name: 'Apply to source' }).click();
+    await input.getByRole('button', { name: 'Edit image and guides' }).waitFor();
+    await input.getByRole('button', { name: 'Transfer source' }).click();
+    const downloadPromise = src.waitForEvent('download');
+    await input.getByRole('link', { name: 'Download editable backup' }).click();
+    const archive = testInfo.outputPath('editable-source.zip');
+    await (await downloadPromise).saveAs(archive);
+    const other = await newSource(dst, second!);
+    await other.getByRole('button', { name: 'Transfer source' }).click();
+    await other.getByLabel('Editable source backup').setInputFiles(archive);
+    await expect(other.getByRole('button', { name: 'Edit image and guides' })).toBeVisible();
+    await dst.keyboard.press('Control+s');
+    await dst.reload();
+    await other.getByRole('button', { name: 'Edit image and guides' }).click();
+    await expect(dst.getByAltText('Source pixels')).toBeVisible();
+    await dst.screenshot({ path: testInfo.outputPath('restored-source.png'), animations: 'disabled' });
+  } finally {
+    await a.close();
+    await b.close();
+  }
+});
 
 test('a Source Image can draw, expose a protected mask and guide, and reopen its editable revision', async ({
   page,
@@ -47,7 +93,10 @@ test('a Source Image can draw, expose a protected mask and guide, and reopen its
   };
   await draw();
   await dialog.getByRole('button', { name: 'Add region' }).click();
+  await dialog.getByRole('button', { name: 'Drawing tool', exact: true }).click();
+  await page.getByRole('option', { name: 'Find object in a box', exact: true }).click();
   await draw();
+  await expect(dialog.getByRole('button', { name: 'Clear object estimate' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Structure guide', exact: true }).click();
   await expect(dialog.getByAltText('Structure guide')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('image-editor.png'), animations: 'disabled' });
@@ -166,6 +215,15 @@ for (const kind of ['audio', 'video'] as const) {
       await card.getByRole('button', { name: title }).click();
       const dialog = page.getByRole('dialog', { name: title });
       await expect(dialog.getByLabel('Window length (s)')).toBeVisible({ timeout: 90000 });
+      const waveform = dialog.getByRole('img', { name: 'Waveform channel 1' });
+      await waveform.scrollIntoViewIfNeeded();
+      const wave = (await waveform.boundingBox())!;
+      await page.mouse.move(wave.x + wave.width / 4, wave.y + wave.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(wave.x + wave.width * 0.75, wave.y + wave.height / 2, { steps: 5 });
+      await page.mouse.up();
+      expect(Number(await dialog.getByLabel('In (s)', { exact: true }).inputValue())).toBeCloseTo(0.5, 1);
+      expect(Number(await dialog.getByLabel('Out (s)', { exact: true }).inputValue())).toBeCloseTo(1.5, 1);
       await dialog.getByLabel('In (s)', { exact: true }).fill('0.25');
       await dialog.getByLabel('Out (s)', { exact: true }).fill('1.5');
       await dialog.getByLabel('Range name').fill('Middle passage');
@@ -259,6 +317,7 @@ test('recording starts on demand, stops on cancel and supplies a playable WAV', 
   expect(await states()).toEqual([]);
   await dialog.getByRole('button', { name: 'Start recording' }).click();
   await expect(dialog.getByRole('button', { name: 'Stop recording' })).toBeVisible();
+  await expect(dialog.getByRole('meter', { name: 'Input level', exact: false })).toBeVisible();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect.poll(states).toEqual(['ended']);
   await card.getByRole('button', { name: 'Record audio' }).click();

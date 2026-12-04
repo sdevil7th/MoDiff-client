@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { StudioButton } from '../../ui';
+import { ModiffFieldShell, StudioButton } from '../../ui';
+import { Choice } from './Fields';
 
 function wav(buffer: AudioBuffer) {
   const channels = buffer.numberOfChannels,
@@ -37,15 +38,44 @@ export function RecordAudio({ keep }: { keep: (file: File) => Promise<void> }) {
     [message, setMessage] = useState(''),
     [take, setTake] = useState<File | null>(null);
   const [url, setUrl] = useState('');
+  const [inputs, setInputs] = useState<MediaDeviceInfo[]>([]);
+  const [inputId, setInputId] = useState('default');
+  const [peak, setPeak] = useState(0);
+  const meter = useRef<{ context: AudioContext; frame: number } | null>(null);
   const recorder = useRef<MediaRecorder | null>(null),
     stream = useRef<MediaStream | null>(null),
     epoch = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const recording = status === 'recording';
   const live = () => {
     clearTimeout(timer.current);
+    if (meter.current) {
+      cancelAnimationFrame(meter.current.frame);
+      void meter.current.context.close().catch(() => {});
+      meter.current = null;
+    }
     stream.current?.getTracks().forEach((track) => track.stop());
     stream.current = null;
   };
+  useEffect(() => {
+    const devices = navigator.mediaDevices;
+    if (!devices?.enumerateDevices) return;
+    let active = true;
+    const refresh = () => {
+      void devices
+        .enumerateDevices()
+        .then((list) => {
+          if (active) setInputs(list.filter((d) => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default'));
+        })
+        .catch(() => {});
+    };
+    refresh();
+    devices.addEventListener('devicechange', refresh);
+    return () => {
+      active = false;
+      devices.removeEventListener('devicechange', refresh);
+    };
+  }, [recording]);
   useEffect(
     () => () => {
       epoch.current++;
@@ -70,7 +100,9 @@ export function RecordAudio({ keep }: { keep: (file: File) => Promise<void> }) {
     try {
       if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined')
         throw new Error('Recording requires microphone access in a secure browser window.');
-      const media = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const media = await navigator.mediaDevices.getUserMedia({
+        audio: inputId === 'default' ? true : { deviceId: { exact: inputId } },
+      });
       if (token !== epoch.current) {
         media.getTracks().forEach((t) => t.stop());
         return;
@@ -78,13 +110,32 @@ export function RecordAudio({ keep }: { keep: (file: File) => Promise<void> }) {
       stream.current = media;
       const device = new MediaRecorder(media);
       recorder.current = device;
+      const monitor = new AudioContext();
+      meter.current = { context: monitor, frame: 0 };
+      const analyser = monitor.createAnalyser();
+      analyser.fftSize = 512;
+      monitor.createMediaStreamSource(media).connect(analyser);
+      const samples = new Float32Array(analyser.fftSize);
+      let last = 0;
+      const tick = (now: number) => {
+        if (!meter.current || epoch.current !== token) return;
+        if (now - last >= 100) {
+          analyser.getFloatTimeDomainData(samples);
+          let maximum = 0;
+          for (const sample of samples) maximum = Math.max(maximum, Math.abs(sample));
+          setPeak(maximum);
+          last = now;
+        }
+        meter.current.frame = requestAnimationFrame(tick);
+      };
+      meter.current.frame = requestAnimationFrame(tick);
       const parts: Blob[] = [];
       device.ondataavailable = (e) => {
         if (e.data.size) parts.push(e.data);
       };
       device.onstop = async () => {
-        live();
         if (token !== epoch.current) return;
+        live();
         setStatus('preparing');
         let context: AudioContext | undefined;
         try {
@@ -106,6 +157,7 @@ export function RecordAudio({ keep }: { keep: (file: File) => Promise<void> }) {
       };
       device.onerror = () => {
         if (token !== epoch.current) return;
+        epoch.current++;
         live();
         setStatus('ready');
         setMessage('Recording stopped. Check the microphone and try again.');
@@ -126,6 +178,23 @@ export function RecordAudio({ keep }: { keep: (file: File) => Promise<void> }) {
   }
   return (
     <div className="space-y-3">
+      {status === 'ready' && inputs.length > 0 && (
+        <Choice
+          label="Microphone"
+          value={inputId}
+          change={setInputId}
+          values={[
+            ['default', 'System default'],
+            ...inputs.map((d, i) => [d.deviceId, d.label || 'Microphone ' + (i + 1)] as [string, string]),
+          ]}
+        />
+      )}
+      {status === 'recording' && (
+        <ModiffFieldShell label="Input level">
+          <meter aria-label="Input level" min={0} max={1} value={peak} className="w-full" />
+          <span>{peak > 0.0001 ? (20 * Math.log10(peak)).toFixed(0) + ' dBFS' : 'Quiet'}</span>
+        </ModiffFieldShell>
+      )}
       {url && <audio className="w-full" controls src={url} />}
       <div className="flex gap-2">
         {status === 'recording' ? (

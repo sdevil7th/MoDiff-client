@@ -31,6 +31,9 @@ import {
 } from '../stores/useStudioStore';
 
 const SourceEditor = lazy(() => import('../components/sourceEditor/SourceEditor'));
+const SourceBackup = lazy(() =>
+  import('../components/sourceEditor/SourceBackup').then((m) => ({ default: m.SourceBackup })),
+);
 type EditKind = 'image' | 'audio' | 'video' | 'record';
 
 function asStringArray(value: unknown): string[] {
@@ -79,11 +82,12 @@ export default function FileBrowserField(props: FieldProps) {
   const allowImages = allowedFieldTypes.includes('image');
   const allowVideos = allowedFieldTypes.includes('video');
   const allowAudio = allowedFieldTypes.includes('audio');
+  const sourceModule = props.module?.replace(/^modules\./, '');
   const sourceTools =
     props.fieldOptions?.sourceEditor === true ||
     (props.fieldKey === 'file' &&
-      ((props.action === 'Load' && ['Image', 'Audio', 'Video'].includes(props.module.split('.').pop() ?? '')) ||
-        (props.module.endsWith('MediaSource') && ['ReadLocalMedia', 'LocalMedia'].includes(props.action))));
+      ((props.action === 'Load' && ['Image', 'Audio', 'Video'].includes(sourceModule ?? '')) ||
+        (sourceModule === 'MediaSource' && ['ReadLocalMedia', 'LocalMedia'].includes(props.action))));
   const [edit, setEdit] = useState<{ kind: EditKind; file: string | null; snapshot: string } | null>(null);
   const editSource = (kind: EditKind, file: string | null = null) =>
     setEdit({ kind, file, snapshot: JSON.stringify(currentValuesRef.current) });
@@ -419,6 +423,23 @@ export default function FileBrowserField(props: FieldProps) {
                 </StudioButton>
               );
             })}
+          <Suspense fallback={null}>
+            <SourceBackup
+              kinds={allowedMediaKinds}
+              files={currentValues}
+              disabled={props.disabled}
+              restore={(path, previous) => {
+                if (
+                  latestProps.current.disabled ||
+                  JSON.stringify(currentValuesRef.current) !== JSON.stringify(previous)
+                )
+                  throw new Error('The source changed. Open the backup again on the current source.');
+                const next = multiple && isImage(path) ? [...new Set([...previous.filter(Boolean), path])] : [path];
+                props.updateStore(props.fieldKey, next);
+                updateNodeInternals(props.nodeId);
+              }}
+            />
+          </Suspense>
         </div>
       )}
       {edit && (

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
 import config from '../../../app.config';
 import { requestJson } from '../../utils/requestJson';
 import { fileBackedMediaPreviewUrl } from '../../studio/outputUtils';
@@ -36,6 +36,8 @@ export function TimedEditor({ source, recipe, change }: EditorProps) {
   const video = recipe.kind === 'video';
   const [showSpectrum, setShowSpectrum] = useState(false);
   const [speed, setSpeed] = useState('1');
+  const [dragRange, setDragRange] = useState<[number, number] | null>(null);
+  const drag = useRef<{ start: number; x: number } | null>(null);
   const url = source
     ? proxy
       ? fileBackedMediaPreviewUrl(source, video ? 'video' : 'audio')
@@ -56,7 +58,16 @@ export function TimedEditor({ source, recipe, change }: EditorProps) {
       signal: c.signal,
       timeoutMs: 35000,
     })
-      .then((data) => {
+      .then(async (data) => {
+        if (video && data.hasAudio && recipe.linkedAudio && !c.signal.aborted) {
+          query.set('track', 'audio');
+          query.set('details', '0');
+          const sound = await requestJson<WindowInfo>(config.serverAddress + '/media/timeline?' + query, {
+            signal: c.signal,
+            timeoutMs: 35000,
+          });
+          data = { ...data, peaks: sound.peaks, channelNames: sound.channelNames, sampleRate: sound.sampleRate };
+        }
         if (!c.signal.aborted) {
           setInfo(data);
           setError('');
@@ -66,11 +77,18 @@ export function TimedEditor({ source, recipe, change }: EditorProps) {
         if (!c.signal.aborted) setError(e.message);
       });
     return () => c.abort();
-  }, [source, offset, span, video, showSpectrum]);
+  }, [source, offset, span, video, showSpectrum, recipe.linkedAudio]);
   const duration = info?.durationSeconds ?? 0,
     end = recipe.end ?? duration;
   const column = (t: number) =>
     info ? 256 * Math.max(0, Math.min(1, (t - info.startSeconds) / (info.endSeconds - info.startSeconds))) : 0;
+  const waveTime = (e: PointerEvent<SVGSVGElement>) => {
+    const bounds = e.currentTarget.getBoundingClientRect();
+    return (
+      info!.startSeconds +
+      Math.max(0, Math.min(1, (e.clientX - bounds.left) / bounds.width)) * (info!.endSeconds - info!.startSeconds)
+    );
+  };
   const seek = (t: number) => {
     if (player.current && Number.isFinite(t)) {
       player.current.currentTime = Math.min(Math.max(t, 0), duration);
@@ -166,18 +184,37 @@ export function TimedEditor({ source, recipe, change }: EditorProps) {
                     aria-label={'Waveform channel ' + (i + 1)}
                     viewBox="0 0 256 60"
                     preserveAspectRatio="none"
-                    className="h-14 w-full cursor-crosshair text-hf-yellow"
-                    onClick={(e) => {
-                      const box = e.currentTarget.getBoundingClientRect();
-                      seek(
-                        info.startSeconds +
-                          ((e.clientX - box.left) / box.width) * (info.endSeconds - info.startSeconds),
-                      );
+                    className="h-14 w-full cursor-crosshair touch-none text-hf-yellow"
+                    onPointerDown={(e) => {
+                      if (!e.isPrimary || e.button !== 0) return;
+                      e.currentTarget.setPointerCapture(e.pointerId);
+                      drag.current = { start: waveTime(e), x: e.clientX };
+                    }}
+                    onPointerMove={(e) => {
+                      if (drag.current && e.isPrimary && Math.abs(e.clientX - drag.current.x) > 3) {
+                        const current = waveTime(e);
+                        setDragRange([Math.min(current, drag.current.start), Math.max(current, drag.current.start)]);
+                      }
+                    }}
+                    onPointerUp={(e) => {
+                      if (!drag.current || !e.isPrimary) return;
+                      const current = waveTime(e);
+                      if (Math.abs(e.clientX - drag.current.x) > 3 && current !== drag.current.start) {
+                        const start = Math.min(current, drag.current.start);
+                        change({ ...recipe, start, end: Math.max(current, drag.current.start) });
+                        seek(start);
+                      } else seek(current);
+                      drag.current = null;
+                      setDragRange(null);
+                    }}
+                    onPointerCancel={() => {
+                      drag.current = null;
+                      setDragRange(null);
                     }}
                   >
                     <rect
-                      x={column(recipe.start)}
-                      width={Math.max(0, column(end) - column(recipe.start))}
+                      x={column(dragRange?.[0] ?? recipe.start)}
+                      width={Math.max(0, column(dragRange?.[1] ?? end) - column(dragRange?.[0] ?? recipe.start))}
                       y={0}
                       height={60}
                       fill="currentColor"
@@ -240,7 +277,7 @@ export function TimedEditor({ source, recipe, change }: EditorProps) {
             )}
           </>
         )}
-        {info?.hasAudio && (!video || recipe.linkedAudio) && (
+        {info && (video || info.hasAudio) && (
           <AudioLayers recipe={recipe} change={change} time={position} duration={duration} />
         )}
         {error && <p role="alert">{error}</p>}

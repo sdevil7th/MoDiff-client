@@ -33,7 +33,13 @@ export function ImageEditor({ recipe, source, change }: EditorProps) {
   const draft = useRef<Point[] | null>(null);
   const [line, setLine] = useState<Point[]>([]);
   const region = recipe.regions.find((r) => r.id === layer);
-  const tool = chosenTool === 'alpha' && !region ? 'brush' : chosenTool;
+  const needsBox = chosenTool === 'object-include' || chosenTool === 'object-exclude';
+  const tool =
+    (chosenTool === 'alpha' || chosenTool.startsWith('object-')) && !region
+      ? 'brush'
+      : needsBox && !region?.objectBox
+        ? 'object-box'
+        : chosenTool;
   const active = region ? region.id : layer === 'guide' && recipe.guide !== 'none' ? 'guide' : 'paint';
   useEffect(() => {
     const controller = new AbortController();
@@ -86,6 +92,25 @@ export function ImageEditor({ recipe, source, change }: EditorProps) {
     draft.current = null;
     setLine([]);
     if (tool === 'lasso' && points.length < 3) return;
+    if (region && tool === 'object-box') {
+      updateRegion({ objectBox: [points[0]!, points[points.length - 1]!], objectMarks: [] });
+      return;
+    }
+    if (region?.objectBox && (tool === 'object-include' || tool === 'object-exclude')) {
+      const point = points[points.length - 1]!;
+      const [a, b] = region.objectBox;
+      if (point.some((v, i) => v <= Math.min(a[i]!, b[i]!) || v >= Math.max(a[i]!, b[i]!))) {
+        setError('Place the correction point inside the object box.');
+        return;
+      }
+      updateRegion({
+        objectMarks: [
+          ...(region.objectMarks ?? []),
+          { point, role: tool === 'object-include' ? 'include' : 'exclude' },
+        ],
+      });
+      return;
+    }
     const stroke: Stroke = {
       points,
       tool,
@@ -158,7 +183,10 @@ export function ImageEditor({ recipe, source, change }: EditorProps) {
                 onPointerMove={(e) => {
                   if (!draft.current || !e.isPrimary) return;
                   const p = position(e);
-                  if (['line', 'rectangle', 'ellipse', 'fill', 'matching', 'alpha'].includes(tool))
+                  if (
+                    ['line', 'rectangle', 'ellipse', 'fill', 'matching', 'alpha'].includes(tool) ||
+                    tool.startsWith('object-')
+                  )
                     draft.current = [draft.current[0]!, p];
                   else if (draft.current.length < 8190) draft.current.push(p);
                   setLine([...draft.current]);
@@ -171,6 +199,34 @@ export function ImageEditor({ recipe, source, change }: EditorProps) {
                   setLine([]);
                 }}
               >
+                {region?.objectBox && !maskOnly && tool.startsWith('object-') && (
+                  <g fill="none" stroke="var(--color-hf-yellow)" pointerEvents="none">
+                    <rect
+                      x={Math.min(region.objectBox[0][0], region.objectBox[1][0]) * picture.width}
+                      y={Math.min(region.objectBox[0][1], region.objectBox[1][1]) * picture.height}
+                      width={Math.abs(region.objectBox[0][0] - region.objectBox[1][0]) * picture.width}
+                      height={Math.abs(region.objectBox[0][1] - region.objectBox[1][1]) * picture.height}
+                      strokeDasharray="5 3"
+                      vectorEffect="non-scaling-stroke"
+                    />
+                    {region.objectMarks?.map((m, i) => (
+                      <text
+                        key={i}
+                        x={m.point[0] * picture.width}
+                        y={m.point[1] * picture.height}
+                        fontSize={Math.max(12, picture.width / 50)}
+                        stroke="var(--color-modiff-bg)"
+                        strokeWidth={2}
+                        paintOrder="stroke"
+                        fill="var(--color-hf-yellow)"
+                        dominantBaseline="middle"
+                        textAnchor="middle"
+                      >
+                        {m.role === 'include' ? '+' : '−'}
+                      </text>
+                    ))}
+                  </g>
+                )}
                 {line.length > 0 && (
                   <polyline
                     points={line.map(([x, y]) => [x * picture.width, y * picture.height].join(',')).join(' ')}
@@ -268,7 +324,14 @@ export function ImageEditor({ recipe, source, change }: EditorProps) {
               ]}
               change={(v) => updateRegion({ role: v as Region['role'] })}
             />
-            <ModiffCheckbox label="Subtract from region" checked={subtract} onCheckedChange={setSubtract} />
+            {!tool.startsWith('object-') && (
+              <ModiffCheckbox label="Subtract from region" checked={subtract} onCheckedChange={setSubtract} />
+            )}
+            {region.objectBox && (
+              <StudioButton onClick={() => updateRegion({ objectBox: undefined, objectMarks: undefined })}>
+                Clear object estimate
+              </StudioButton>
+            )}
             <ModiffCheckbox label="Inspect exact mask" checked={maskOnly} onCheckedChange={setMaskOnly} />
           </>
         )}
@@ -331,10 +394,27 @@ export function ImageEditor({ recipe, source, change }: EditorProps) {
             ['lasso', 'Lasso'],
             ['fill', 'Connected colour fill'],
             ['matching', 'All matching colours'],
-            ...(region ? [['alpha', 'Select opacity'] as [string, string]] : []),
+            ...(region
+              ? ([
+                  ['alpha', 'Select opacity'],
+                  ['object-box', 'Find object in a box'],
+                ] as [string, string][])
+              : []),
+            ...(region?.objectBox
+              ? ([
+                  ['object-include', 'Mark foreground'],
+                  ['object-exclude', 'Mark background'],
+                ] as [string, string][])
+              : []),
           ]}
           change={setTool}
         />
+        {region && tool.startsWith('object-') && (
+          <p className="text-sm text-modiff-subtle-text">
+            Box the object with a little background on each side. Mark foreground or background to refine the outline,
+            then inspect the exact mask.
+          </p>
+        )}
         {['brush', 'erase', 'line'].includes(tool) && (
           <Numeric label="Brush width (px)" min={1} max={1024} value={width} change={setWidth} />
         )}

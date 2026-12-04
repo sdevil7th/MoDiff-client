@@ -7,6 +7,8 @@ export type SoundLayer = {
   file: string;
   name: string;
   level: number;
+  fadeIn?: number;
+  fadeOut?: number;
   offset: number;
   mute: boolean;
   solo: boolean;
@@ -82,6 +84,20 @@ export function AudioLayers({
             <StudioButton onClick={() => put(layer.id, { offset: Math.max(0, layer.offset - 0.001) })}>
               −1 ms
             </StudioButton>
+            <Numeric
+              label="Layer fade in (s)"
+              value={layer.fadeIn ?? 0}
+              max={duration}
+              step={0.001}
+              change={(fadeIn) => put(layer.id, { fadeIn })}
+            />
+            <Numeric
+              label="Layer fade out (s)"
+              value={layer.fadeOut ?? 0}
+              max={duration}
+              step={0.001}
+              change={(fadeOut) => put(layer.id, { fadeOut })}
+            />
             <StudioButton onClick={() => put(layer.id, { offset: Math.min(duration, layer.offset + 0.001) })}>
               +1 ms
             </StudioButton>
