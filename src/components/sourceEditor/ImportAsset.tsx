@@ -8,7 +8,7 @@ export function ImportAsset({
   label,
   select,
 }: {
-  kind: 'image' | 'audio';
+  kind: 'image' | 'audio' | 'video';
   label: string;
   select: (file: string, name: string) => void;
 }) {
@@ -34,7 +34,7 @@ export function ImportAsset({
           pending.current = ctl;
           setBusy(true);
           setError('');
-          void uploadBackendFile(file, kind === 'image' ? 'images' : 'audio', ctl.signal)
+          void uploadBackendFile(file, kind === 'image' ? 'images' : kind === 'video' ? 'videos' : 'audio', ctl.signal)
             .then(([path]) => {
               if (path && !ctl.signal.aborted) latest.current(path, file.name);
             })

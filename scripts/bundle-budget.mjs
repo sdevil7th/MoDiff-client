@@ -772,7 +772,10 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
   11568 +
   // The port label can open the connected source editor. Only the trigger and
   // its typed-role check enter startup (403 compressed bytes in the largest chunk).
-  416;
+  416 +
+  // Resolve unconnected mask/guide roles against the picture and its real sockets.
+  // 593659 to 594149 compressed bytes in the same startup chunk.
+  490;
 // Shared icons initialize in graph-vendor, avoiding an entry/lazy-panel cycle
 // that captured undefined tab icons and crashed cold production startup. The
 // Earlier startup measured 589.1 KiB. Shared Block crossing, explicit movement,
@@ -1097,7 +1100,9 @@ const MAX_STARTUP_GZIP_BYTES =
   288 +
   115 +
   11563 +
-  416;
+  416 +
+  // The same source-port change moves total startup from 775693 to 776181 bytes.
+  488;
 // Deferred surfaces are measured separately so code splitting cannot hide an
 // unbounded feature bundle. These ceilings leave room for the reviewed dialogs
 // and catalog tools while preventing either one oversized deferred chunk or
@@ -1386,7 +1391,10 @@ const MAX_DEFERRED_GZIP_BYTES =
   600 +
   // The source editor, portable backups and connected-source dialog together
   // measure 15,073 compressed bytes. Their entry points add the remaining wiring.
-  15.125 * 1024;
+  15.125 * 1024 +
+  // Scoped source copies, imported masks, named splits and crossfade controls
+  // are lazy. Total deferred JavaScript moves from 399393 to 400468 bytes.
+  1075;
 
 const STATIC_MODULE_REFERENCE =
   /\b(?:import(?=\s|["'{*])(?!\s*\()|export(?=\s|["'{*]))[^;]*?["'](\.\/[^"'?]+\.js)(?:\?v=[0-9a-f]{16})?["']/g;

@@ -13,7 +13,7 @@ export type Stroke = {
   tolerance: number;
   subtract: boolean;
 };
-export type Region = {
+export type Region = import('./ImportedMask').ImportedRegion & {
   objectBox?: [Point, Point];
   objectMarks?: { point: Point; role: 'include' | 'exclude' }[];
   id: string;
@@ -52,6 +52,7 @@ export type Recipe = {
   end?: number;
   operation: string;
   gain?: number;
+  crossfadeMs?: number;
   ranges?: { name: string; start: number; end: number }[];
   linkedAudio: boolean;
   cues: { name: string; time: number }[];

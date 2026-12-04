@@ -53,20 +53,30 @@ test('packaged Media Input restores an editable backup on a second worker', asyn
 
 test('a Source Image can draw, expose a protected mask and guide, and reopen its editable revision', async ({
   page,
+  request,
 }, testInfo) => {
   test.skip(process.env.MODIFF_NODE_UX_ISOLATED !== '1', 'Writes an isolated source revision');
+  const response = await request.post(
+    (process.env.MODIFF_LIVE_BACKEND_URL ?? 'http://127.0.0.1:8088') + '/operations/starter',
+    {
+      data: { pipelineClass: 'StableDiffusionXLModularPipeline', task: 'image_to_image' },
+    },
+  );
+  expect(response.ok()).toBeTruthy();
+  const savedStarter = await response.json();
   await page.goto('/');
   await expect(page.getByTestId('startup-workspace-gate')).toHaveCount(0, { timeout: 120000 });
   const launch = page.getByTestId('task-launcher');
   if (await launch.isVisible()) await launch.getByRole('button', { name: 'Close', exact: true }).click();
-  const id = await page.evaluate(async () => {
+  const id = await page.evaluate(async (raw) => {
     const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
     const { useNodesStore } = await import('/src/stores/useNodeStore.ts');
-    const { requestOperationStarter } = await import('/src/workflow/operationStarterRequest.ts');
+    const { parseOperationStarter } = await import('/src/workflow/operationStarterRequest.ts');
     const { createWorkflowDraft } = await import('/src/workflow/workflowDraft.ts');
     const { prepareWorkflowForManualInsertion } = await import('/src/studio/manualGraphInsertion.ts');
     const registry = useNodesStore.getState();
-    const starter = await requestOperationStarter(
+    const starter = parseOperationStarter(
+      raw,
       'StableDiffusionXLModularPipeline',
       'image_to_image',
       registry.operationContracts,
@@ -77,7 +87,7 @@ test('a Source Image can draw, expose a protected mask and guide, and reopen its
     prepareWorkflowForManualInsertion();
     useFlowStore.getState().replaceGraph({ nodes: [src], edges: [] });
     return src.id;
-  });
+  }, savedStarter);
   const card = page.locator('.react-flow__node[data-id="' + id + '"]');
   await card.getByRole('button', { name: 'Draw sketch' }).click();
   const dialog = page.getByRole('dialog', { name: 'Draw sketch' });
@@ -134,8 +144,8 @@ test('a Source Image can draw, expose a protected mask and guide, and reopen its
   await dialog.getByRole('button', { name: 'Redo', exact: true }).click();
   const saved = page.waitForResponse((r) => r.url().endsWith('/media/source-edit') && r.request().method() === 'POST');
   await dialog.getByRole('button', { name: 'Apply to source' }).click();
-  const response = await saved;
-  expect(await response.text()).toContain('@data/source-edits/');
+  const revisionResponse = await saved;
+  expect(await revisionResponse.text()).toContain('@data/source-edits/');
   await expect(dialog).toHaveCount(0);
   await expect(card.getByRole('button', { name: 'Edit image and guides' })).toBeVisible();
   await card.getByRole('button', { name: 'Edit image and guides' }).click();
@@ -290,7 +300,12 @@ for (const kind of ['audio', 'video'] as const) {
         await dialog.getByRole('button', { name: 'Snap in point' }).click();
         await expect(dialog.getByRole('status').filter({ hasText: /In moved to/ })).toBeVisible();
         await dialog.getByRole('button', { name: 'Range action' }).click();
-        await page.getByRole('option', { name: 'Silence range', exact: true }).click();
+        await page.getByRole('option', { name: 'Delete range · close gap', exact: true }).click();
+        await dialog.getByRole('spinbutton', { name: 'Crossfade at join (ms)' }).fill('25');
+        await dialog.getByRole('spinbutton', { name: 'Crossfade at join (ms)' }).press('Tab');
+        await dialog.getByRole('button', { name: 'Range action' }).click();
+        await page.getByRole('option', { name: 'Silence range · keep timing', exact: true }).click();
+        await expect(dialog.getByLabel('Crossfade at join (ms)')).toHaveCount(0);
         await expect(dialog.getByRole('img', { name: 'Waveform channel 1' })).toBeVisible();
       } else {
         await dialog.getByRole('checkbox', { name: 'Output opening and closing frames' }).click();
@@ -417,4 +432,81 @@ test('recording starts on demand, stops on cancel and supplies a playable WAV', 
   await dialog.getByRole('button', { name: 'Keep take' }).click();
   await expect.poll(states).toEqual(['ended', 'ended']);
   await expect(card.getByRole('button', { name: 'Edit audio' })).toBeVisible();
+});
+
+test('an empty mask can use its picture source and leave another branch on the original', async ({ page, request }) => {
+  test.skip(process.env.MODIFF_NODE_UX_ISOLATED !== '1', 'Writes an isolated source revision');
+  const local = process.env.MODIFF_LIVE_BACKEND_URL!;
+  const created = await request.post(local + '/media/source-edit', {
+    data: {
+      source: null,
+      recipe: { version: 1, kind: 'image', width: 160, height: 120, background: '#669977', guide: 'none' },
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  const photo = (await created.json()).file as string;
+  await page.goto('/');
+  await expect(page.getByTestId('startup-workspace-gate')).toHaveCount(0, { timeout: 120000 });
+  const launch = page.getByTestId('task-launcher');
+  if (await launch.isVisible()) await launch.getByRole('button', { name: 'Close', exact: true }).click();
+  const ids = await page.evaluate(async (file) => {
+    const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
+    const { useNodesStore } = await import('/src/stores/useNodeStore.ts');
+    const { createNodeFromRegistry } = await import('/src/workflow/nodeFactory.ts');
+    const registry = useNodesStore.getState().nodesRegistry;
+    const make = (key: string, x: number, y: number) => createNodeFromRegistry(key, registry, { x, y })!;
+    const photo = make('modules.Image.Load', 30, 40);
+    const mask = make('modules.Image.ApplyMask', 530, 40);
+    const preview = make('modules.Image.Preview', 530, 480);
+    const store = useFlowStore.getState();
+    store.replaceGraph({ nodes: [photo, mask, preview], edges: [] });
+    store.setParam(photo.id, 'file', [file]);
+    for (const n of [mask, preview])
+      store.onConnect({ source: photo.id, sourceHandle: 'image', target: n.id, targetHandle: 'image' });
+    return { source: photo.id, target: mask.id, preview: preview.id };
+  }, photo);
+  await page.getByRole('button', { name: 'Fit workflow in view' }).click();
+  const create = page.getByRole('button', { name: 'Create from source for Mask', exact: true });
+  await create.click();
+  const scope = page.getByRole('dialog', { name: 'Choose the source to edit' });
+  await scope.getByRole('button', { name: 'Only this card' }).click();
+  const ed = page.getByRole('dialog', { name: 'Edit image and guides' });
+  await ed.getByRole('button', { name: 'Add region' }).click();
+  const savedMask = await request.get(local + '/file', { params: { file: photo } });
+  expect(savedMask.ok()).toBeTruthy();
+  const chooser = page.waitForEvent('filechooser');
+  await ed.getByRole('button', { name: 'Import region mask' }).click();
+  await (await chooser).setFiles({ name: 'region.png', mimeType: 'image/png', buffer: await savedMask.body() });
+  await expect(ed.getByRole('button', { name: 'Read mask from' })).toBeVisible();
+  const surface = ed.getByLabel('Draw on the source');
+  const box = (await surface.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  const save = page.waitForResponse((r) => r.url().endsWith('/media/source-edit') && r.request().method() === 'POST');
+  await ed.getByRole('button', { name: 'Apply to source' }).click();
+  const revision = await (await save).json();
+  expect(revision.recipe.regions[0].maskSource).toMatch(/^@data\/source-originals\//);
+  await expect(ed).toHaveCount(0);
+  const graph = () =>
+    page.evaluate(async (ids) => {
+      const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
+      const { nodes, edges } = useFlowStore.getState();
+      return {
+        count: nodes.length,
+        old: nodes.find((n) => n.id === ids.source)?.data.params.file.value,
+        picture: edges.find((e) => e.target === ids.target && e.targetHandle === 'image')?.source,
+        mask: edges.find((e) => e.target === ids.target && e.targetHandle === 'mask')?.source,
+        preview: edges.find((e) => e.target === ids.preview)?.source,
+      };
+    }, ids);
+  const changed = await graph();
+  expect(changed.count).toBe(4);
+  expect(changed.old).toEqual([photo]);
+  expect(changed.mask).toBeTruthy();
+  expect(changed.mask).toBe(changed.picture);
+  expect(changed.picture).not.toBe(ids.source);
+  expect(changed.preview).toBe(ids.source);
+  await page.keyboard.press('Control+z');
+  await expect.poll(graph).toMatchObject({ count: 3, old: [photo], picture: ids.source, preview: ids.source });
+  expect((await graph()).mask).toBeUndefined();
+  await expect(create).toBeVisible();
 });

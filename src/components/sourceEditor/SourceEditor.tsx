@@ -22,7 +22,7 @@ export default function SourceEditor({
   file: string | null;
   initialImageTool?: 'region' | 'guide';
   onClose: () => void;
-  onApply: (file: string) => void;
+  onApply: (file: string, revision?: Revision) => void;
 }) {
   const [context] = useState(captureWorkflowOperationContext);
   const [source, setSource] = useState(file);
@@ -53,7 +53,10 @@ export default function SourceEditor({
           if (c.signal.aborted) return;
           if (!revision || revision.recipe.kind !== kind || revision.recipe.version !== 1)
             throw new Error('This revision cannot be reopened.');
-          setRecipe(revision.recipe);
+          // The HTTP producer also accepts compact recipes with omitted defaults.
+          const defaults = newRecipe(revision.recipe.kind);
+          defaults.width = 768;
+          setRecipe({ ...defaults, ...revision.recipe });
           setSource(revision.source);
           if (revision.recipe.stills && revision.source)
             setSequencePreview({ key: sequenceKey(revision.recipe), path: revision.source });
@@ -69,10 +72,10 @@ export default function SourceEditor({
     setFuture([]);
     setRecipe(next);
   };
-  function commit(next: string) {
+  function commit(next: string, revision?: Revision) {
     if (cancel.current?.signal.aborted) return;
     assertWorkflowOperationContext(context, { includeForm: false });
-    onApply(next);
+    onApply(next, revision);
     onClose();
   }
   async function apply(listen = false) {
@@ -81,7 +84,7 @@ export default function SourceEditor({
     try {
       assertWorkflowOperationContext(context, { includeForm: false });
       if (audition?.recipe === recipe && !listen) {
-        commit(audition.revision.file);
+        commit(audition.revision.file, audition.revision);
         return;
       }
       const rev = await requestJson<Revision>(config.serverAddress + '/media/source-edit', {
@@ -96,7 +99,7 @@ export default function SourceEditor({
           if (recipe.stills && rev.source) setSequencePreview({ key: sequenceKey(recipe), path: rev.source });
           setAudition({ recipe, revision: rev });
           setBusy(false);
-        } else commit(rev.file);
+        } else commit(rev.file, rev);
       }
     } catch (e) {
       if (!cancel.current?.signal.aborted) {

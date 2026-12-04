@@ -20,7 +20,7 @@ import { componentStyles } from '../theme/componentPortRole';
 import { useFlowStore } from '../stores/useFlowStore';
 import { GraphTypedHandle } from '../ui/GraphTypedHandle';
 import { GraphControlButton } from '../ui/GraphControls';
-import { isSourceFileField } from '../components/sourceEditor/sourceField';
+import { editorSources } from '../components/sourceEditor/sourceConnections';
 
 const ConnectedSourceEditor = lazy(() => import('../components/sourceEditor/ConnectedSourceEditor'));
 
@@ -38,7 +38,7 @@ export default function HandleField(props: FieldProps) {
   const { fieldKey, isConnected, nodeId, onChange, onSignal, signal } = props;
   const suppressInitialFieldAction = props.fieldOptions?.suppressInitialFieldAction === true;
   const suppressAutomaticSignalAction = props.fieldOptions?.suppressAutomaticSignalAction === true;
-  const { node, incoming, source } = useFlowStore(
+  const { node, incoming, source, canEditSource } = useFlowStore(
     useShallow((state) => {
       const node = state.nodes.find((item) => item.id === nodeId);
       const incoming =
@@ -46,24 +46,13 @@ export default function HandleField(props: FieldProps) {
           ? state.edges.find((edge) => edge.target === nodeId && edge.targetHandle === fieldKey)
           : undefined;
       const source = incoming ? state.nodes.find((item) => item.id === incoming.source) : undefined;
-      return { node, incoming, source };
+      const canEditSource =
+        type === 'target' && !props.disabled && editorSources(state, nodeId, fieldKey, incoming ?? null).length > 0;
+      return { node, incoming, source, canEditSource };
     }),
   );
   const connected = incoming ? edgeAppearance(incoming, source, node) : undefined;
   const [editSource, setEditSource] = useState(false);
-  const canEditSource =
-    source &&
-    !props.disabled &&
-    !source.data.params?.file?.disabled &&
-    isSourceFileField(
-      source.data.module,
-      source.data.action,
-      'file',
-      source.data.params?.file?.fieldOptions?.sourceEditor,
-    ) &&
-    ['edit_mask', 'structure_guide', 'mask_video', 'guide_video', 'first_frame', 'last_frame'].includes(
-      incoming?.sourceHandle ?? '',
-    );
   const visualType = connected?.type ?? props.connectionType ?? props.dataType;
   const componentRole = connected?.role ?? handleComponentRole(node, fieldKey);
   const handleColor = portColor(visualType, componentRole);
@@ -164,8 +153,8 @@ export default function HandleField(props: FieldProps) {
           {canEditSource ? (
             <GraphControlButton
               className="nodrag max-w-full truncate text-left underline decoration-dotted underline-offset-2"
-              aria-label={'Edit connected source for ' + props.label}
-              title={'Edit connected source for ' + props.label}
+              aria-label={(incoming ? 'Edit connected source for ' : 'Create from source for ') + props.label}
+              title={(incoming ? 'Edit connected source for ' : 'Create from source for ') + props.label}
               onClick={(e) => {
                 e.stopPropagation();
                 setEditSource(true);

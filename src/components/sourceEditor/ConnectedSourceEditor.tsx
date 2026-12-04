@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { useFlowStore } from '../../stores/useFlowStore';
 import { ModiffDialog, StudioButton } from '../../ui';
 import SourceEditor from './SourceEditor';
+import { editorSources } from './sourceConnections';
 
-/** Resolve the actual wire again on Apply. A new binding must never receive an edit meant for an old source. */
 export default function ConnectedSourceEditor({
   destination,
   input,
@@ -13,57 +13,136 @@ export default function ConnectedSourceEditor({
   input: string;
   close: () => void;
 }) {
-  const getBinding = () => {
-    const { edges, nodes } = useFlowStore.getState();
-    const edge = edges.find((e) => e.target === destination && e.targetHandle === input);
-    const node = nodes.find((n) => n.id === edge?.source);
-    const field = node?.data.params.file;
-    const original = field?.value;
-    const files = (Array.isArray(original) ? original : [original]).filter(
-      (v): v is string => typeof v === 'string' && v.startsWith('@data/source-edits/'),
-    );
-    return {
-      owner: node?.id,
-      handle: edge?.sourceHandle,
-      original,
-      files,
-      disabled: field?.disabled || field?.isConnected,
-    };
-  };
-  const [binding] = useState(getBinding);
-  const [file, setFile] = useState(binding.files.length === 1 ? binding.files[0] : undefined);
-  if (!file)
+  const [choices] = useState(() => editorSources(useFlowStore.getState(), destination, input));
+  const [binding, choose] = useState(choices.length === 1 ? choices[0] : undefined);
+  const [selectedFile, selectFile] = useState<string>();
+  const [scope, setScope] = useState<'one' | 'all'>();
+  function connections(owner?: string) {
+    return useFlowStore.getState().edges.filter((edge) => edge.source === owner);
+  }
+  const [initialWires] = useState(() => new Map(choices.map((choice) => [choice.owner, connections(choice.owner)])));
+  const wires = initialWires.get(binding?.owner ?? '') ?? [];
+  const usedBy = new Set(wires.map((edge) => edge.target));
+  const owner = useFlowStore.getState().nodes.find((n) => n.id === binding?.owner);
+  const independent =
+    owner &&
+    !owner.parentId &&
+    !owner.data.blockProjectionOwnerId &&
+    !useFlowStore.getState().edges.some((edge) => edge.target === owner.id);
+  const file = selectedFile ?? (binding?.files.length === 1 ? binding.files[0] : undefined);
+  if (!binding || !file || (usedBy.size > 1 && !scope))
     return (
-      <ModiffDialog open title="Choose the connected source" onClose={close}>
-        {binding.files.length ? (
+      <ModiffDialog open title="Choose the source to edit" onClose={close}>
+        {!binding ? (
+          choices.map((entry) => (
+            <StudioButton key={entry.owner} onClick={() => choose(entry)}>
+              {entry.label} · {entry.files[0]?.split('/').pop()}
+            </StudioButton>
+          ))
+        ) : !file ? (
           binding.files.map((path) => (
-            <StudioButton key={path} onClick={() => setFile(path)}>
+            <StudioButton key={path} onClick={() => selectFile(path)}>
               {path}
             </StudioButton>
           ))
         ) : (
-          <p>Open the source card and relink its editable file.</p>
+          <>
+            <p>This source feeds {usedBy.size} cards. Which connections should use this edit?</p>
+            {independent && <StudioButton onClick={() => setScope('one')}>Only this card</StudioButton>}
+            <StudioButton onClick={() => setScope('all')}>All connected cards</StudioButton>
+          </>
+        )}
+        {(!choices.length || (binding && !binding.files.length)) && (
+          <p>Choose an image or clip on the source card first.</p>
         )}
       </ModiffDialog>
     );
   return (
     <SourceEditor
       file={file}
-      kind={file.endsWith('/clip.mp4') ? 'video' : 'image'}
+      kind={['mask_video', 'guide_video', 'first_frame', 'last_frame'].includes(binding.handle) ? 'video' : 'image'}
       initialImageTool={binding.handle === 'structure_guide' ? 'guide' : 'region'}
       onClose={close}
-      onApply={(next) => {
-        const current = getBinding();
+      onApply={(next, revision) => {
+        const state = useFlowStore.getState();
+        const current = editorSources(state, destination, input).find((entry) => entry.owner === binding.owner);
+        const edges = connections(binding.owner);
         if (
-          !binding.owner ||
-          current.disabled ||
-          binding.owner !== current.owner ||
-          binding.handle !== current.handle ||
-          JSON.stringify(binding.original) !== JSON.stringify(current.original)
-        )
-          throw new Error('The source or its wire changed. Reopen the editor from the current connection.');
+          !current ||
+          current.handle !== binding.handle ||
+          current.wired !== binding.wired ||
+          JSON.stringify(current.original) !== JSON.stringify(binding.original) ||
+          wires.length !== edges.length ||
+          wires.some(
+            (wire) =>
+              !edges.some(
+                (e) =>
+                  e.id === wire.id &&
+                  e.target === wire.target &&
+                  e.sourceHandle === wire.sourceHandle &&
+                  e.targetHandle === wire.targetHandle,
+              ),
+          )
+        ) {
+          throw new Error('The source or its connections changed. Reopen the editor from the current card.');
+        }
+        if (!revision?.outputs?.[binding.output])
+          throw new Error('Create the requested mask, guide or frame before applying this edit.');
         const value = Array.isArray(binding.original) ? binding.original.map((v) => (v === file ? next : v)) : next;
-        useFlowStore.getState().setParamWithHistory(binding.owner, 'file', value);
+        state.withHistory('Apply source and connections', () => {
+          try {
+            let edited = binding.owner;
+            if (scope === 'one') {
+              if (!independent || state.edges.some((edge) => edge.target === edited))
+                throw new Error('This source now has a connected input. Reopen the editor.');
+              const copy = state.duplicateNode(edited);
+              if (!copy || !owner) throw new Error('Could not copy the source for this card.');
+              edited = copy;
+              const width = owner.measured?.width ?? owner.width ?? 360;
+              const below = state.nodes.filter(
+                (node) =>
+                  !node.parentId &&
+                  node.position.x < owner.position.x + width &&
+                  node.position.x + (node.measured?.width ?? node.width ?? 360) > owner.position.x,
+              );
+              const y =
+                Math.max(...below.map((node) => node.position.y + (node.measured?.height ?? node.height ?? 400))) + 48;
+              state.onNodesChange([{ type: 'position', id: copy, position: { x: owner.position.x, y } }]);
+              for (const wire of wires.filter((e) => e.target === destination)) {
+                state.onReconnect(wire, {
+                  source: copy,
+                  sourceHandle: wire.sourceHandle ?? null,
+                  target: destination,
+                  targetHandle: wire.targetHandle ?? null,
+                });
+              }
+            }
+            if (!binding.wired) {
+              state.onConnect({
+                source: edited,
+                sourceHandle: binding.handle,
+                target: destination,
+                targetHandle: input,
+              });
+              if (
+                !useFlowStore
+                  .getState()
+                  .edges.some(
+                    (edge) =>
+                      edge.source === edited &&
+                      edge.sourceHandle === binding.handle &&
+                      edge.target === destination &&
+                      edge.targetHandle === input,
+                  )
+              )
+                throw new Error('The destination cannot accept this source output.');
+            }
+            state.setParamWithHistory(edited, 'file', value);
+          } catch (error) {
+            useFlowStore.setState({ nodes: state.nodes, edges: state.edges });
+            throw error;
+          }
+        });
       }}
     />
   );

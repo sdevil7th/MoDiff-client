@@ -4,6 +4,7 @@ import { requestJson } from '../../utils/requestJson';
 import { ModiffDisclosure, ModiffFieldShell, ModiffCheckbox, ModiffInput, StudioButton, StudioChip } from '../../ui';
 import { Choice, Numeric } from './Fields';
 import { ImportAsset } from './ImportAsset';
+import { ImportedMask } from './ImportedMask';
 import { pixelColours, type EditorProps, type Point, type Region, type Stroke } from './types';
 
 type Picture = {
@@ -322,6 +323,7 @@ export function ImageEditor({
                 onChange={(e) => updateRegion({ name: e.target.value })}
               />
             </ModiffFieldShell>
+            <ImportedMask kind="image" region={region} change={updateRegion} />
             <Choice
               label="Role"
               value={region.role}

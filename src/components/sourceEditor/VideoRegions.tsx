@@ -1,11 +1,12 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { Choice, Numeric } from './Fields';
+import { ImportedMask, type ImportedRegion } from './ImportedMask';
 import { ModiffFieldShell, ModiffInput, ModiffCheckbox, StudioButton } from '../../ui';
 import type { Recipe } from './types';
 import { sampleContour } from './sourceContour';
 import type { Point } from './types';
 export type Rect = [number, number, number, number];
-export type VideoRegion = {
+export type VideoRegion = ImportedRegion & {
   id: string;
   name: string;
   role: 'edit' | 'protect';
@@ -205,6 +206,7 @@ export function VideoRegions({
       {region && (
         <div className="grid gap-2 rounded-modiff-panel border border-modiff-border p-2 sm:grid-cols-2">
           <Choice label="Object" value={region.id} values={regions.map((r) => [r.id, r.name])} change={setSelected} />
+          <ImportedMask kind="video" region={region} change={(mask) => put({ ...region, ...mask })} />
           <Choice
             label="Correction shape"
             value={tool}

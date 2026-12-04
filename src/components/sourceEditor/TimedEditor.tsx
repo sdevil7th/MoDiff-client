@@ -361,7 +361,7 @@ export function TimedEditor({ source, recipe, change }: EditorProps) {
             value={recipe.operation}
             values={[
               ['trim', 'Keep selected range'],
-              ['silence', 'Silence range'],
+              ['silence', 'Silence range · keep timing'],
               ['delete', 'Delete range · close gap'],
               ['gain', 'Adjust range level'],
               ['fade_in', 'Fade range in'],
@@ -381,6 +381,14 @@ export function TimedEditor({ source, recipe, change }: EditorProps) {
             step={0.1}
             value={recipe.gain ?? 0}
             change={(gain) => change({ ...recipe, gain })}
+          />
+        )}
+        {!video && recipe.operation === 'delete' && recipe.start > 0 && end < duration && (
+          <Numeric
+            label="Crossfade at join (ms)"
+            value={recipe.crossfadeMs ?? 0}
+            max={Math.floor(1000 * Math.min(2, recipe.start, duration - end))}
+            change={(crossfadeMs) => change({ ...recipe, crossfadeMs })}
           />
         )}
         <Numeric
@@ -441,6 +449,23 @@ export function TimedEditor({ source, recipe, change }: EditorProps) {
           }}
         >
           Save selection as range
+        </StudioButton>
+        <StudioButton
+          disabled={position <= recipe.start || position >= end || (recipe.ranges?.length ?? 0) > 254}
+          onClick={() => {
+            const name = rangeName.trim().slice(0, 115) || 'Selection';
+            change({
+              ...recipe,
+              ranges: [
+                ...(recipe.ranges ?? []),
+                { name: name + ' · first', start: recipe.start, end: position },
+                { name: name + ' · second', start: position, end },
+              ],
+            });
+            setRangeName('');
+          }}
+        >
+          Split selection at playhead
         </StudioButton>
         {recipe.ranges?.map((range, i) => (
           <div className="flex flex-wrap gap-1" key={i}>
