@@ -425,3 +425,11 @@ retaining the existing 64/60 bytes of headroom. Deferred ceilings, all 96
 JavaScript assets, four startup/92 deferred memberships, dependencies and build
 rules stay fixed. Incompatible attention backends remain rejected; no model,
 resource, consent or qualification guard is relaxed by these UI changes.
+
+The December Studio interaction update measures 594493 gzip bytes for the
+largest startup asset, 776525 across the four startup assets, and 401464
+across the 99 deferred assets. The paired prior package measured 594149,
+776181 and 400523 bytes. The budgets account for those measured increases
+of 344, 344 and 941 bytes. They retain 136, 147 and 5 bytes of headroom,
+respectively. The largest deferred asset is 42527 bytes against the existing
+65536-byte limit.

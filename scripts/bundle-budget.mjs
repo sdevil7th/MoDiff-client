@@ -775,7 +775,10 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
   416 +
   // Resolve unconnected mask/guide roles against the picture and its real sockets.
   // 593659 to 594149 compressed bytes in the same startup chunk.
-  490;
+  490 +
+  // First-node framing, shared search focus, portable workflow names and import errors.
+  // The largest startup asset moves from 594149 to 594493 compressed bytes.
+  344;
 // Shared icons initialize in graph-vendor, avoiding an entry/lazy-panel cycle
 // that captured undefined tab icons and crashed cold production startup. The
 // Earlier startup measured 589.1 KiB. Shared Block crossing, explicit movement,
@@ -1102,7 +1105,9 @@ const MAX_STARTUP_GZIP_BYTES =
   11563 +
   416 +
   // The same source-port change moves total startup from 775693 to 776181 bytes.
-  488;
+  488 +
+  // The same four startup assets move from 776181 to 776525 compressed bytes.
+  344;
 // Deferred surfaces are measured separately so code splitting cannot hide an
 // unbounded feature bundle. These ceilings leave room for the reviewed dialogs
 // and catalog tools while preventing either one oversized deferred chunk or
@@ -1394,7 +1399,10 @@ const MAX_DEFERRED_GZIP_BYTES =
   15.125 * 1024 +
   // Scoped source copies, imported masks, named splits and crossfade controls
   // are lazy. Total deferred JavaScript moves from 399393 to 400468 bytes.
-  1075;
+  1075 +
+  // Template browsing, sketch destinations, node search and saving stay on demand.
+  // The 99 deferred assets move from 400523 to 401464 compressed bytes.
+  941;
 
 const STATIC_MODULE_REFERENCE =
   /\b(?:import(?=\s|["'{*])(?!\s*\()|export(?=\s|["'{*]))[^;]*?["'](\.\/[^"'?]+\.js)(?:\?v=[0-9a-f]{16})?["']/g;
