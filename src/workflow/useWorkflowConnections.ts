@@ -1,6 +1,6 @@
 import { connectionCreatesExecutionCycle } from './connectionCycle';
 import { useUserBlockStore } from '../stores/useUserBlockStore';
-import { type Connection, type FinalConnectionState } from '@xyflow/react';
+import { type Connection, type FinalConnectionState, type Viewport } from '@xyflow/react';
 import { useCallback, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 
 import type { NodeParams } from '../stores/useNodeStore';
@@ -10,17 +10,53 @@ import { blockCrossingParamV2, parseBlockCrossingHandleV2 } from '../studio/bloc
 import { connectionTypesAreCompatible, edgeAppearance, handleComponentRole, portColor } from '../theme/connectionTypes';
 import { matchingNodeHandleForInsertion, nodeConnectionSemanticsAreCompatible } from './nodeConnectionMatching';
 import { useFlowStore } from '../stores/useFlowStore';
+import { useSettingsStore } from '../stores/useSettingsStore';
 import {
   captureWorkflowOperationContext,
   assertWorkflowOperationContext,
   useStudioStore,
+  workflowOperationContextIsCurrent,
 } from '../stores/useStudioStore';
 import { prepareWorkflowForManualInsertion } from '../studio/manualGraphInsertion';
 import { isOptionalEncodingHandle } from './encodingOptionalInput';
+import { FRESH_STAGE_CONTROL_LOAD_TIMEOUT_MS, waitForGraphNodeMeasurements } from './graphLayout';
 
 export type NodeSearchFactory = (position: CustomNodeType['position']) => CustomNodeType | Promise<CustomNodeType>;
 
 type ScreenToFlowPosition = (position: { x: number; y: number }) => { x: number; y: number };
+
+async function fitFirstInsertedNode(nodeId: string, getViewport: () => Viewport) {
+  const context = captureWorkflowOperationContext();
+  if (!context.workflowTabId) return;
+  const view = getViewport();
+  const history = useFlowStore.getState().historyPast;
+  const ownsView = () => {
+    const state = useFlowStore.getState();
+    const current = getViewport();
+    return (
+      workflowOperationContextIsCurrent(context, { includeForm: false }) &&
+      state.nodes.length === 1 &&
+      state.nodes[0]?.id === nodeId &&
+      state.historyPast === history &&
+      !state.historyTransaction &&
+      current.x === view.x &&
+      current.y === view.y &&
+      current.zoom === view.zoom
+    );
+  };
+  const measured = await waitForGraphNodeMeasurements(() => useFlowStore.getState().nodes, 5000, {
+    controlLoadTimeoutMs: FRESH_STAGE_CONTROL_LOAD_TIMEOUT_MS,
+    isCurrent: ownsView,
+  });
+  if (!measured || !ownsView()) return;
+  const now = Date.now();
+  useSettingsStore.getState().setWorkflowFocusRequest({
+    workflowTabId: context.workflowTabId,
+    nodeId: null,
+    requestId: now,
+    requestedAt: now,
+  });
+}
 type GetParam = <K extends keyof NodeParams>(id: string, param: string, key: K) => NodeParams[K] | null;
 type SetParam = <K extends keyof NodeParams = 'value'>(
   id: string,
@@ -86,6 +122,7 @@ export function captureWorkflowDropHandle(
 
 type UseWorkflowConnectionsOptions = {
   edgeType: string;
+  getViewport: () => Viewport;
   getParam: GetParam;
   onConnect: (connection: CustomConnection) => void;
   screenToFlowPosition: ScreenToFlowPosition;
@@ -122,6 +159,7 @@ function graphConnectionSemanticsAreCompatible(
 
 export function useWorkflowConnections({
   edgeType,
+  getViewport,
   getParam,
   onConnect,
   screenToFlowPosition,
@@ -220,12 +258,13 @@ export function useWorkflowConnections({
         useFlowStore.getState().addNodeWithConnection(newNode, connection);
         if (wasEmpty && useStudioStore.getState().graphBinding) useStudioStore.getState().detachManagedGraph();
         prepareWorkflowForManualInsertion();
+        if (wasEmpty) void fitFirstInsertedNode(newNode.id, getViewport);
         committed = true;
       } finally {
         if (committed && searchContextRef.current === context) setDropHandle(null);
       }
     },
-    [anchorPosition, screenToFlowPosition, edgeType, onEncodingConnect, dropHandle, routeStageWire],
+    [anchorPosition, screenToFlowPosition, edgeType, getViewport, onEncodingConnect, dropHandle, routeStageWire],
   );
 
   const switchSearchOutput = useCallback(

@@ -329,6 +329,8 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
   const [isApplying, setIsApplying] = useState(false);
   const [installingRepo, setInstallingRepo] = useState<string | null>(null);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(null);
+  const detailTrigger = useRef<HTMLButtonElement | null>(null);
+  const restoreCardFocus = useRef(false);
   const [visibleTemplateCount, setVisibleTemplateCount] = useState(TEMPLATE_BATCH_SIZE);
   const categoryButtonRefs = useRef(new Map<TemplateBrowserCategoryId, HTMLButtonElement>());
   const manifestStartupRetryAttempted = useRef(false);
@@ -344,6 +346,20 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
     difficulty: 'all',
     sort: 'recommended',
   });
+
+  const browseWith = (changes: Partial<TemplateBrowserFilter>) => {
+    setSelectedTemplateId(null);
+    setFilter((current) => ({ ...current, ...changes }));
+  };
+
+  useLayoutEffect(() => {
+    if (selectedTemplateId || !restoreCardFocus.current) return;
+    restoreCardFocus.current = false;
+    const trigger = detailTrigger.current;
+    const target = trigger?.isConnected ? trigger : categoryButtonRefs.current.get(filter.category);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [selectedTemplateId, filter.category]);
 
   const activeFilterCount = [
     filter.modelType !== 'all',
@@ -926,8 +942,8 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
                 <ModiffSearchInput
                   data-testid="template-browser-search"
                   value={filter.query}
-                  onChange={(event) => setFilter((current) => ({ ...current, query: event.target.value }))}
-                  onClear={filter.query ? () => setFilter((current) => ({ ...current, query: '' })) : undefined}
+                  onChange={(event) => browseWith({ query: event.target.value })}
+                  onClear={filter.query ? () => browseWith({ query: '' }) : undefined}
                   placeholder="Search templates, models, prompts, or techniques"
                   aria-label="Search templates"
                   controlSize="prominent"
@@ -949,9 +965,7 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
                   <TemplateFilterSelect
                     label="Model"
                     value={filter.modelType}
-                    onValueChange={(value) =>
-                      setFilter((current) => ({ ...current, modelType: value as TemplateBrowserFilter['modelType'] }))
-                    }
+                    onValueChange={(value) => browseWith({ modelType: value as TemplateBrowserFilter['modelType'] })}
                     options={[
                       { value: 'all', label: 'All models' },
                       ...(filter.modelType.startsWith('label:') &&
@@ -964,9 +978,7 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
                   <TemplateFilterSelect
                     label="Operation"
                     value={filter.mode ?? 'all'}
-                    onValueChange={(value) =>
-                      setFilter((current) => ({ ...current, mode: value as StudioMode | 'all' }))
-                    }
+                    onValueChange={(value) => browseWith({ mode: value as StudioMode | 'all' })}
                     options={[
                       { value: 'all', label: 'All operations' },
                       ...(filter.mode && filter.mode !== 'all' && !modeOptions.includes(filter.mode)
@@ -978,9 +990,7 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
                   <TemplateFilterSelect
                     label="Level"
                     value={filter.difficulty}
-                    onValueChange={(value) =>
-                      setFilter((current) => ({ ...current, difficulty: value as TemplateBrowserFilter['difficulty'] }))
-                    }
+                    onValueChange={(value) => browseWith({ difficulty: value as TemplateBrowserFilter['difficulty'] })}
                     options={difficultyOptions.map((difficulty) => ({
                       value: difficulty,
                       label: formatDifficulty(difficulty),
@@ -989,9 +999,7 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
                   <TemplateFilterSelect
                     label="Sort"
                     value={filter.sort}
-                    onValueChange={(value) =>
-                      setFilter((current) => ({ ...current, sort: value as TemplateBrowserFilter['sort'] }))
-                    }
+                    onValueChange={(value) => browseWith({ sort: value as TemplateBrowserFilter['sort'] })}
                     options={sortOptions}
                   />
                 </div>
@@ -1027,7 +1035,10 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
                       onCreate={() => {
                         requestCreateFromTemplate(template);
                       }}
-                      onView={() => setSelectedTemplateId(template.id)}
+                      onView={(trigger) => {
+                        detailTrigger.current = trigger;
+                        setSelectedTemplateId(template.id);
+                      }}
                       onReadinessAction={(readiness) => {
                         if (readiness.status === 'needs_model') {
                           openTemplateModel(template, readiness);
@@ -1101,7 +1112,10 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
                       ? () => requestCreateFromTemplate(HISTORICAL_SUBWAY_GENERATOR)
                       : undefined
                   }
-                  onBack={() => setSelectedTemplateId(null)}
+                  onBack={() => {
+                    restoreCardFocus.current = true;
+                    setSelectedTemplateId(null);
+                  }}
                   onCreate={() => {
                     requestCreateFromTemplate(selectedTemplate);
                   }}
@@ -1180,7 +1194,7 @@ function TemplateBrowserCard({
   previewStatus: RecipePreviewStatus;
   onCreate: () => void;
   onReadinessAction: (readiness: TemplateReadinessResult) => void;
-  onView: () => void;
+  onView: (trigger: HTMLButtonElement) => void;
   readiness: TemplateReadinessResult;
   runtimeEstimate: LocalRuntimeEstimate | null;
   requiresTermsReview: boolean;
@@ -1192,6 +1206,7 @@ function TemplateBrowserCard({
     mediaPath: cardMediaPath,
     thumbnailPath,
   } = { ...getTemplateCardMedia(template, manifest, { currentRecipeOnly: true }), ...editedTemplateExample(template) };
+  const detailsButton = useRef<HTMLButtonElement>(null);
   const hasUsageRestrictions = acknowledgementRequiredForTemplate(template).length > 0;
 
   return (
@@ -1220,10 +1235,11 @@ function TemplateBrowserCard({
         <ModiffButton
           tone="ghost"
           disabled={disabled}
-          aria-label={`View details for ${templateDisplayName(template)}`}
-          aria-current={active ? 'true' : undefined}
-          aria-pressed={selected}
-          onClick={onView}
+          aria-hidden="true"
+          tabIndex={-1}
+          onClick={() => {
+            if (detailsButton.current) onView(detailsButton.current);
+          }}
           className="pointer-events-auto absolute inset-0 z-0 !h-auto !w-full !rounded-modiff-panel !border-0 !bg-transparent !p-0"
         >
           <span className="sr-only">View template details</span>
@@ -1240,14 +1256,31 @@ function TemplateBrowserCard({
         ) : (
           <RecipePreviewPlaceholder status={previewStatus} />
         )}
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-end gap-2 bg-gradient-to-b from-modiff-bg/80 to-transparent p-3">
+      </div>
+
+      <div
+        className={cx(
+          'pointer-events-none relative z-10 flex min-h-0 flex-col gap-2 p-3',
+          featured ? 'shrink-0 gap-2.5 @md:px-5' : 'flex-1',
+        )}
+      >
+        <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-modiff-subtle-text">
+          {featured ? (
+            <div
+              className="inline-flex items-center gap-1 text-xs font-semibold text-hf-yellow"
+              title="Featured template"
+            >
+              <Sparkles size={13} /> Featured
+            </div>
+          ) : null}
+
           {hasUsageRestrictions ? (
             <ModiffTooltip<HTMLSpanElement> content="Usage restrictions — review before use">
               {(tooltipProps) => (
                 <span
                   {...tooltipProps}
                   aria-label="Usage restrictions — review before use"
-                  className="pointer-events-auto grid size-7 place-items-center rounded-full border border-hf-orange/70 bg-modiff-bg/85 text-hf-orange backdrop-blur"
+                  className="pointer-events-auto inline-grid size-6 place-items-center text-hf-orange"
                   data-testid={`template-usage-warning-${template.id}`}
                   role="img"
                   tabIndex={0}
@@ -1257,26 +1290,8 @@ function TemplateBrowserCard({
               )}
             </ModiffTooltip>
           ) : null}
-          <span className="rounded-full border border-modiff-overlay-text/10 bg-modiff-bg/80 px-2 py-1 text-xs font-semibold text-modiff-text backdrop-blur">
-            {outputKinds(template)}
-          </span>
+          <span className="capitalize">{outputKinds(template)}</span>
         </div>
-        {featured ? (
-          <div
-            className="pointer-events-none absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-modiff-bg/90 px-2.5 py-1 text-xs font-semibold text-hf-yellow"
-            title="Featured template"
-          >
-            <Sparkles size={13} /> Featured
-          </div>
-        ) : null}
-      </div>
-
-      <div
-        className={cx(
-          'pointer-events-none relative z-10 flex min-h-0 flex-col gap-2 p-3',
-          featured ? 'shrink-0 gap-2.5 @md:px-5' : 'flex-1',
-        )}
-      >
         <div className="min-w-0">
           <div className="mb-1 flex items-start justify-between gap-2">
             <h3 className="min-w-0 flex-1">
@@ -1286,7 +1301,7 @@ function TemplateBrowserCard({
                 align="left"
                 disabled={disabled}
                 data-testid={`template-browser-use-${template.id}`}
-                onClick={onView}
+                onClick={(event) => onView(event.currentTarget)}
                 className={cx(
                   'pointer-events-auto !h-auto min-w-0 max-w-full !justify-start !rounded-none !p-0 text-base !font-bold !leading-6 text-modiff-text hover:bg-transparent',
                   featured && '!text-lg !leading-tight @md:!text-2xl',
@@ -1323,23 +1338,37 @@ function TemplateBrowserCard({
               <span className="truncate">{runtimeEstimate.label}</span>
             </div>
           ) : null}
-          <ModiffButton
-            tone={readiness.status === 'ready' ? 'primary' : 'secondary'}
-            className="pointer-events-auto w-full"
-            icon={<FolderOpen size={14} />}
-            disabled={disabled || isPlanningOnlyTemplate(template)}
-            data-testid={`template-browser-create-card-${template.id}`}
-            onClick={(event) => {
-              event.stopPropagation();
-              onCreate();
-            }}
-          >
-            {isPlanningOnlyTemplate(template)
-              ? 'Planning only'
-              : requiresTermsReview
-                ? 'Review terms'
-                : 'Open workflow'}
-          </ModiffButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <ModiffButton
+              tone="secondary"
+              disabled={disabled}
+              ref={detailsButton}
+              aria-label={`View details for ${templateDisplayName(template)}`}
+              aria-current={active ? 'true' : undefined}
+              aria-pressed={selected}
+              className="pointer-events-auto"
+              onClick={(event) => onView(event.currentTarget)}
+            >
+              Details
+            </ModiffButton>
+            <ModiffButton
+              tone={readiness.status === 'ready' ? 'primary' : 'secondary'}
+              className="pointer-events-auto min-w-0 flex-1"
+              icon={<FolderOpen size={14} />}
+              disabled={disabled || isPlanningOnlyTemplate(template)}
+              data-testid={`template-browser-create-card-${template.id}`}
+              onClick={(event) => {
+                event.stopPropagation();
+                onCreate();
+              }}
+            >
+              {isPlanningOnlyTemplate(template)
+                ? 'Planning only'
+                : requiresTermsReview
+                  ? 'Review terms'
+                  : 'Open workflow'}
+            </ModiffButton>
+          </div>
         </div>
       </div>
     </article>
@@ -1381,6 +1410,10 @@ function TemplateRecipeDetail({
   requiresTermsReview: boolean;
   template: StudioTemplate;
 }) {
+  const backButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    backButton.current?.focus({ preventScroll: true });
+  }, [template.id]);
   const currentEntry = findManifestEntry(template, manifest, { requireCardPreview: false });
   const showcase = getTemplateShowcase(template.id);
   const edited = editedTemplateExample(template);
@@ -1417,7 +1450,14 @@ function TemplateRecipeDetail({
       data-testid={`template-detail-${template.id}`}
     >
       <div className="mb-3 flex items-center justify-between gap-2">
-        <ModiffButton tone="ghost" size="dense" icon={<ArrowLeft size={15} />} onClick={onBack}>
+        <ModiffButton
+          ref={backButton}
+          tone="ghost"
+          size="dense"
+          icon={<ArrowLeft size={15} />}
+          title="Back to templates"
+          onClick={onBack}
+        >
           Templates
         </ModiffButton>
       </div>

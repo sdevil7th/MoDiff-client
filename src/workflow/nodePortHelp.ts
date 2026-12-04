@@ -14,6 +14,8 @@ export function builtinPortPurpose(
   const output = direction === 'output';
   const isMedia = (medium: string) => types.includes(medium) && types.every((t) => t === medium || t === 'string');
   if (output) {
+    if (identity === 'modules.Image.Load' && key === 'source_hash' && types.includes('string'))
+      return 'The SHA-256 fingerprint of each source file. Use it to check whether the file contents have changed.';
     if (key === 'file') {
       if (identity === 'modules.Audio.Export' && isMedia('audio'))
         return 'The path to the exported WAV file. Connect it to a stage that reads audio files.';

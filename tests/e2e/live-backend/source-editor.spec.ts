@@ -194,7 +194,7 @@ test('a Source Image can draw, expose a protected mask and guide, and reopen its
     [0.59, 0.81],
   ]);
   await expect(dialog.getByRole('button', { name: 'Clear object estimate' })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Structure guide', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Create outline', exact: true }).click();
   await expect(dialog.getByAltText('Structure guide')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('image-editor.png'), animations: 'disabled' });
   await checkNarrowEditor(page, dialog);
@@ -229,8 +229,18 @@ test('a Source Image can draw, expose a protected mask and guide, and reopen its
   const to = page.locator(
     '.react-flow__node[data-id="' + targetId + '"] .react-flow__handle.target[data-handleid="image"]',
   );
-  await from.click({ trial: true });
   await to.click({ trial: true });
+  // Pan the gap between the cards to bring the lower source ports above Session activity.
+  const sourcePort = (await from.boundingBox())!;
+  const targetPort = (await to.boundingBox())!;
+  const gapX = (sourcePort.x + targetPort.x) / 2;
+  const gapY = (sourcePort.y + targetPort.y) / 2;
+  await page.mouse.move(gapX, gapY);
+  await page.mouse.down({ button: 'middle' });
+  await page.mouse.move(gapX, gapY - 115, { steps: 8 });
+  await page.mouse.up({ button: 'middle' });
+  await from.click({ trial: true });
+  await page.screenshot({ path: testInfo.outputPath('source-mask-connection.png'), animations: 'disabled' });
   const a = (await from.boundingBox())!,
     b = (await to.boundingBox())!;
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
@@ -268,167 +278,147 @@ test('a Source Image can draw, expose a protected mask and guide, and reopen its
 });
 
 for (const kind of ['audio', 'video'] as const) {
-  test(
-    kind + ' source edits use native timing and reopen their applied settings',
-    async ({ page, request }, testInfo) => {
-      test.skip(process.env.MODIFF_NODE_UX_ISOLATED !== '1', 'Writes isolated media fixtures');
-      const ext = kind === 'video' ? 'mp4' : 'wav',
-        file = testInfo.outputPath('source.' + ext);
-      const py =
-        process.env.MODIFF_BACKEND_PYTHON ??
-        path.resolve('../MoDiff', process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python');
-      const exe = execFileSync(py, ['-c', 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())'], {
-        encoding: 'utf8',
-      }).trim();
-      execFileSync(exe, [
-        '-v',
-        'error',
-        '-y',
-        ...(kind === 'video'
-          ? [
-              '-f',
-              'lavfi',
-              '-i',
-              "color=c=0x303d4e:s=320x180:r=24:d=2,drawbox=x=0:y=116:w=320:h=64:c=0x92816a:t=fill,drawbox=x=35:y=50:w=50:h=66:c=0x778f8b:t=fill,drawbox=x=40:y=56:w=40:h=54:c=0xc4d6b2:t=fill[room];color=c=0xd69148:s=38x42:r=24:d=2[box];[room][box]overlay=x='95+45*t':y=86:shortest=1",
-            ]
-          : []),
-        '-f',
-        'lavfi',
-        '-i',
-        'aevalsrc=0.35*sin(2*PI*330*t)*(0.24+0.76*exp(-9*(t-0.36*floor(t/0.36))))|0.17*sin(2*PI*495*t)*(0.4+0.6*exp(-5*(t-0.5*floor(t/0.5)))):s=48000:d=2',
-        ...(kind === 'video' ? ['-c:v', 'libx264', '-c:a', 'aac'] : []),
-        file,
-      ]);
-      const response = await request.post('/file', {
-        multipart: {
-          type: kind === 'video' ? 'videos' : 'audio',
-          file: {
-            name: 'editor-fixture.' + ext,
-            mimeType: kind === 'video' ? 'video/mp4' : 'audio/wav',
-            buffer: readFileSync(file),
-          },
-        },
-      });
-      expect(response.ok()).toBeTruthy();
-      const uploaded = (await response.json()).path;
-      const source = Array.isArray(uploaded) ? uploaded[0] : uploaded;
-      expect(typeof source).toBe('string');
-      await page.goto('/');
-      await expect(page.getByTestId('startup-workspace-gate')).toHaveCount(0, { timeout: 120000 });
-      const launcher = page.getByTestId('task-launcher');
-      if (await launcher.isVisible()) await launcher.getByRole('button', { name: 'Close', exact: true }).click();
-      const id = await page.evaluate(
-        async ({ kind, source }) => {
-          const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
-          const { useNodesStore } = await import('/src/stores/useNodeStore.ts');
-          const { createNodeFromRegistry } = await import('/src/workflow/nodeFactory.ts');
-          const { prepareWorkflowForManualInsertion } = await import('/src/studio/manualGraphInsertion.ts');
-          const node = createNodeFromRegistry(
-            kind === 'audio' ? 'modules.Audio.Load' : 'modules.Video.Load',
-            useNodesStore.getState().nodesRegistry,
-            { x: 50, y: 70 },
-          )!;
-          node.data.params.file.value = [source];
-          prepareWorkflowForManualInsertion();
-          useFlowStore.getState().replaceGraph({ nodes: [node], edges: [] });
-          return node.id;
-        },
-        { kind, source },
-      );
-      const card = page.locator('.react-flow__node[data-id="' + id + '"]');
-      const title = kind === 'video' ? 'Edit clip' : 'Edit audio';
-      await card.getByRole('button', { name: title }).click();
-      const dialog = page.getByRole('dialog', { name: title });
-      await expect(dialog.getByLabel('Window length (s)')).toBeVisible({ timeout: 90000 });
-      const waveform = dialog.getByRole('img', { name: 'Waveform channel 1' });
-      await waveform.scrollIntoViewIfNeeded();
-      const wave = (await waveform.boundingBox())!;
-      await page.mouse.move(wave.x + wave.width / 4, wave.y + wave.height / 2);
+  test(kind + ' source edits use native timing and reopen their applied settings', async ({ page }, testInfo) => {
+    test.skip(process.env.MODIFF_NODE_UX_ISOLATED !== '1', 'Writes isolated media fixtures');
+    const ext = kind === 'video' ? 'mp4' : 'wav',
+      file = testInfo.outputPath('source.' + ext);
+    const py =
+      process.env.MODIFF_BACKEND_PYTHON ??
+      path.resolve('../MoDiff', process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python');
+    const exe = execFileSync(py, ['-c', 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())'], {
+      encoding: 'utf8',
+    }).trim();
+    execFileSync(exe, [
+      '-v',
+      'error',
+      '-y',
+      ...(kind === 'video'
+        ? [
+            '-f',
+            'lavfi',
+            '-i',
+            "color=c=0x303d4e:s=320x180:r=24:d=2,drawbox=x=0:y=116:w=320:h=64:c=0x92816a:t=fill,drawbox=x=35:y=50:w=50:h=66:c=0x778f8b:t=fill,drawbox=x=40:y=56:w=40:h=54:c=0xc4d6b2:t=fill[room];color=c=0xd69148:s=38x42:r=24:d=2[box];[room][box]overlay=x='95+45*t':y=86:shortest=1",
+          ]
+        : []),
+      '-f',
+      'lavfi',
+      '-i',
+      'aevalsrc=0.35*sin(2*PI*330*t)*(0.24+0.76*exp(-9*(t-0.36*floor(t/0.36))))|0.17*sin(2*PI*495*t)*(0.4+0.6*exp(-5*(t-0.5*floor(t/0.5)))):s=48000:d=2',
+      ...(kind === 'video' ? ['-c:v', 'libx264', '-c:a', 'aac'] : []),
+      file,
+    ]);
+    const backend = process.env.MODIFF_BACKEND_ROOT ?? path.resolve(process.cwd(), '..', 'MoDiff');
+    const example = path.join(
+      backend,
+      'data/graphs/studio',
+      kind === 'audio'
+        ? 'builtin-audio-operation/audio-trim.json'
+        : 'animate-diff-video-to-video-pipeline/video-to-video.json',
+    );
+    const nodes: { id: string; data: { module: string; action: string } }[] = JSON.parse(
+      readFileSync(example, 'utf8'),
+    ).nodes;
+    const module = kind === 'audio' ? 'modules.Audio' : 'modules.Video';
+    const id = nodes.find((node) => node.data.module === module && node.data.action === 'Load')!.id;
+    await page.goto('/');
+    await expect(page.getByTestId('startup-workspace-gate')).toHaveCount(0, { timeout: 120000 });
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByTestId('task-launcher').getByRole('button', { name: 'Import workflow file' }).click();
+    await (await chooser).setFiles(example);
+    const card = page.locator('.react-flow__node[data-id="' + id + '"]');
+    await card.locator('input[type=file]').setInputFiles(file);
+    const title = kind === 'video' ? 'Edit clip' : 'Edit audio';
+    await card.getByRole('button', { name: title }).click();
+    const dialog = page.getByRole('dialog', { name: title });
+    await expect(dialog.getByLabel('Window length (s)')).toBeVisible({ timeout: 90000 });
+    const waveform = dialog.getByRole('img', { name: 'Waveform channel 1' });
+    await waveform.scrollIntoViewIfNeeded();
+    const wave = (await waveform.boundingBox())!;
+    await page.mouse.move(wave.x + wave.width / 4, wave.y + wave.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(wave.x + wave.width * 0.75, wave.y + wave.height / 2, { steps: 5 });
+    await page.mouse.up();
+    expect(Number(await dialog.getByLabel('In (s)', { exact: true }).inputValue())).toBeCloseTo(0.5, 1);
+    expect(Number(await dialog.getByLabel('Out (s)', { exact: true }).inputValue())).toBeCloseTo(1.5, 1);
+    await dialog.getByLabel('In (s)', { exact: true }).fill('0.25');
+    await dialog.getByLabel('Out (s)', { exact: true }).fill('1.5');
+    await dialog.getByLabel('Range name').fill('Middle passage');
+    await dialog.getByRole('button', { name: 'Save selection as range' }).click();
+    if (kind === 'audio') {
+      await dialog.getByText('Snap a sound boundary', { exact: true }).click();
+      await dialog.getByRole('button', { name: 'Snap in point' }).click();
+      await expect(dialog.getByRole('status').filter({ hasText: /In moved to/ })).toBeVisible();
+      await dialog.getByRole('button', { name: 'Range action' }).click();
+      await page.getByRole('option', { name: 'Delete range · close gap', exact: true }).click();
+      await dialog.getByRole('spinbutton', { name: 'Crossfade at join (ms)' }).fill('25');
+      await dialog.getByRole('spinbutton', { name: 'Crossfade at join (ms)' }).press('Tab');
+      await dialog.getByRole('button', { name: 'Range action' }).click();
+      await page.getByRole('option', { name: 'Silence range · keep timing', exact: true }).click();
+      await expect(dialog.getByLabel('Crossfade at join (ms)')).toHaveCount(0);
+      await expect(dialog.getByRole('img', { name: 'Waveform channel 1' })).toBeVisible();
+    } else {
+      await dialog.getByRole('checkbox', { name: 'Output opening and closing frames' }).click();
+      await expect(dialog.getByRole('checkbox', { name: 'Keep picture and sound linked' })).toBeChecked();
+      await dialog.getByText('Clip framing', { exact: true }).click();
+      await dialog.getByRole('spinbutton', { name: 'Crop left (%)' }).fill('10');
+      await dialog.getByRole('spinbutton', { name: 'Crop left (%)' }).press('Tab');
+      await dialog.getByRole('button', { name: 'Rotate picture' }).click();
+      await page.getByRole('option', { name: '90° clockwise', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Add object region' }).click();
+      await dialog.getByRole('button', { name: 'Correction shape' }).click();
+      await page.getByRole('option', { name: 'Freehand outline' }).click();
+      const overlay = dialog.getByLabel('Clip region overlay', { exact: true });
+      await overlay.scrollIntoViewIfNeeded();
+      const bounds = (await overlay.boundingBox())!;
+      const px = (v: number) => bounds.x + bounds.width * v,
+        py = (v: number) => bounds.y + bounds.height * v;
+      await page.mouse.move(px(0.365), py(0.475));
       await page.mouse.down();
-      await page.mouse.move(wave.x + wave.width * 0.75, wave.y + wave.height / 2, { steps: 5 });
+      await page.mouse.move(px(0.485), py(0.475), { steps: 4 });
+      await page.mouse.move(px(0.485), py(0.71), { steps: 4 });
+      await page.mouse.move(px(0.365), py(0.71), { steps: 4 });
       await page.mouse.up();
-      expect(Number(await dialog.getByLabel('In (s)', { exact: true }).inputValue())).toBeCloseTo(0.5, 1);
-      expect(Number(await dialog.getByLabel('Out (s)', { exact: true }).inputValue())).toBeCloseTo(1.5, 1);
-      await dialog.getByLabel('In (s)', { exact: true }).fill('0.25');
-      await dialog.getByLabel('Out (s)', { exact: true }).fill('1.5');
-      await dialog.getByLabel('Range name').fill('Middle passage');
-      await dialog.getByRole('button', { name: 'Save selection as range' }).click();
-      if (kind === 'audio') {
-        await dialog.getByText('Snap a sound boundary', { exact: true }).click();
-        await dialog.getByRole('button', { name: 'Snap in point' }).click();
-        await expect(dialog.getByRole('status').filter({ hasText: /In moved to/ })).toBeVisible();
-        await dialog.getByRole('button', { name: 'Range action' }).click();
-        await page.getByRole('option', { name: 'Delete range · close gap', exact: true }).click();
-        await dialog.getByRole('spinbutton', { name: 'Crossfade at join (ms)' }).fill('25');
-        await dialog.getByRole('spinbutton', { name: 'Crossfade at join (ms)' }).press('Tab');
-        await dialog.getByRole('button', { name: 'Range action' }).click();
-        await page.getByRole('option', { name: 'Silence range · keep timing', exact: true }).click();
-        await expect(dialog.getByLabel('Crossfade at join (ms)')).toHaveCount(0);
-        await expect(dialog.getByRole('img', { name: 'Waveform channel 1' })).toBeVisible();
-      } else {
-        await dialog.getByRole('checkbox', { name: 'Output opening and closing frames' }).click();
-        await expect(dialog.getByRole('checkbox', { name: 'Keep picture and sound linked' })).toBeChecked();
-        await dialog.getByText('Clip framing', { exact: true }).click();
-        await dialog.getByRole('spinbutton', { name: 'Crop left (%)' }).fill('10');
-        await dialog.getByRole('spinbutton', { name: 'Crop left (%)' }).press('Tab');
-        await dialog.getByRole('button', { name: 'Rotate picture' }).click();
-        await page.getByRole('option', { name: '90° clockwise', exact: true }).click();
-        await dialog.getByRole('button', { name: 'Add object region' }).click();
-        await dialog.getByRole('button', { name: 'Correction shape' }).click();
-        await page.getByRole('option', { name: 'Freehand outline' }).click();
-        const overlay = dialog.getByLabel('Clip region overlay', { exact: true });
-        await overlay.scrollIntoViewIfNeeded();
-        const bounds = (await overlay.boundingBox())!;
-        const px = (v: number) => bounds.x + bounds.width * v,
-          py = (v: number) => bounds.y + bounds.height * v;
-        await page.mouse.move(px(0.365), py(0.475));
-        await page.mouse.down();
-        await page.mouse.move(px(0.485), py(0.475), { steps: 4 });
-        await page.mouse.move(px(0.485), py(0.71), { steps: 4 });
-        await page.mouse.move(px(0.365), py(0.71), { steps: 4 });
-        await page.mouse.up();
-        await expect(overlay.locator('polygon[aria-label="Object 1"]')).toBeVisible();
-      }
-      await dialog.getByLabel('Cue name').fill('Entry');
-      await dialog.getByRole('button', { name: 'Place cue at playhead' }).click();
-      if (kind === 'video') {
-        await dialog.getByLabel('Source clip', { exact: true }).scrollIntoViewIfNeeded();
-      }
-      await page.screenshot({ path: testInfo.outputPath(kind + '-editor.png'), animations: 'disabled' });
-      await checkNarrowEditor(page, dialog);
-      await dialog.getByRole('button', { name: 'Preview edit' }).click();
-      await expect(dialog.getByLabel('Edited result')).toBeVisible();
-      await dialog.getByRole('button', { name: 'Apply to source' }).click();
-      await expect(dialog).toHaveCount(0);
-      await card.getByRole('button', { name: title }).click();
-      await expect(dialog.getByLabel('Out (s)', { exact: true })).toHaveValue('1.5');
-      await expect(dialog.getByRole('button', { name: /^Entry ·/ })).toBeVisible();
-      await expect(dialog.getByRole('button', { name: /^Middle passage ·/ })).toBeVisible();
-      if (kind === 'video') {
-        await dialog.getByText('Clip framing', { exact: true }).click();
-        await expect(dialog.getByRole('spinbutton', { name: 'Crop left (%)' })).toHaveValue('10');
-        await expect(dialog.getByRole('button', { name: 'Rotate picture' })).toHaveText('90° clockwise');
-      }
+      await expect(overlay.locator('polygon[aria-label="Object 1"]')).toBeVisible();
+    }
+    await dialog.getByLabel('Cue name').fill('Entry');
+    await dialog.getByRole('button', { name: 'Place cue at playhead' }).click();
+    if (kind === 'video') {
+      await dialog.getByLabel('Source clip', { exact: true }).scrollIntoViewIfNeeded();
+    }
+    await page.screenshot({ path: testInfo.outputPath(kind + '-editor.png'), animations: 'disabled' });
+    await checkNarrowEditor(page, dialog);
+    await dialog.getByRole('button', { name: 'Preview edit' }).click();
+    await expect(dialog.getByLabel('Edited result')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Apply to source' }).click();
+    await expect(dialog).toHaveCount(0);
+    await card.getByRole('button', { name: title }).click();
+    await expect(dialog.getByLabel('Out (s)', { exact: true })).toHaveValue('1.5');
+    await expect(dialog.getByRole('button', { name: /^Entry ·/ })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /^Middle passage ·/ })).toBeVisible();
+    if (kind === 'video') {
+      await dialog.getByText('Clip framing', { exact: true }).click();
+      await expect(dialog.getByRole('spinbutton', { name: 'Crop left (%)' })).toHaveValue('10');
+      await expect(dialog.getByRole('button', { name: 'Rotate picture' })).toHaveText('90° clockwise');
+    }
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    if (kind === 'video') {
+      await card.getByRole('button', { name: 'Create clip from stills' }).click();
+      const sequence = page.getByRole('dialog', { name: 'Create clip from stills' });
+      await sequence.getByRole('button', { name: 'Draw a frame' }).click();
+      const sketch = page.getByRole('dialog', { name: 'Draw sketch' });
+      await expect(sketch.getByAltText('Source pixels')).toBeVisible();
+      await sketch.getByRole('button', { name: 'Apply to source' }).click();
+      await expect(sketch).toHaveCount(0);
+      await sequence.getByRole('button', { name: 'Preview edit' }).click();
+      await expect(sequence.getByLabel('Edited result')).toBeVisible();
+      await expect(sequence.getByLabel('Window length (s)')).toBeVisible();
+      await sequence.getByRole('button', { name: 'Apply to source' }).click();
+      await expect(sequence).toHaveCount(0);
+      await card.getByRole('button', { name: 'Edit clip' }).click();
+      await expect(dialog.getByLabel('Frames for Sketch 1')).toHaveValue('24');
       await dialog.getByRole('button', { name: 'Cancel' }).click();
-      if (kind === 'video') {
-        await card.getByRole('button', { name: 'Create clip from stills' }).click();
-        const sequence = page.getByRole('dialog', { name: 'Create clip from stills' });
-        await sequence.getByRole('button', { name: 'Draw a frame' }).click();
-        const sketch = page.getByRole('dialog', { name: 'Draw sketch' });
-        await expect(sketch.getByAltText('Source pixels')).toBeVisible();
-        await sketch.getByRole('button', { name: 'Apply to source' }).click();
-        await expect(sketch).toHaveCount(0);
-        await sequence.getByRole('button', { name: 'Preview edit' }).click();
-        await expect(sequence.getByLabel('Edited result')).toBeVisible();
-        await expect(sequence.getByLabel('Window length (s)')).toBeVisible();
-        await sequence.getByRole('button', { name: 'Apply to source' }).click();
-        await expect(sequence).toHaveCount(0);
-        await card.getByRole('button', { name: 'Edit clip' }).click();
-        await expect(dialog.getByLabel('Frames for Sketch 1')).toHaveValue('24');
-        await dialog.getByRole('button', { name: 'Cancel' }).click();
-      }
-    },
-  );
+    }
+  });
 }
 
 test('recording starts on demand, stops on cancel and supplies a playable WAV', async ({ page }) => {

@@ -63,9 +63,13 @@ import { imageUrlLightboxOpener, outputImageLightboxOpener } from '../utils/medi
 type GalleryView = 'grid' | 'inspect' | 'compare' | 'lineage';
 type GalleryAssetKind = 'generated' | 'imported';
 
-function copyMetadata(output: StudioOutput) {
-  void navigator.clipboard.writeText(JSON.stringify(output, null, 2));
-  enqueueSnackbar('Metadata copied', { variant: 'success', autoHideDuration: 1800 });
+async function copyMetadata(output: StudioOutput) {
+  try {
+    await navigator.clipboard.writeText(JSON.stringify(output, null, 2));
+    enqueueSnackbar('Metadata copied', { variant: 'success', autoHideDuration: 1800 });
+  } catch {
+    enqueueSnackbar('Could not copy metadata. Allow clipboard access and try again.', { variant: 'error' });
+  }
 }
 
 function downloadOutputPackage(output: StudioOutput) {
@@ -738,7 +742,7 @@ export default function OutputGalleryPanel({ modalView = false }: { modalView?: 
                     <GalleryIconButton
                       title="Copy metadata"
                       data-testid={`gallery-copy-metadata-${index}`}
-                      onClick={() => copyMetadata(output)}
+                      onClick={() => void copyMetadata(output)}
                     >
                       <Copy size={15} />
                     </GalleryIconButton>

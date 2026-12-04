@@ -554,6 +554,7 @@ function Workflow() {
     switchSearchOutput,
   } = useWorkflowConnections({
     edgeType,
+    getViewport,
     getParam: getConnectionParam,
     onConnect: connectWithFeedback,
     screenToFlowPosition,

@@ -4,7 +4,7 @@ import { representedStageOperations, visualStageMatches, type StageMatch } from 
 import { operationsForTask } from '../workflow/operationCatalog';
 // Derived from cubiq/Mellon-client and modified by the MoDiff project.
 
-import { useCallback, useEffect, useState, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useId, useState, useMemo, useRef, type KeyboardEvent } from 'react';
 import { NodeData, useNodesStore } from '../stores/useNodeStore';
 
 import { ModiffButton, ModiffCheckbox, ModiffPopover, ModiffSearchInput } from '../ui';
@@ -108,6 +108,7 @@ const NodeSearchDialog = ({
   const [browseBlocks, setBrowseBlocks] = useState(false);
   const [allowUnverified, setAllowUnverified] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listId = useId();
   const blocks = useUserBlockStore((state) => state.blocks);
   const definitions = useUserBlockStore((state) => state.blockDefinitionsV2);
   const loaded = useUserBlockStore((state) => state.loaded);
@@ -373,7 +374,18 @@ const NodeSearchDialog = ({
     };
   }, [pipeline, task, view, workflow, canvasEpoch, anchorPosition]);
 
-  const activeIndex = Math.min(selectedIndex, Math.max(0, visibleEntries.length - 1));
+  const selectableIndices = useMemo(
+    () => visibleEntries.flatMap((entry, index) => (entry.stage?.requiresModel ? [] : [index])),
+    [visibleEntries],
+  );
+  const activeIndex = selectableIndices.includes(selectedIndex) ? selectedIndex : selectableIndices[0];
+  const activeEntry = activeIndex === undefined ? undefined : visibleEntries[activeIndex];
+  const activeOptionId = activeIndex === undefined ? undefined : `${listId}-${activeIndex}`;
+
+  useEffect(() => {
+    if (activeOptionId)
+      document.getElementById(activeOptionId)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [activeOptionId, activeEntry?.key]);
 
   const handleClose = useCallback(() => {
     pending.current?.abort();
@@ -440,31 +452,25 @@ const NodeSearchDialog = ({
   );
 
   const handleKeyDown = useCallback(
-    (event: KeyboardEvent) => {
+    (event: KeyboardEvent<HTMLInputElement>) => {
+      if (event.nativeEvent.isComposing || busy || activeIndex === undefined || !activeEntry) return;
       switch (event.key) {
         case 'ArrowDown':
+        case 'ArrowUp': {
           event.preventDefault();
-          if (visibleEntries.length > 0) {
-            setSelectedIndex((prev) => (prev + 1) % visibleEntries.length);
-          }
+          const offset = event.key === 'ArrowDown' ? 1 : -1;
+          const next =
+            (selectableIndices.indexOf(activeIndex) + offset + selectableIndices.length) % selectableIndices.length;
+          setSelectedIndex(selectableIndices[next] ?? activeIndex);
           break;
-        case 'ArrowUp':
-          event.preventDefault();
-          if (visibleEntries.length > 0) {
-            setSelectedIndex((prev) => (prev - 1 + visibleEntries.length) % visibleEntries.length);
-          }
-          break;
+        }
         case 'Enter':
-          if (visibleEntries[activeIndex]) {
-            void selectEntry(visibleEntries[activeIndex]);
-          }
-          break;
-        case 'Escape':
-          handleClose();
+          event.preventDefault();
+          void selectEntry(activeEntry);
           break;
       }
     },
-    [visibleEntries, activeIndex, selectEntry, handleClose],
+    [activeEntry, activeIndex, busy, selectableIndices, selectEntry],
   );
 
   if (!anchorPosition) {
@@ -475,15 +481,15 @@ const NodeSearchDialog = ({
     <GraphControlButton
       type="button"
       key={entry.key}
-      id={`node-search-${index}`}
+      id={`${listId}-${index}`}
       role="option"
       aria-selected={index === activeIndex}
       disabled={busy || entry.stage?.requiresModel}
       aria-busy={busy || undefined}
       onClick={() => void selectEntry(entry)}
       className={cx(
-        'block w-full px-3 py-2 text-left transition hover:bg-modiff-surface-hover',
-        index === activeIndex && 'bg-modiff-surface',
+        'block w-full border-l-2 border-transparent px-3 py-2 text-left transition hover:bg-modiff-surface-hover',
+        index === activeIndex && 'border-l-hf-yellow bg-modiff-selected-surface',
       )}
     >
       <div className="truncate text-sm text-modiff-text">{entry.label}</div>
@@ -535,7 +541,7 @@ const NodeSearchDialog = ({
       modal
       onClose={handleClose}
       open
-      panelClassName="flex h-[min(512px,calc(100dvh-16px))] w-[368px] flex-col overflow-hidden border-4 border-modiff-bg bg-modiff-panel"
+      panelClassName="flex h-[min(512px,calc(100dvh-16px))] w-[min(368px,calc(100dvw-16px))] flex-col overflow-hidden border-4 border-modiff-bg bg-modiff-panel"
       placement="bottom-start"
     >
       {handleType && portLabel && (
@@ -564,8 +570,12 @@ const NodeSearchDialog = ({
       <div className="shrink-0 p-2">
         <ModiffSearchInput
           ref={inputRef}
+          role="combobox"
           aria-label="Search nodes"
-          aria-activedescendant={visibleEntries[activeIndex] ? `node-search-${activeIndex}` : undefined}
+          aria-autocomplete="list"
+          aria-controls={listId}
+          aria-expanded
+          aria-activedescendant={activeOptionId}
           autoFocus
           placeholder="Search nodes and Blocks"
           value={searchQuery}
@@ -577,9 +587,7 @@ const NodeSearchDialog = ({
             setSearchQuery('');
             setSelectedIndex(0);
           }}
-          onKeyDown={(event) => {
-            handleKeyDown(event.nativeEvent as KeyboardEvent);
-          }}
+          onKeyDown={handleKeyDown}
         />
       </div>
 
@@ -640,7 +648,12 @@ const NodeSearchDialog = ({
           />
         </div>
       ) : null}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden" role="listbox" aria-label="Matching nodes">
+      <div
+        id={listId}
+        className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        role="listbox"
+        aria-label="Matching nodes"
+      >
         <section className={cx('flex min-h-0 flex-col', builtInOpen && builtInEntries.length ? 'flex-1' : 'shrink-0')}>
           {sectionHeader('Built-in nodes and Blocks', builtInEntries.length, builtInOpen, () => {
             setBuiltInOpen((open) => !open);

@@ -9,6 +9,7 @@ import { TimedEditor } from './TimedEditor';
 import { RecordAudio } from './RecordAudio';
 import { ReviewedClip } from './ReviewedClip';
 import { StillSequence } from './StillSequence';
+import { Choice } from './Fields';
 import {
   newRecipe,
   prepareRequestedOutput,
@@ -22,16 +23,24 @@ export default function SourceEditor({
   kind,
   file,
   requestedOutput,
+  sourceFiles,
+  allowAdditionalImages,
   onClose,
   onApply,
 }: {
   kind: Kind | 'record';
   file: string | null;
   requestedOutput?: RequestedOutput;
+  sourceFiles?: string[];
+  allowAdditionalImages?: boolean;
   onClose: () => void;
-  onApply: (file: string, revision?: Revision) => void;
+  onApply: (file: string, revision?: Revision, sketchIndex?: number) => void;
 }) {
   const [context] = useState(captureWorkflowOperationContext);
+  const sketchTargets = kind === 'image' && !file ? (sourceFiles ?? []) : [];
+  const [sketchIndex, setSketchIndex] = useState<number | undefined>(() =>
+    sketchTargets.length === 1 ? 0 : undefined,
+  );
   const [source, setSource] = useState(file);
   const [recipe, setRecipe] = useState<Recipe>(() =>
     prepareRequestedOutput(
@@ -87,7 +96,7 @@ export default function SourceEditor({
   function commit(next: string, revision?: Revision) {
     if (cancel.current?.signal.aborted) return;
     assertWorkflowOperationContext(context, { includeForm: false });
-    onApply(next, revision);
+    onApply(next, revision, sketchIndex);
     onClose();
   }
   async function apply(listen = false) {
@@ -133,6 +142,11 @@ export default function SourceEditor({
             ? 'Edit clip'
             : 'Create clip from stills';
   const emptySequence = recipe.stills?.length === 0;
+  let applyLabel = 'Apply to source';
+  if (sketchTargets.length) {
+    if (!allowAdditionalImages) applyLabel = 'Replace source';
+    else applyLabel = sketchIndex === undefined ? 'Add sketch' : 'Replace image';
+  }
   return (
     <ModiffDialog
       open
@@ -174,7 +188,7 @@ export default function SourceEditor({
                 </StudioButton>
               )}
               <StudioButton tone="primary" disabled={!ready || busy || emptySequence} onClick={() => void apply()}>
-                {busy ? 'Applying…' : 'Apply to source'}
+                {busy ? 'Applying…' : applyLabel}
               </StudioButton>
             </>
           )}
@@ -208,6 +222,26 @@ export default function SourceEditor({
       )}
       {ready && (
         <fieldset disabled={busy} className="min-w-0">
+          {sketchTargets.length > 0 && (
+            <div className="mb-3 min-w-0">
+              {allowAdditionalImages ? (
+                <Choice
+                  label="Sketch destination"
+                  value={sketchIndex === undefined ? 'add' : String(sketchIndex)}
+                  values={[
+                    ...sketchTargets.map((name, index): [string, string] => [
+                      String(index),
+                      `Replace image ${index + 1} · ${name.split(/[/\\]/).pop()}`,
+                    ]),
+                    ['add', 'Add another image'],
+                  ]}
+                  change={(value) => setSketchIndex(value === 'add' ? undefined : Number(value))}
+                />
+              ) : (
+                <p className="break-all text-sm text-modiff-subtle-text">Replaces {sketchTargets[0]}</p>
+              )}
+            </div>
+          )}
           {kind === 'record' ? (
             <RecordAudio
               keep={async (f) => {
@@ -222,6 +256,12 @@ export default function SourceEditor({
               recipe={recipe}
               change={change}
               initialTool={requestedOutput === 'mask' ? 'region' : requestedOutput === 'guide' ? 'guide' : undefined}
+              sourceImageCount={
+                sourceFiles &&
+                (sketchTargets.length && allowAdditionalImages && sketchIndex === undefined
+                  ? sourceFiles.length + 1
+                  : sourceFiles.length)
+              }
             />
           ) : recipe.stills ? (
             <>

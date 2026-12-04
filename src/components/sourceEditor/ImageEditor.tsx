@@ -24,7 +24,8 @@ export function ImageEditor({
   source,
   change,
   initialTool,
-}: EditorProps & { initialTool?: 'region' | 'guide' }) {
+  sourceImageCount,
+}: EditorProps & { initialTool?: 'region' | 'guide'; sourceImageCount?: number }) {
   const [picture, setPicture] = useState<Picture>();
   const [error, setError] = useState('');
   const [layer, setLayer] = useState(
@@ -155,7 +156,7 @@ export function ImageEditor({
               setLayer('guide');
             }}
           >
-            Structure guide
+            {recipe.guide === 'none' ? 'Create outline' : 'Structure guide'}
           </StudioChip>
         </div>
         <div className="max-h-[58vh] overflow-auto rounded-modiff-panel bg-modiff-bg p-2 text-center">
@@ -344,6 +345,12 @@ export function ImageEditor({
         )}
         {active === 'guide' && (
           <>
+            {sourceImageCount !== undefined && (
+              <p className="text-sm text-modiff-subtle-text">
+                Connect the Structure guide output to a control image input to use this guide.
+                {sourceImageCount > 1 && ' Each image needs a guide when using a batch.'}
+              </p>
+            )}
             <Choice
               label="Guide source"
               value={recipe.guide}

@@ -216,7 +216,10 @@ export const ModiffSearchInput = forwardRef<HTMLInputElement, ModiffSearchInputP
           aria-label={clearLabel}
           title={clearLabel}
           disabled={disabled || readOnly}
-          onClick={onClear}
+          onClick={(event) => {
+            event.currentTarget.parentElement?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+            onClear();
+          }}
           className="absolute right-0.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-modiff-compact text-modiff-subtle-text transition hover:bg-modiff-surface-hover hover:text-modiff-text active:bg-modiff-surface-pressed disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-modiff-focus"
         >
           <X size={14} />

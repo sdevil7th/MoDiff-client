@@ -107,10 +107,15 @@ export default function RunQueuePanel() {
   const focusedTaskId = useTaskStore((state) => state.focusedTaskId);
   const activityPendingTaskId = useSettingsStore((state) => state.runActivityPendingTaskId);
   const queued = Object.entries(queuedTasks);
-  const failed = Object.entries(failedTasks).slice(0, 8);
   const finishedSessionRuns = sessionRuns
     .filter((run) => run.status === 'completed' || run.status === 'failed' || run.status === 'cancelled')
     .slice(0, 10);
+  const visibleFailures = new Set(
+    finishedSessionRuns.filter((run) => run.status === 'failed').map((run) => run.task_id || run.id),
+  );
+  const failed = Object.entries(failedTasks)
+    .filter(([id]) => !visibleFailures.has(id))
+    .slice(0, 8);
 
   useEffect(() => {
     void fetchTasks();
@@ -289,7 +294,9 @@ export default function RunQueuePanel() {
               severity={run.status === 'failed' ? 'error' : run.status === 'completed' ? 'success' : 'default'}
               task={run}
               taskId={run.task_id || run.id}
-              testId={`queue-session-run-${run.id}`}
+              testId={
+                run.status === 'failed' ? `queue-failed-run-${run.task_id || run.id}` : `queue-session-run-${run.id}`
+              }
             >
               <span id={`queue-task-${run.task_id || run.id}`} className="block min-w-0 flex-1">
                 <span className="flex items-start gap-2">
@@ -302,7 +309,12 @@ export default function RunQueuePanel() {
                     <span className="block truncate text-sm">
                       {runActivityLabelForTask(run, run.task_id || run.id)}
                     </span>
-                    <span className="block truncate text-xs text-modiff-subtle-text">
+                    <span
+                      className={cx(
+                        'text-xs text-modiff-subtle-text',
+                        run.status === 'failed' ? 'line-clamp-3 break-words' : 'block truncate',
+                      )}
+                    >
                       {runActivityDetailForTask(run, run.status ?? 'completed')}
                     </span>
                     {!!run.attentionObservations?.length && (
@@ -321,30 +333,31 @@ export default function RunQueuePanel() {
         </div>
       )}
 
-      <h2 className="mb-2 mt-4 text-sm font-bold">Failed runs</h2>
-      {failed.length === 0 ? (
-        <p className="text-xs text-modiff-subtle-text">No failed runs recorded in this session.</p>
-      ) : (
-        <div className="grid gap-2">
-          {failed.map(([id, task]) => (
-            <RunActivityRow
-              key={id}
-              fallbackStatus="failed"
-              focused={focusedTaskId === id}
-              pending={activityPendingTaskId === (task.task_id || id)}
-              severity="error"
-              task={task}
-              taskId={id}
-              testId={`queue-failed-run-${id}`}
-            >
-              <span id={`queue-task-${id}`} className="block min-w-0 flex-1">
-                <span className="block truncate text-sm text-modiff-red">{runActivityLabelForTask(task, id)}</span>
-                <span className="block break-all text-xs text-modiff-subtle-text">{task.task_id || task.sid}</span>
-                {task.error && <span className="block break-words text-xs text-modiff-red">{task.error}</span>}
-              </span>
-            </RunActivityRow>
-          ))}
-        </div>
+      {failed.length > 0 && (
+        <>
+          <h2 className="mb-2 mt-4 text-sm font-bold">{visibleFailures.size ? 'Other failed runs' : 'Failed runs'}</h2>
+          <div className="grid gap-2">
+            {failed.map(([id, task]) => (
+              <RunActivityRow
+                key={id}
+                fallbackStatus="failed"
+                focused={focusedTaskId === id}
+                pending={activityPendingTaskId === (task.task_id || id)}
+                severity="error"
+                task={task}
+                taskId={id}
+                testId={`queue-failed-run-${id}`}
+              >
+                <span id={`queue-task-${id}`} className="block min-w-0 flex-1">
+                  <span className="block truncate text-sm text-modiff-red">{runActivityLabelForTask(task, id)}</span>
+                  <span className="block break-words text-xs text-modiff-subtle-text">
+                    {runActivityDetailForTask(task, 'failed')}
+                  </span>
+                </span>
+              </RunActivityRow>
+            ))}
+          </div>
+        </>
       )}
     </div>
   );

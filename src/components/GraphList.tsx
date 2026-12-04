@@ -35,6 +35,8 @@ import { GraphControlButton } from '../ui/GraphControls';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { useStudioStore } from '../stores/useStudioStore';
 import { workflowExampleDisplayName } from '../workflow/readWorkflowJson';
+import { workflowFilename } from '../studio/workflowFileSave';
+import { downloadJson } from '../studio/workflowPackage';
 import { matchesSearchKeywords } from '../utils/searchKeywords';
 import { workflowSnapshotFromGraph } from '../studio/workflowInference';
 import { STUDIO_MODEL_PROFILES } from '../studio/modelProfiles';
@@ -424,13 +426,7 @@ function GraphList() {
     if (!tab) return;
     try {
       const complete = await fetchSavedWorkflow(tab);
-      const blob = new Blob([JSON.stringify(complete.snapshot, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = `${complete.title.replace(/[^a-z0-9_-]+/gi, '-').replace(/^-|-$/g, '') || 'workflow'}.json`;
-      anchor.click();
-      URL.revokeObjectURL(url);
+      downloadJson(workflowFilename(complete.title), complete.snapshot);
     } catch (error) {
       enqueueSnackbar(formatRequestError(error, `Could not export ${tab.title}.`), {
         variant: 'error',
@@ -720,6 +716,7 @@ function GraphList() {
                     {renamingTabId === tab.id ? (
                       <ModiffInput
                         autoFocus
+                        aria-label={`Rename ${tab.title}`}
                         value={renameValue}
                         onChange={(event) => setRenameValue(event.target.value)}
                         onBlur={() => {
@@ -727,6 +724,7 @@ function GraphList() {
                           setRenamingTabId(null);
                         }}
                         onKeyDown={(event) => {
+                          if (event.nativeEvent.isComposing) return;
                           if (event.key === 'Enter') event.currentTarget.blur();
                           if (event.key === 'Escape') setRenamingTabId(null);
                         }}
@@ -737,6 +735,7 @@ function GraphList() {
                       <GraphControlButton
                         type="button"
                         className="min-h-7 min-w-0 flex-1 truncate text-left"
+                        title={tab.title}
                         onClick={() => void openSavedWorkflow(tab)}
                       >
                         {tab.dirty ? '* ' : ''}

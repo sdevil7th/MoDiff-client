@@ -44,8 +44,9 @@ export default function DeveloperWorkflowLauncher({ embedded = false }: { embedd
     [support, models, hfCache, localModels, diagnostics, descriptors],
   );
   const cards = useMemo(() => workflowTaskCards(choices), [choices]);
-  const [category, setCategory] = useState<WorkflowCategory | 'All'>('Image');
+  const [selectedCategory, setCategory] = useState<WorkflowCategory | 'All' | null>(null);
   const [query, setQuery] = useState('');
+  const searchInput = useRef<HTMLInputElement>(null);
   const [moreTasks, setMoreTasks] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -138,17 +139,15 @@ export default function DeveloperWorkflowLauncher({ embedded = false }: { embedd
     }
   }
   const searching = query.trim().length > 0;
+  const category = selectedCategory ?? (searching ? 'All' : 'Image');
   const categories = ['All', ...WORKFLOW_CATEGORIES] as const;
   function chooseCategory(name: (typeof categories)[number]) {
     setCategory(name);
-    setQuery('');
     setMoreTasks(false);
   }
   const matches = cards.filter(
     (c) =>
-      (searching || category === 'All' || c.category === category) &&
-      (!downloaded || c.downloaded) &&
-      matchesWorkflowTask(c, query),
+      (category === 'All' || c.category === category) && (!downloaded || c.downloaded) && matchesWorkflowTask(c, query),
   );
   const hasMoreTasks =
     !searching && matches.some((card) => card.specialist) && matches.some((card) => !card.specialist);
@@ -202,6 +201,7 @@ export default function DeveloperWorkflowLauncher({ embedded = false }: { embedd
         </div>
       ) : null}
       <ModiffSearchInput
+        ref={searchInput}
         aria-label="Search workflow tasks"
         placeholder={embedded ? 'Search tasks' : 'Search workflows and actions'}
         value={query}
@@ -211,7 +211,7 @@ export default function DeveloperWorkflowLauncher({ embedded = false }: { embedd
       {embedded ? (
         <ModiffSelect
           aria-label="Workflow category"
-          value={searching ? 'All' : category}
+          value={category}
           options={categories.map((name) => ({ value: name, label: name === 'All' ? 'All workflows' : name }))}
           onValueChange={(value) => {
             const next = categories.find((name) => name === value);
@@ -219,14 +219,14 @@ export default function DeveloperWorkflowLauncher({ embedded = false }: { embedd
           }}
         />
       ) : (
-        <div className="flex flex-wrap gap-1" aria-label="Workflow categories">
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Workflow categories">
           {categories.map((name) => (
             <ModiffButton
               key={name}
               tone="ghost"
               size="compact"
               className="min-h-7 px-2 aria-pressed:bg-hf-yellow/10 aria-pressed:text-hf-yellow"
-              aria-pressed={searching ? name === 'All' : category === name}
+              aria-pressed={category === name}
               onClick={() => chooseCategory(name)}
             >
               {name}
@@ -234,7 +234,7 @@ export default function DeveloperWorkflowLauncher({ embedded = false }: { embedd
           ))}
         </div>
       )}
-      {searching && (
+      {searching && matches.length > 0 && (
         <p className="text-sm text-modiff-subtle-text" role="status">
           {WORKFLOW_CATEGORIES.map((name) => ({ name, count: matches.filter((item) => item.category === name).length }))
             .filter(({ count }) => count > 0)
@@ -291,13 +291,29 @@ export default function DeveloperWorkflowLauncher({ embedded = false }: { embedd
         </ModiffButton>
       )}
       {!matches.length ? (
-        <p role="status">
-          {capabilitiesStatus.status === 'loading'
-            ? 'Loading workflows…'
-            : cards.length
-              ? 'No workflows match these filters.'
-              : 'No workflow capabilities are available. Check the backend connection.'}
-        </p>
+        <div className="space-y-2">
+          <p role="status">
+            {capabilitiesStatus.status === 'loading'
+              ? 'Loading workflows…'
+              : cards.length
+                ? 'No workflows match these filters.'
+                : 'No workflow capabilities are available. Check the backend connection.'}
+          </p>
+          {cards.length > 0 && capabilitiesStatus.status !== 'loading' && (
+            <ModiffButton
+              size="compact"
+              onClick={() => {
+                setQuery('');
+                setDownloaded(false);
+                setCategory('All');
+                setMoreTasks(true);
+                searchInput.current?.focus();
+              }}
+            >
+              Show all workflows
+            </ModiffButton>
+          )}
+        </div>
       ) : null}
       {!cards.length || capabilitiesStatus.error ? (
         <ModiffButton onClick={() => void useNodesStore.getState().fetchStudioModelCapabilities()}>

@@ -95,7 +95,16 @@ export async function openWorkflowFile(
   createTab: Parameters<typeof openImportedWorkflow>[4],
 ) {
   return openImportedWorkflow(
-    async () => JSON.parse(await file.text()),
+    async () => {
+      const content = await file.text().catch(() => {
+        throw new Error(`Could not read “${file.name}”. Choose the file again.`);
+      });
+      try {
+        return JSON.parse(content);
+      } catch {
+        throw new Error(`“${file.name}” contains invalid JSON. Choose a MoDiff workflow file or export a fresh copy.`);
+      }
+    },
     file.name.replace(/\.json$/iu, ''),
     file.name,
     edgeType,

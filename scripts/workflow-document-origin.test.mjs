@@ -162,7 +162,7 @@ test('rapid file imports open in gesture order and a bad file does not block the
   };
   const first = openWorkflowFile({ name: 'Slow.json', text: () => firstRead }, 'default', create);
   const bad = openWorkflowFile({ name: 'Bad.json', text: async () => 'wrong' }, 'default', create);
-  const rejected = assert.rejects(bad, SyntaxError);
+  const rejected = assert.rejects(bad, /Bad\.json.*invalid JSON.*workflow file/u);
   const last = openWorkflowFile({ name: 'Fast.json', text: async () => content }, 'default', create);
   await new Promise((resolve) => setImmediate(resolve));
   releaseRead(content);

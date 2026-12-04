@@ -5,6 +5,12 @@ exports. Memory Automatic/Custom remains independent per workflow. Obsolete
 workspace preferences are discarded once while the active layout and documents
 are retained.
 
+Double-click the canvas to add a stage, or drag a wire onto empty canvas to
+search compatible connections. Type an action, use the up and down arrows to
+move through available results, then press Enter to insert it. Escape cancels
+the pending connection. Selecting **Clear search** returns focus to the search
+field so you can type another query immediately.
+
 ## Custom nodes
 
 **Saved Blocks** reuse groups of canvas nodes and their settings. Use **Create

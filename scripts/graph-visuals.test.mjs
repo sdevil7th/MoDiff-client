@@ -1293,6 +1293,11 @@ test('stock port help uses exact media and quantity meanings while custom roles 
   assert.match(purpose('modules.Video.Export', 'file', 'video', 'output'), /path.*encoded video/i);
   assert.match(purpose('modules.Video.MuxAudioAsset', 'asset', 'video_asset', 'output'), /metadata/i);
   assert.match(purpose('modules.Image.Save', 'output', 'str', 'output'), /saved image files/i);
+  assert.match(
+    purpose('modules.Image.Load', 'source_hash', 'str', 'output'),
+    /SHA-256 fingerprint.*contents have changed/,
+  );
+  assert.equal(purpose('custom.Image.Load', 'source_hash', 'str', 'output'), undefined);
   assert.match(purpose('modules.Audio.Load', 'audio', 'audio', 'output'), /samples/i);
   assert.equal(purpose('custom.Audio.Export', 'file', 'audio', 'output'), undefined);
   assert.match(purpose(id, 'mask', 'image', 'input'), /regions/);

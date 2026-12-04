@@ -16,6 +16,8 @@ The browser groups recipes by task and lists **Advanced & planning** last. This 
 
 Sorting by recommendation gives one matching recipe a larger card with its own approved Gallery output. Recommended, All templates and Image open with **Larch on the Glacial Pond**. Opening that card creates the Lumina Image 2.0 landscape workflow. The separate FLUX 3 pine-lake landscape is available under **Ceramic Radio → Model showcase**, together with its prompt-upsampling recipe. Opening the Ceramic Radio workflow uses the radio recipe shown on its card. Template authors can nominate category leads in `src/studio/templateBrowser.ts`. When a filter excludes the first choice, the browser selects another matching reviewed output.
 
+Choose **Details** to inspect a recipe and **Open workflow** to create its graph. In a before-and-after preview, move the divider or focus it and use the arrow keys. The Featured and usage labels sit below the comparison. Returning from Details restores focus to the selected card. Starting a new search or changing a filter displays its matching recipes immediately.
+
 The browser shows a loading message while it checks the Gallery index. A failed lookup retries once. If the retry also fails, reopening Templates checks again. The private-preview placeholder appears only after the index loads successfully and contains no approved output for the recipe.
 
 Approved supplementary showcases are listed in `src/studio/templateShowcases.json`.

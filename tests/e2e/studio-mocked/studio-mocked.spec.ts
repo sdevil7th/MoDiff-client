@@ -17435,6 +17435,72 @@ test('workflow save shortcuts prevent browser defaults and distinguish Save from
     .toEqual({ title: 'Shortcut Copy', tabs: initialTabCount + 1 });
 });
 
+test('portable workflow names survive late defaults, import and saved-library export', async ({ page }) => {
+  await ensureFrontend();
+  await installMockRoutes(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(window, 'showSaveFilePicker', { value: undefined, configurable: true });
+  });
+  await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
+  await dismissTaskLauncher(page);
+  await page.getByTestId('left-tab-workflows').click();
+  await page.getByRole('button', { name: 'My workflows', exact: true }).click();
+  await page.getByLabel('Workflow JSON file').setInputFiles({
+    name: 'Starter.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(restorationSnapshot('Saved value', '', 96))),
+  });
+  await expect(page.locator('.react-flow__node').first()).toBeVisible();
+  const name = '夕焼け 京都';
+  const renamed = 'चाँदनी';
+  await page.keyboard.press('Control+Shift+s');
+  const dialog = page.getByTestId('save-workflow-dialog');
+  const nameBox = dialog.getByRole('textbox', { name: 'Workflow name' });
+  await nameBox.fill(name);
+  await dialog.getByText('JSON file', { exact: true }).click();
+  await page.evaluate(async () => {
+    // Task creation may finish and change the proposed title while Save as is open.
+    const { useStudioStore } = await import('/src/stores/useStudioStore.ts');
+    const state = useStudioStore.getState();
+    if (!state.activeWorkflowTabId) throw new Error('Expected the imported workflow to be active');
+    state.renameWorkflowTab(state.activeWorkflowTabId, 'Late starter title');
+  });
+  await expect(nameBox).toHaveValue(name);
+  const downloaded = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Download JSON' }).click();
+  const file = await downloaded;
+  expect(file.suggestedFilename()).toBe('夕焼け-京都.json');
+  const chunks: Buffer[] = [];
+  for await (const chunk of (await file.createReadStream())!) chunks.push(Buffer.from(chunk));
+  const buffer = Buffer.concat(chunks);
+  const saved = JSON.parse(buffer.toString());
+  expect(saved.nodes.length).toBeGreaterThan(0);
+  await page
+    .getByLabel('Workflow JSON file')
+    .setInputFiles({ name: file.suggestedFilename(), mimeType: 'application/json', buffer });
+  await expect(page.getByTestId('workflow-tabs-bar').getByRole('tab', { selected: true })).toHaveAccessibleName(
+    /夕焼け-京都/u,
+  );
+  await expect(page.locator('.react-flow__node')).toHaveCount(saved.nodes.length);
+  await page.keyboard.press('Control+Shift+s');
+  await nameBox.fill(name);
+  await dialog.getByRole('button', { name: 'Save to My workflows' }).click();
+  const library = page.getByTestId('my-workflows');
+  await library.getByRole('button', { name: `Actions for ${name}` }).click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await library.getByRole('textbox', { name: `Rename ${name}` }).fill(renamed);
+  await library.getByRole('textbox', { name: `Rename ${name}` }).press('Enter');
+  const actions = library.getByRole('button', { name: `Actions for ${renamed}` });
+  await actions.click();
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await library.getByRole('textbox', { name: `Rename ${renamed}` }).fill('Cancelled');
+  await library.getByRole('textbox', { name: `Rename ${renamed}` }).press('Escape');
+  await actions.click();
+  const libraryDownload = page.waitForEvent('download');
+  await page.getByRole('menuitem', { name: 'Export' }).click();
+  expect((await libraryDownload).suggestedFilename()).toBe(renamed + '.json');
+});
+
 test('mocked Gallery and workflow export use the latest active workflow output', async ({ page }) => {
   mockInstalledRepos.clear();
   mockInstalledRepos.add('Tongyi-MAI/Z-Image-Turbo');
@@ -17823,7 +17889,25 @@ test('mocked full Gallery exposes generated and imported asset controls', async 
   await expect(page.getByTestId('gallery-restore-0')).toBeVisible();
   await expect(page.getByTestId('gallery-rerun-0')).toBeVisible();
   await expect(page.getByTestId('gallery-delete-0')).toBeVisible();
-  await expect(page.getByTestId('gallery-copy-metadata-0')).toBeVisible();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: () => Promise.reject(new DOMException('Denied', 'NotAllowedError')) },
+    });
+  });
+  await page.getByTestId('gallery-copy-metadata-0').click();
+  await expect(page.getByText('Could not copy metadata. Allow clipboard access and try again.')).toBeVisible();
+  await expect(page.getByText('Metadata copied', { exact: true })).toHaveCount(0);
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: async (value: string) => sessionStorage.setItem('copied-gallery-metadata', value) },
+    });
+  });
+  await page.getByTestId('gallery-copy-metadata-0').click();
+  await expect(page.getByText('Metadata copied', { exact: true })).toBeVisible();
+  const copied = await page.evaluate(() => JSON.parse(sessionStorage.getItem('copied-gallery-metadata') ?? '{}'));
+  expect(copied.id).toBeTruthy();
 
   await page.getByTestId('gallery-view-inspect').click();
   await expect(page.getByTestId('gallery-inspect-view')).toBeVisible();
@@ -25976,6 +26060,7 @@ test('session activity and generation notifications open the originating workflo
   await expect(failureDialog).toContainText('late websocket details');
   await failureDialog.locator('footer').getByRole('button', { name: 'Close', exact: true }).click();
   await page.getByTestId('workspace-tab-queue').click();
+  await expect(page.locator('[id="queue-task-notification-failure-task"]')).toHaveCount(1);
   await page.getByTestId('queue-failed-run-notification-failure-task').click();
   await expect(failureDialog).toBeVisible();
   await expect(failureDialog).toContainText('A deliberately verbose backend exception');
@@ -33994,6 +34079,30 @@ test('Developer Workflows Escape persists per tab and a new document offers task
   await modal.getByRole('button', { name: 'Empty workflow', exact: true }).click();
   await expect(modal).toHaveCount(0);
   expect(await page.evaluate(() => window.__MODIFF_E2E__!.getState().flow.nodes.length)).toBe(0);
+});
+
+test('workflow search keeps its text when refined and recovers from empty results', async ({ page }) => {
+  await openDeveloperWorkflows(page);
+  const modal = page.getByTestId('task-launcher');
+  const search = modal.getByLabel('Search workflow tasks');
+  const categories = modal.getByRole('group', { name: 'Workflow categories' });
+  await search.fill('text');
+  await expect(modal.getByTestId('workflow-task-text_to_image')).toBeVisible();
+  await expect(modal.getByTestId('workflow-task-text_to_audio')).toBeVisible();
+  await categories.getByRole('button', { name: 'Audio', exact: true }).click();
+  await expect(search).toHaveValue('text');
+  await expect(modal.getByTestId('workflow-task-text_to_image')).toHaveCount(0);
+  await expect(modal.getByTestId('workflow-task-text_to_audio')).toBeVisible();
+  await categories.getByRole('button', { name: 'All', exact: true }).click();
+  await expect(modal.getByTestId('workflow-task-text_to_image')).toBeVisible();
+  await search.fill('no such workflow');
+  await modal.getByLabel('With downloaded models').check();
+  await modal.getByRole('button', { name: 'Show all workflows' }).click();
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused();
+  await expect(modal.getByLabel('With downloaded models')).not.toBeChecked();
+  await expect(categories.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(modal.getByTestId('workflow-task-text_to_audio')).toBeVisible();
 });
 
 test('Developer Workflows retries task creation and cancels a pending request on Escape', async ({ page }) => {

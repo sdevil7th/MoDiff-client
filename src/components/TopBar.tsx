@@ -86,7 +86,7 @@ import type { WorkflowSaveDestination } from './WorkflowSaveDialog';
 const ServiceExportDialog = lazy(() => import('./ServiceExportDialog'));
 const WorkflowSaveDialog = lazy(() => import('./WorkflowSaveDialog'));
 import { saveWorkflowNow } from '../studio/useWorkflowBackendSync';
-import { saveWorkflowSnapshotFile } from '../studio/workflowFileSave';
+import { saveWorkflowSnapshotFile, workflowFilename } from '../studio/workflowFileSave';
 import { resolveTopBarAutoPolicyV2 } from '../studio/topBarAutoPolicyV2';
 
 type ExecuteOption = {
@@ -446,10 +446,13 @@ function TopBar() {
         if (destination === 'file') {
           const result = await saveWorkflowSnapshotFile(name, sourceTab.snapshot);
           if (result === 'cancelled') return;
-          enqueueSnackbar(result === 'saved' ? `Saved ${name}.json` : `Downloaded ${name}.json`, {
-            variant: 'success',
-            autoHideDuration: 2600,
-          });
+          enqueueSnackbar(
+            result === 'saved' ? 'Workflow saved to the chosen location' : `Downloaded ${workflowFilename(name)}`,
+            {
+              variant: 'success',
+              autoHideDuration: 2600,
+            },
+          );
           setSaveDialog(null);
           return;
         }

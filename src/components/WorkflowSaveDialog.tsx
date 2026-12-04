@@ -1,5 +1,6 @@
 import { FileJson2, Folder } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { workflowSavePicker } from '../studio/workflowFileSave';
 import { ModiffButton, ModiffDialog, ModiffFieldShell, ModiffInput, ModiffRadioCardGroup } from '../ui';
 
 export type WorkflowSaveDestination = 'library' | 'file';
@@ -13,19 +14,23 @@ type WorkflowSaveDialogProps = {
   open: boolean;
 };
 
-const destinationOptions = [
-  {
-    value: 'library',
-    label: 'My workflows',
-    description: 'Create a named workflow in MoDiff that stays available across sessions.',
-    meta: 'Recommended',
-  },
-  {
-    value: 'file',
-    label: 'JSON file',
-    description: 'Choose a folder and filename on this device. Unsupported browsers use Downloads.',
-  },
-] as const;
+function destinationOptions(canChooseLocation: boolean) {
+  return [
+    {
+      value: 'library',
+      label: 'My workflows',
+      description: 'Create a named workflow in MoDiff that stays available across sessions.',
+      meta: 'Recommended',
+    },
+    {
+      value: 'file',
+      label: 'JSON file',
+      description: canChooseLocation
+        ? 'Choose a folder and filename on this device.'
+        : 'Download a portable copy in this browser.',
+    },
+  ] as const;
+}
 
 export default function WorkflowSaveDialog({
   initialDestination = 'library',
@@ -35,16 +40,12 @@ export default function WorkflowSaveDialog({
   onSave,
   open,
 }: WorkflowSaveDialogProps) {
-  const [name, setName] = useState(initialName);
+  const [editedName, setEditedName] = useState<string | null>(null);
+  const name = editedName ?? initialName;
   const [destination, setDestination] = useState<WorkflowSaveDestination>(initialDestination);
 
-  useEffect(() => {
-    if (!open) return;
-    setName(initialName);
-    setDestination(initialDestination);
-  }, [initialDestination, initialName, open]);
-
   const trimmedName = name.trim();
+  const canChooseLocation = typeof workflowSavePicker() === 'function';
 
   return (
     <ModiffDialog
@@ -68,7 +69,11 @@ export default function WorkflowSaveDialog({
             tone="primary"
             icon={destination === 'library' ? <Folder size={16} /> : <FileJson2 size={16} />}
           >
-            {destination === 'library' ? 'Save to My workflows' : 'Choose location'}
+            {destination === 'library'
+              ? 'Save to My workflows'
+              : canChooseLocation
+                ? 'Choose location'
+                : 'Download JSON'}
           </ModiffButton>
         </>
       }
@@ -85,12 +90,13 @@ export default function WorkflowSaveDialog({
         >
           <ModiffInput
             autoFocus
+            aria-label="Workflow name"
             disabled={loading}
             data-testid="save-workflow-name"
             value={name}
-            onChange={(event) => setName(event.currentTarget.value)}
+            onChange={(event) => setEditedName(event.currentTarget.value)}
             onKeyDown={(event) => {
-              if (event.key === 'Enter' && trimmedName && !loading) {
+              if (event.key === 'Enter' && !event.nativeEvent.isComposing && trimmedName && !loading) {
                 event.preventDefault();
                 onSave(trimmedName, destination);
               }
@@ -103,7 +109,7 @@ export default function WorkflowSaveDialog({
             disabled={loading}
             value={destination}
             onValueChange={(value) => setDestination(value as WorkflowSaveDestination)}
-            options={destinationOptions}
+            options={destinationOptions(canChooseLocation)}
           />
         </ModiffFieldShell>
         <p className="text-modiff-metadata leading-5 text-modiff-subtle-text">

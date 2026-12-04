@@ -392,6 +392,17 @@ export default function FileBrowserField(props: FieldProps) {
       </FileDropFrame>
       {sourceTools && (
         <div className="flex w-full flex-wrap gap-1 pt-1">
+          {displayValue.map((file, index) => {
+            if (isUrl(file)) return null;
+            const kind = isImage(file) ? 'image' : isVideo(file) ? 'video' : 'audio';
+            const title = kind === 'image' ? 'Edit image and guides' : kind === 'video' ? 'Edit clip' : 'Edit audio';
+            return (
+              <StudioButton key={file} disabled={props.disabled} onClick={() => editSource(kind, file)}>
+                {title}
+                {displayValue.length > 1 ? ' · ' + (index + 1) : ''}
+              </StudioButton>
+            );
+          })}
           {allowImages && (
             <StudioButton disabled={props.disabled} onClick={() => editSource('image')}>
               Draw sketch
@@ -407,18 +418,6 @@ export default function FileBrowserField(props: FieldProps) {
               Create clip from stills
             </StudioButton>
           )}
-          {displayValue
-            .filter((file) => !isUrl(file))
-            .map((file, index) => {
-              const kind = isImage(file) ? 'image' : isVideo(file) ? 'video' : 'audio';
-              const title = kind === 'image' ? 'Edit image and guides' : kind === 'video' ? 'Edit clip' : 'Edit audio';
-              return (
-                <StudioButton key={file} disabled={props.disabled} onClick={() => editSource(kind, file)}>
-                  {title}
-                  {displayValue.length > 1 ? ' · ' + (index + 1) : ''}
-                </StudioButton>
-              );
-            })}
           <Suspense fallback={null}>
             <SourceBackup
               kinds={allowedMediaKinds}
@@ -444,16 +443,17 @@ export default function FileBrowserField(props: FieldProps) {
             key={JSON.stringify([props.nodeId, props.fieldKey, edit.kind, edit.file])}
             kind={edit.kind}
             file={edit.file}
+            sourceFiles={currentValues.filter(Boolean)}
+            allowAdditionalImages={multiple}
             onClose={() => setEdit(null)}
-            onApply={(path) => {
+            onApply={(path, _revision, sketchIndex) => {
               if (latestProps.current.disabled || edit.snapshot !== JSON.stringify(currentValuesRef.current))
                 throw new Error('The source changed. Reopen the editor to apply an edit.');
               const selected = currentValuesRef.current.filter(Boolean);
-              const next = edit.file
-                ? selected.map((value) => (value === edit.file ? path : value))
-                : multiple && edit.kind === 'image'
-                  ? [...selected, path]
-                  : [path];
+              let next = [path];
+              if (edit.file) next = selected.map((value) => (value === edit.file ? path : value));
+              else if (sketchIndex !== undefined) next = selected.map((value, i) => (i === sketchIndex ? path : value));
+              else if (multiple && edit.kind === 'image') next = [...selected, path];
               props.updateStore(props.fieldKey, next);
               updateNodeInternals(props.nodeId);
             }}

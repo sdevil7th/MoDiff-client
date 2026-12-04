@@ -78,6 +78,11 @@ loader and edit the prompt or parameters on the graph. Creating a graph does not
 load models or install packages. Custom node source review remains available at
 the bottom of the chooser and through Nodes → Custom nodes.
 
+A fresh search covers all workflow categories. Select a category to narrow the
+results and choose **All** to broaden them again. Both actions keep your search
+text. **Show all workflows** clears the search and the downloaded-model filter
+when no tasks match.
+
 The backend resolves a task against published execution profiles. It prefers the
 last explicitly selected compatible model when its exact artifacts and runtime
 are available. For new image tasks, eligible FLUX 3, MiniMax H3 Image, FLUX.2
@@ -574,5 +579,7 @@ When creating a reusable Block, review the suggested inputs, outputs and editabl
 A new Export, Preview, Upscale, or Control Map card can start with **From connected media**. Connect a typed output to choose an appropriate operation. An ambiguous output opens a choice. Replacing the input of an existing ordinary stage with another medium requires confirmation. Cancel keeps the old connection. Choose the upscaling model or edge algorithm on the resolved card. To use a different soundtrack, select **Export Video with Audio** and connect both inputs.
 
 Choose **Detect local media** in Media Input for a local image, recording, or clip. A clip with sound starts in video mode. **Use the audio track** exposes its soundtrack. **Original clip** preserves timing and embedded sound, while **Video frames** supplies decoded pictures for processing. A Video Preview can play the original or create a temporary playback file from frames.
+
+On an image source, **Edit image and guides** opens the existing picture. **Create outline** derives a guide from it. Apply the edit and connect **Structure guide** to the receiving control image input. **Draw sketch** starts a blank drawing. On a source that accepts several images, **Sketch destination** lets you replace a named image or add another. Replacing an image keeps its position in the batch and preserves the source's wires. **Cancel** discards the draft.
 
 Secondary guidance in video, the Storyboard shot-seed override, and the attention LoRA scale each have an enabling switch. Turning it off hides the unused editor and preserves its saved value. A connected value or switch stays visible. **Duration (seconds)** on Compose Video and Export Video with Audio is the length of the output clip.

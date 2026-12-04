@@ -26,9 +26,14 @@ type WindowWithSaveFilePicker = Window & {
 export function workflowFilename(title: string) {
   const stem = title
     .trim()
-    .replace(/[^a-z0-9_-]+/gi, '-')
+    .normalize('NFC')
+    .replace(/[^\p{L}\p{M}\p{N}_-]+/gu, '-')
     .replace(/^-+|-+$/g, '');
   return `${stem || 'workflow'}.json`;
+}
+
+export function workflowSavePicker() {
+  return typeof window === 'undefined' ? undefined : (window as WindowWithSaveFilePicker).showSaveFilePicker;
 }
 
 function downloadWorkflow(filename: string, blob: Blob) {
@@ -55,7 +60,7 @@ export async function saveWorkflowSnapshotFile(
 ): Promise<WorkflowFileSaveResult> {
   const filename = workflowFilename(title);
   const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
-  const picker = (window as WindowWithSaveFilePicker).showSaveFilePicker;
+  const picker = workflowSavePicker();
 
   if (picker) {
     try {
