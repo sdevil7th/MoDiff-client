@@ -1,0 +1,411 @@
+import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import config from '../../../app.config';
+import { requestJson } from '../../utils/requestJson';
+import { ModiffDisclosure, ModiffFieldShell, ModiffCheckbox, ModiffInput, StudioButton, StudioChip } from '../../ui';
+import { Choice, Numeric } from './Fields';
+import { ImportAsset } from './ImportAsset';
+import { pixelColours, type EditorProps, type Point, type Region, type Stroke } from './types';
+
+type Picture = {
+  width: number;
+  height: number;
+  views: {
+    image: string;
+    mask?: string;
+    guide?: string;
+    canvas_image?: string;
+    canvas_mask?: string;
+    canvas_guide?: string;
+  };
+};
+export function ImageEditor({ recipe, source, change }: EditorProps) {
+  const [picture, setPicture] = useState<Picture>();
+  const [error, setError] = useState('');
+  const [layer, setLayer] = useState('paint');
+  const [chosenTool, setTool] = useState('brush');
+  const [width, setWidth] = useState(12);
+  const [color, setColor] = useState<string>(pixelColours.ink);
+  const [opacity, setOpacity] = useState(1);
+  const [tolerance, setTolerance] = useState(16);
+  const [subtract, setSubtract] = useState(false);
+  const [maskOnly, setMaskOnly] = useState(false);
+  const [zoom, setZoom] = useState(1);
+  const draft = useRef<Point[] | null>(null);
+  const [line, setLine] = useState<Point[]>([]);
+  const region = recipe.regions.find((r) => r.id === layer);
+  const tool = chosenTool === 'alpha' && !region ? 'brush' : chosenTool;
+  const active = region ? region.id : layer === 'guide' && recipe.guide !== 'none' ? 'guide' : 'paint';
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      void requestJson<Picture>(config.serverAddress + '/media/source-preview', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source, recipe }),
+        signal: controller.signal,
+        timeoutMs: 60000,
+      })
+        .then((value) => {
+          if (!controller.signal.aborted) {
+            setPicture(value);
+            setError('');
+          }
+        })
+        .catch((e) => {
+          if (!controller.signal.aborted) setError(e.message);
+        });
+    }, 70);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [source, recipe]);
+  function updateRegion(patch: Partial<Region>) {
+    change({ ...recipe, regions: recipe.regions.map((r) => (r.id === active ? { ...r, ...patch } : r)) });
+  }
+  function addRegion() {
+    const id = crypto.randomUUID();
+    change({
+      ...recipe,
+      regions: [
+        ...recipe.regions,
+        { id, name: 'Region ' + (recipe.regions.length + 1), role: 'edit', grow: 0, feather: 0, invert: false },
+      ],
+    });
+    setLayer(id);
+    setTool('rectangle');
+  }
+  function position(e: PointerEvent<SVGSVGElement>): Point {
+    const bounds = e.currentTarget.getBoundingClientRect();
+    const unit = (v: number) => Math.max(0, Math.min(1, v));
+    return [unit((e.clientX - bounds.left) / bounds.width), unit((e.clientY - bounds.top) / bounds.height)];
+  }
+  function finish(e: PointerEvent<SVGSVGElement>) {
+    if (!draft.current) return;
+    const points = [...draft.current, position(e)];
+    draft.current = null;
+    setLine([]);
+    if (tool === 'lasso' && points.length < 3) return;
+    const stroke: Stroke = {
+      points,
+      tool,
+      width,
+      color,
+      opacity,
+      tolerance,
+      subtract: Boolean(region && subtract),
+      layer: active,
+    };
+    change({ ...recipe, strokes: [...recipe.strokes, stroke] });
+  }
+  const preview =
+    active === 'guide'
+      ? (picture?.views.canvas_guide ?? picture?.views.guide)
+      : region && maskOnly
+        ? (picture?.views.canvas_mask ?? picture?.views.mask)
+        : (picture?.views.canvas_image ?? picture?.views.image);
+  return (
+    <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_16rem]">
+      <div className="min-w-0 space-y-2">
+        <div className="flex flex-wrap items-center gap-1">
+          <StudioChip active={active === 'paint'} onClick={() => setLayer('paint')}>
+            Image
+          </StudioChip>
+          {recipe.regions.map((r) => (
+            <StudioChip key={r.id} active={active === r.id} onClick={() => setLayer(r.id)}>
+              {r.name}
+            </StudioChip>
+          ))}
+          <StudioButton onClick={addRegion}>Add region</StudioButton>
+          <StudioChip
+            active={active === 'guide'}
+            onClick={() => {
+              if (recipe.guide === 'none') change({ ...recipe, guide: 'outline' });
+              setLayer('guide');
+            }}
+          >
+            Structure guide
+          </StudioChip>
+        </div>
+        <div className="max-h-[58vh] overflow-auto rounded-modiff-panel bg-modiff-bg p-2 text-center">
+          {picture && preview ? (
+            <div className={'relative inline-block align-middle ' + (zoom === 1 ? 'max-w-full' : 'max-w-none')}>
+              <img
+                draggable={false}
+                alt={region && maskOnly ? 'Exact edit mask' : active === 'guide' ? 'Structure guide' : 'Source pixels'}
+                width={zoom === 1 ? undefined : picture.width * zoom}
+                className={zoom === 1 ? 'block h-auto max-h-[52vh] max-w-full' : 'block h-auto max-w-none'}
+                src={preview}
+              />
+              {region && !maskOnly && picture.views.mask && (
+                <img
+                  className="pointer-events-none absolute inset-0 h-full w-full opacity-60 mix-blend-difference"
+                  alt="Edit mask overlay"
+                  src={picture.views.canvas_mask ?? picture.views.mask}
+                />
+              )}
+              <svg
+                aria-label="Draw on the source"
+                className="absolute inset-0 h-full w-full touch-none cursor-crosshair"
+                viewBox={'0 0 ' + picture.width + ' ' + picture.height}
+                preserveAspectRatio="none"
+                onPointerDown={(e) => {
+                  if (!e.isPrimary || e.button !== 0) return;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  draft.current = [position(e)];
+                  setLine(draft.current);
+                }}
+                onPointerMove={(e) => {
+                  if (!draft.current || !e.isPrimary) return;
+                  const p = position(e);
+                  if (['line', 'rectangle', 'ellipse', 'fill', 'matching', 'alpha'].includes(tool))
+                    draft.current = [draft.current[0]!, p];
+                  else if (draft.current.length < 8190) draft.current.push(p);
+                  setLine([...draft.current]);
+                }}
+                onPointerUp={(e) => {
+                  if (e.isPrimary) finish(e);
+                }}
+                onPointerCancel={() => {
+                  draft.current = null;
+                  setLine([]);
+                }}
+              >
+                {line.length > 0 && (
+                  <polyline
+                    points={line.map(([x, y]) => [x * picture.width, y * picture.height].join(',')).join(' ')}
+                    fill="none"
+                    stroke={region ? 'var(--color-hf-yellow)' : color}
+                    strokeWidth={width}
+                    strokeLinecap="round"
+                  />
+                )}
+              </svg>
+            </div>
+          ) : (
+            <p role="status">Preparing the source…</p>
+          )}
+        </div>
+        {error && <p role="alert">{error}</p>}
+        {picture && (
+          <div className="flex items-center justify-between gap-3">
+            <span>
+              {picture.width} × {picture.height} px
+            </span>
+            <StudioButton onClick={() => setZoom(zoom === 1 ? 2 : 1)}>
+              {zoom === 1 ? 'Zoom in' : 'Fit canvas'}
+            </StudioButton>
+          </div>
+        )}
+      </div>
+      <div className="space-y-3">
+        {active === 'paint' && (
+          <ModiffDisclosure label="Expand canvas for outpainting" panelClassName="space-y-2">
+            <div className="grid grid-cols-2 gap-2">
+              {(['left', 'right', 'top', 'bottom'] as const).map((side) => (
+                <Numeric
+                  key={side}
+                  label={side[0]!.toUpperCase() + side.slice(1) + ' (px)'}
+                  value={recipe.expand?.[side] ?? 0}
+                  max={4096}
+                  change={(n) => change({ ...recipe, expand: { ...recipe.expand, [side]: n } })}
+                />
+              ))}
+            </div>
+            {picture?.views.canvas_image && (
+              <>
+                <img src={picture.views.image} alt="Expanded source frame" className="max-h-32 max-w-full" />
+                <img
+                  src={picture.views.mask}
+                  alt="Outpainting mask including the added borders"
+                  className="max-h-32 max-w-full"
+                />
+              </>
+            )}
+          </ModiffDisclosure>
+        )}
+        {!source && active === 'paint' && (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              {(['width', 'height'] as const).map((k) => (
+                <Numeric
+                  key={k}
+                  label={k === 'width' ? 'Width (px)' : 'Height (px)'}
+                  min={1}
+                  max={8192}
+                  value={recipe[k]}
+                  change={(n) => change({ ...recipe, [k]: n })}
+                />
+              ))}
+            </div>
+            <Choice
+              label="Background"
+              value={recipe.background}
+              values={[
+                [pixelColours.paper, 'White'],
+                [pixelColours.black, 'Black'],
+                ['transparent', 'Transparent'],
+              ]}
+              change={(v) => change({ ...recipe, background: v })}
+            />
+          </>
+        )}
+        {region && (
+          <>
+            <ModiffFieldShell label="Region name">
+              <ModiffInput
+                value={region.name}
+                maxLength={80}
+                onChange={(e) => updateRegion({ name: e.target.value })}
+              />
+            </ModiffFieldShell>
+            <Choice
+              label="Role"
+              value={region.role}
+              values={[
+                ['edit', 'Allow editing'],
+                ['protect', 'Protect original'],
+              ]}
+              change={(v) => updateRegion({ role: v as Region['role'] })}
+            />
+            <ModiffCheckbox label="Subtract from region" checked={subtract} onCheckedChange={setSubtract} />
+            <ModiffCheckbox label="Inspect exact mask" checked={maskOnly} onCheckedChange={setMaskOnly} />
+          </>
+        )}
+        {active === 'guide' && (
+          <>
+            <Choice
+              label="Guide source"
+              value={recipe.guide}
+              values={[
+                ['outline', 'Outline from image'],
+                ['sketch', 'Use my drawing'],
+                ...(recipe.guideSource ? [['imported', 'Prepared guide'] as [string, string]] : []),
+              ]}
+              change={(v) => change({ ...recipe, guide: v })}
+            />
+            <ImportAsset
+              kind="image"
+              label="Import prepared guide"
+              select={(guideSource) => change({ ...recipe, guide: 'imported', guideSource })}
+            />
+            {recipe.guide === 'outline' && (
+              <>
+                <Numeric
+                  label="Edge threshold"
+                  value={recipe.detail}
+                  max={255}
+                  change={(detail) => change({ ...recipe, detail })}
+                />
+                <Numeric
+                  label="Smoothing (px)"
+                  value={recipe.smooth}
+                  max={16}
+                  change={(smooth) => change({ ...recipe, smooth })}
+                />
+                {recipe.regions.length > 0 && (
+                  <ModiffCheckbox
+                    label="Clear lines inside edit mask"
+                    checked={recipe.clearSelection}
+                    onCheckedChange={(clearSelection) => change({ ...recipe, clearSelection })}
+                  />
+                )}
+              </>
+            )}
+            <ModiffCheckbox
+              label="Invert outline colours"
+              checked={recipe.invertGuide}
+              onCheckedChange={(invertGuide) => change({ ...recipe, invertGuide })}
+            />
+          </>
+        )}
+        <Choice
+          label="Drawing tool"
+          value={tool}
+          values={[
+            ['brush', 'Brush'],
+            ['erase', 'Eraser'],
+            ['line', 'Line'],
+            ['rectangle', 'Rectangle'],
+            ['ellipse', 'Ellipse'],
+            ['lasso', 'Lasso'],
+            ['fill', 'Connected colour fill'],
+            ['matching', 'All matching colours'],
+            ...(region ? [['alpha', 'Select opacity'] as [string, string]] : []),
+          ]}
+          change={setTool}
+        />
+        {['brush', 'erase', 'line'].includes(tool) && (
+          <Numeric label="Brush width (px)" min={1} max={1024} value={width} change={setWidth} />
+        )}
+        {['fill', 'matching'].includes(tool) && (
+          <Numeric label="Colour tolerance" max={255} value={tolerance} change={setTolerance} />
+        )}
+        {!region && tool !== 'erase' && (
+          <>
+            <ModiffFieldShell label="Paint colour">
+              <ModiffInput type="color" value={color} onChange={(e) => setColor(e.target.value)} />
+            </ModiffFieldShell>
+            <Numeric label="Opacity" min={0} max={1} step={0.05} value={opacity} change={setOpacity} />
+          </>
+        )}
+        {active === 'paint' && (
+          <ModiffCheckbox
+            label="Invert image colours"
+            checked={recipe.invertImage}
+            onCheckedChange={(invertImage) => change({ ...recipe, invertImage })}
+          />
+        )}
+        {region && (
+          <>
+            <Numeric
+              label="Grow / shrink (px)"
+              min={-32}
+              max={32}
+              value={region.grow}
+              change={(grow) => updateRegion({ grow })}
+            />
+            <Numeric
+              label="Feather (px)"
+              max={128}
+              value={region.feather}
+              change={(feather) => updateRegion({ feather })}
+            />
+            <ModiffCheckbox
+              label="Invert region"
+              checked={region.invert}
+              onCheckedChange={(invert) => updateRegion({ invert })}
+            />
+          </>
+        )}
+        <StudioButton onClick={() => change({ ...recipe, strokes: recipe.strokes.filter((s) => s.layer !== active) })}>
+          Clear layer
+        </StudioButton>
+        {region && (
+          <StudioButton
+            onClick={() => {
+              change({
+                ...recipe,
+                regions: recipe.regions.filter((r) => r.id !== active),
+                strokes: recipe.strokes.filter((s) => s.layer !== active),
+              });
+              setLayer('paint');
+            }}
+          >
+            Remove region
+          </StudioButton>
+        )}
+        {active === 'guide' && (
+          <StudioButton
+            onClick={() => {
+              change({ ...recipe, guide: 'none' });
+              setLayer('paint');
+            }}
+          >
+            Remove guide output
+          </StudioButton>
+        )}
+      </div>
+    </div>
+  );
+}

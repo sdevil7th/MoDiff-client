@@ -27,6 +27,8 @@ These rules apply to Codex, Copilot-style agents, and any AI tool editing this r
 
 ## Generic Workflow Stages
 
+- Put source drawing, clip and sound editing on the existing media reader. Verify the ordinary canvas, the exact saved outputs, Cancel and reopening against the backend. Preserve source coordinates, media roles and timing through edits.
+
 - For a stage whose job is already known, resolve a new connection from its actual typed output and the catalogued input contract. Ask about ambiguous types and changes to a saved operation. Keep models, algorithms, and media roles explicit. Test dragging a real wire, cancel, undo, and save/reopen.
 
 - Review the rendered card at its minimum and normal widths with long real values. Check text inside controls, icon focus and names, label contrast, socket roles and help text. Record what was inspected visually and which interactions were tested.

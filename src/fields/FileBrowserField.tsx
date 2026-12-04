@@ -1,6 +1,6 @@
 // Derived from cubiq/Mellon-client and modified by the MoDiff project.
 
-import { useEffect, useState, useRef, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useState, useRef, type ReactNode } from 'react';
 import { useUpdateNodeInternals } from '@xyflow/react';
 
 import { FieldProps } from '../components/NodeContent';
@@ -10,7 +10,7 @@ import config from '../../app.config';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import InputField from './InputField';
 import { SourceVideoPlayer } from './SourceVideoPlayer';
-import { FieldFrame, FileDropFrame } from '../ui';
+import { FieldFrame, FileDropFrame, StudioButton } from '../ui';
 import { uploadBackendFile } from '../utils/backendUpload';
 import fieldAction from '../utils/fieldAction';
 import { GraphControlInput, GraphIconButton } from '../ui/GraphControls';
@@ -29,6 +29,9 @@ import {
   captureWorkflowOperationContext,
   isWorkflowOperationCancelled,
 } from '../stores/useStudioStore';
+
+const SourceEditor = lazy(() => import('../components/sourceEditor/SourceEditor'));
+type EditKind = 'image' | 'audio' | 'video' | 'record';
 
 function asStringArray(value: unknown): string[] {
   if (Array.isArray(value)) return value.filter((item): item is string => typeof item === 'string');
@@ -76,6 +79,14 @@ export default function FileBrowserField(props: FieldProps) {
   const allowImages = allowedFieldTypes.includes('image');
   const allowVideos = allowedFieldTypes.includes('video');
   const allowAudio = allowedFieldTypes.includes('audio');
+  const sourceTools =
+    props.fieldOptions?.sourceEditor === true ||
+    (props.fieldKey === 'file' &&
+      ((props.action === 'Load' && ['Image', 'Audio', 'Video'].includes(props.module.split('.').pop() ?? '')) ||
+        (props.module.endsWith('MediaSource') && ['ReadLocalMedia', 'LocalMedia'].includes(props.action))));
+  const [edit, setEdit] = useState<{ kind: EditKind; file: string | null; snapshot: string } | null>(null);
+  const editSource = (kind: EditKind, file: string | null = null) =>
+    setEdit({ kind, file, snapshot: JSON.stringify(currentValuesRef.current) });
 
   const allowedMediaKinds = [
     ...(allowImages ? (['image'] as const) : []),
@@ -118,7 +129,9 @@ export default function FileBrowserField(props: FieldProps) {
   // File selection, upload, removal and reopening all update the same store value.
   // Read-only path displays have no InputField to dispatch their schema action.
   const selectionKey =
-    !isTextFieldEditable && props.onChange ? JSON.stringify([props.nodeId, props.fieldKey, currentValues]) : '';
+    (!isTextFieldEditable || props.onChange === 'show_authored_outputs') && props.onChange
+      ? JSON.stringify([props.nodeId, props.fieldKey, currentValues])
+      : '';
   const latestProps = useRef(props);
   latestProps.current = props;
   useEffect(() => {
@@ -237,7 +250,11 @@ export default function FileBrowserField(props: FieldProps) {
                   key={index}
                   {...props}
                   value={file}
-                  updateStore={(_, file) => updateArrayValues(String(file), index)}
+                  onChange={props.onChange === 'show_authored_outputs' ? undefined : props.onChange}
+                  updateStore={(key, file, property) => {
+                    if (property && property !== 'value') props.updateStore(key, file, property);
+                    else updateArrayValues(String(file), index);
+                  }}
                 />
               ))
             : fieldValue.map((file: string, index: number) => (
@@ -373,6 +390,59 @@ export default function FileBrowserField(props: FieldProps) {
           <div className="text-sm text-modiff-subtle-text">Drop files here to upload</div>
         )}
       </FileDropFrame>
+      {sourceTools && (
+        <div className="flex w-full flex-wrap gap-1 pt-1">
+          {allowImages && (
+            <StudioButton disabled={props.disabled} onClick={() => editSource('image')}>
+              Draw sketch
+            </StudioButton>
+          )}
+          {allowAudio && (
+            <StudioButton disabled={props.disabled} onClick={() => editSource('record')}>
+              Record audio
+            </StudioButton>
+          )}
+          {allowVideos && (
+            <StudioButton disabled={props.disabled} onClick={() => editSource('video')}>
+              Create clip from stills
+            </StudioButton>
+          )}
+          {displayValue
+            .filter((file) => !isUrl(file))
+            .map((file, index) => {
+              const kind = isImage(file) ? 'image' : isVideo(file) ? 'video' : 'audio';
+              const title = kind === 'image' ? 'Edit image and guides' : kind === 'video' ? 'Edit clip' : 'Edit audio';
+              return (
+                <StudioButton key={file} disabled={props.disabled} onClick={() => editSource(kind, file)}>
+                  {title}
+                  {displayValue.length > 1 ? ' · ' + (index + 1) : ''}
+                </StudioButton>
+              );
+            })}
+        </div>
+      )}
+      {edit && (
+        <Suspense fallback={<span role="status">Opening editor…</span>}>
+          <SourceEditor
+            key={JSON.stringify([props.nodeId, props.fieldKey, edit.kind, edit.file])}
+            kind={edit.kind}
+            file={edit.file}
+            onClose={() => setEdit(null)}
+            onApply={(path) => {
+              if (latestProps.current.disabled || edit.snapshot !== JSON.stringify(currentValuesRef.current))
+                throw new Error('The source changed. Reopen the editor to apply an edit.');
+              const selected = currentValuesRef.current.filter(Boolean);
+              const next = edit.file
+                ? selected.map((value) => (value === edit.file ? path : value))
+                : multiple && edit.kind === 'image'
+                  ? [...selected, path]
+                  : [path];
+              props.updateStore(props.fieldKey, next);
+              updateNodeInternals(props.nodeId);
+            }}
+          />
+        </Suspense>
+      )}
     </FieldFrame>
   );
 }
