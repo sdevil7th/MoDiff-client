@@ -9,27 +9,39 @@ import { TimedEditor } from './TimedEditor';
 import { RecordAudio } from './RecordAudio';
 import { ReviewedClip } from './ReviewedClip';
 import { StillSequence } from './StillSequence';
-import { newRecipe, type Revision, type Kind, type Recipe } from './types';
+import {
+  newRecipe,
+  prepareRequestedOutput,
+  type RequestedOutput,
+  type Revision,
+  type Kind,
+  type Recipe,
+} from './types';
 
 export default function SourceEditor({
   kind,
   file,
-  initialImageTool,
+  requestedOutput,
   onClose,
   onApply,
 }: {
   kind: Kind | 'record';
   file: string | null;
-  initialImageTool?: 'region' | 'guide';
+  requestedOutput?: RequestedOutput;
   onClose: () => void;
   onApply: (file: string, revision?: Revision) => void;
 }) {
   const [context] = useState(captureWorkflowOperationContext);
   const [source, setSource] = useState(file);
-  const [recipe, setRecipe] = useState<Recipe>(() => ({
-    ...newRecipe(kind === 'record' ? 'audio' : kind),
-    ...(kind === 'video' && !file ? { stills: [], fps: 24 } : {}),
-  }));
+  const [recipe, setRecipe] = useState<Recipe>(() =>
+    prepareRequestedOutput(
+      {
+        ...newRecipe(kind === 'record' ? 'audio' : kind),
+        ...(kind === 'video' && !file ? { stills: [], fps: 24 } : {}),
+      },
+      requestedOutput,
+    ),
+  );
   const [drawingFrame, setDrawingFrame] = useState(false);
   const [sequencePreview, setSequencePreview] = useState<{ key: string; path: string } | null>(null);
   const sequenceKey = (r: Recipe) => JSON.stringify([r.fps, r.stills]);
@@ -56,7 +68,7 @@ export default function SourceEditor({
           // The HTTP producer also accepts compact recipes with omitted defaults.
           const defaults = newRecipe(revision.recipe.kind);
           defaults.width = 768;
-          setRecipe({ ...defaults, ...revision.recipe });
+          setRecipe(prepareRequestedOutput({ ...defaults, ...revision.recipe }, requestedOutput));
           setSource(revision.source);
           if (revision.recipe.stills && revision.source)
             setSequencePreview({ key: sequenceKey(revision.recipe), path: revision.source });
@@ -66,7 +78,7 @@ export default function SourceEditor({
           if (!c.signal.aborted) setError(e.message);
         });
     return () => c.abort();
-  }, [file, kind]);
+  }, [file, kind, requestedOutput]);
   const change = (next: Recipe) => {
     setPast((items) => [...items.slice(-39), recipe]);
     setFuture([]);
@@ -205,7 +217,12 @@ export default function SourceEditor({
               }}
             />
           ) : kind === 'image' ? (
-            <ImageEditor source={source} recipe={recipe} change={change} initialTool={initialImageTool} />
+            <ImageEditor
+              source={source}
+              recipe={recipe}
+              change={change}
+              initialTool={requestedOutput === 'mask' ? 'region' : requestedOutput === 'guide' ? 'guide' : undefined}
+            />
           ) : recipe.stills ? (
             <>
               <StillSequence recipe={recipe} change={change} draw={() => setDrawingFrame(true)} />

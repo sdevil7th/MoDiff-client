@@ -23,6 +23,10 @@ export type Region = import('./ImportedMask').ImportedRegion & {
   feather: number;
   invert: boolean;
 };
+export function newEditRegion(count: number): Region {
+  return { id: crypto.randomUUID(), name: 'Region ' + (count + 1), role: 'edit', grow: 0, feather: 0, invert: false };
+}
+export type RequestedOutput = 'mask' | 'guide' | 'first' | 'last';
 export type Recipe = {
   framing?: Partial<Record<'left' | 'right' | 'top' | 'bottom' | 'width' | 'height' | 'rotation', number>> & {
     fit?: 'contain' | 'cover';
@@ -77,6 +81,35 @@ export function newRecipe(kind: Kind): Recipe {
     linkedAudio: true,
     cues: [],
   };
+}
+/** Prepare a draft for the receiving socket. Only Apply changes the source. */
+export function prepareRequestedOutput(recipe: Recipe, output?: RequestedOutput): Recipe {
+  if (recipe.kind === 'image') {
+    if (output === 'mask' && !recipe.regions.some((region) => region.role === 'edit'))
+      return { ...recipe, regions: [...recipe.regions, newEditRegion(recipe.regions.length)] };
+    if (output === 'guide' && recipe.guide === 'none') return { ...recipe, guide: 'outline' };
+  }
+  if (recipe.kind === 'video') {
+    if (output === 'mask' && !recipe.videoRegions?.some((region) => region.role === 'edit')) {
+      const regions = recipe.videoRegions ?? [];
+      return {
+        ...recipe,
+        videoRegions: [
+          ...regions,
+          {
+            id: crypto.randomUUID(),
+            name: 'Object ' + (regions.length + 1),
+            role: 'edit',
+            keys: [],
+            interpolate: true,
+          },
+        ],
+      };
+    }
+    if (output === 'guide') return { ...recipe, videoOutline: true };
+    if (output === 'first' || output === 'last') return { ...recipe, anchors: true };
+  }
+  return recipe;
 }
 export type EditorProps = { source: string | null; recipe: Recipe; change: (recipe: Recipe) => void };
 export type Revision = {

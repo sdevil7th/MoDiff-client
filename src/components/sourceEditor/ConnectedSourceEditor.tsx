@@ -61,7 +61,7 @@ export default function ConnectedSourceEditor({
     <SourceEditor
       file={file}
       kind={['mask_video', 'guide_video', 'first_frame', 'last_frame'].includes(binding.handle) ? 'video' : 'image'}
-      initialImageTool={binding.handle === 'structure_guide' ? 'guide' : 'region'}
+      requestedOutput={binding.output}
       onClose={close}
       onApply={(next, revision) => {
         const state = useFlowStore.getState();

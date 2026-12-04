@@ -3,8 +3,9 @@ import { blockV2ConnectionScopeIsAllowed } from '../../studio/nodeConnectorResol
 import { connectionTypesAreCompatible } from '../../theme/connectionTypeCompatibility';
 import { nodeConnectionSemanticsAreCompatible } from '../../workflow/nodeConnectionMatching';
 import { isSourceFileField } from './sourceField';
+import type { RequestedOutput } from './types';
 
-const derivedOutputs: Record<string, string> = {
+const derivedOutputs: Record<string, RequestedOutput> = {
   edit_mask: 'mask',
   structure_guide: 'guide',
   mask_video: 'mask',

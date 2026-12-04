@@ -5,7 +5,7 @@ import { ModiffDisclosure, ModiffFieldShell, ModiffCheckbox, ModiffInput, Studio
 import { Choice, Numeric } from './Fields';
 import { ImportAsset } from './ImportAsset';
 import { ImportedMask } from './ImportedMask';
-import { pixelColours, type EditorProps, type Point, type Region, type Stroke } from './types';
+import { newEditRegion, pixelColours, type EditorProps, type Point, type Region, type Stroke } from './types';
 
 type Picture = {
   width: number;
@@ -28,7 +28,11 @@ export function ImageEditor({
   const [picture, setPicture] = useState<Picture>();
   const [error, setError] = useState('');
   const [layer, setLayer] = useState(
-    initialTool === 'guide' ? 'guide' : initialTool === 'region' ? (recipe.regions[0]?.id ?? 'paint') : 'paint',
+    initialTool === 'guide'
+      ? 'guide'
+      : initialTool === 'region'
+        ? (recipe.regions.find((r) => r.role === 'edit')?.id ?? 'paint')
+        : 'paint',
   );
   const [chosenTool, setTool] = useState('brush');
   const [width, setWidth] = useState(12);
@@ -78,15 +82,9 @@ export function ImageEditor({
     change({ ...recipe, regions: recipe.regions.map((r) => (r.id === active ? { ...r, ...patch } : r)) });
   }
   function addRegion() {
-    const id = crypto.randomUUID();
-    change({
-      ...recipe,
-      regions: [
-        ...recipe.regions,
-        { id, name: 'Region ' + (recipe.regions.length + 1), role: 'edit', grow: 0, feather: 0, invert: false },
-      ],
-    });
-    setLayer(id);
+    const next = newEditRegion(recipe.regions.length);
+    change({ ...recipe, regions: [...recipe.regions, next] });
+    setLayer(next.id);
     setTool('rectangle');
   }
   function position(e: PointerEvent<SVGSVGElement>): Point {

@@ -53,7 +53,7 @@ export function VideoRegions({
   const [draft, setDraft] = useState<number[] | null>(null),
     start = useRef<[number, number] | null>(null);
   const regions = recipe.videoRegions ?? [],
-    region = regions.find((r) => r.id === selected) ?? regions[0];
+    region = regions.find((r) => r.id === selected) ?? regions.find((r) => r.role === 'edit') ?? regions[0];
   const put = (next: VideoRegion) =>
     change({ ...recipe, videoRegions: regions.map((r) => (r.id === next.id ? next : r)) });
   const anchor = (rect: Rect | null, contour?: number[]) => {

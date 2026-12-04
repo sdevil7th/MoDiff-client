@@ -2,9 +2,66 @@ import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 test.setTimeout(300000);
+
+test('opening a receiving socket prepares its own draft and preserves authored layers', async ({ page }) => {
+  await page.goto('/');
+  const actual = await page.evaluate(async () => {
+    const { newRecipe, newEditRegion, prepareRequestedOutput } = await import('/src/components/sourceEditor/types.ts');
+    const photo = newRecipe('image');
+    photo.regions = [{ ...newEditRegion(0), role: 'protect' }];
+    const mask = prepareRequestedOutput(photo, 'mask');
+    const clip = newRecipe('video');
+    const videoMask = prepareRequestedOutput(clip, 'mask');
+    return {
+      roles: mask.regions.map((region) => region.role),
+      reuse: prepareRequestedOutput(mask, 'mask') === mask,
+      original: photo.regions.map((region) => region.role),
+      guide: prepareRequestedOutput(photo, 'guide').guide,
+      existingGuide: prepareRequestedOutput({ ...photo, guide: 'imported' }, 'guide').guide,
+      videoRegions: videoMask.videoRegions?.map((region) => region.role),
+      outline: prepareRequestedOutput(clip, 'guide').videoOutline,
+      anchors: [prepareRequestedOutput(clip, 'first').anchors, prepareRequestedOutput(clip, 'last').anchors],
+      originalClip: [clip.anchors ?? false, clip.videoOutline ?? false, clip.videoRegions?.length ?? 0],
+      regularSource: prepareRequestedOutput(photo) === photo,
+    };
+  });
+  expect(actual).toEqual({
+    roles: ['protect', 'edit'],
+    reuse: true,
+    original: ['protect'],
+    guide: 'outline',
+    existingGuide: 'imported',
+    videoRegions: ['edit'],
+    outline: true,
+    anchors: [true, true],
+    originalClip: [false, false, 0],
+    regularSource: true,
+  });
+});
+
+async function checkNarrowEditor(page: Page, dialog: Locator) {
+  const previous = page.viewportSize()!;
+  await page.setViewportSize({ width: 390, height: 844 });
+  try {
+    const apply = dialog.getByRole('button', { name: 'Apply to source' });
+    await apply.focus();
+    await expect(apply).toBeInViewport({ ratio: 1 });
+    const clipped = await dialog.evaluate((root) =>
+      [...root.querySelectorAll('button,input,select')]
+        .filter((item) => {
+          const bounds = item.getBoundingClientRect();
+          return bounds.width > 0 && (bounds.left < -1 || bounds.right > window.innerWidth + 1);
+        })
+        .map((item) => item.getAttribute('aria-label') ?? item.textContent?.trim()),
+    );
+    expect(clipped).toEqual([]);
+  } finally {
+    await page.setViewportSize(previous);
+  }
+}
 
 test('packaged Media Input restores an editable backup on a second worker', async ({ browser }, testInfo) => {
   const first = process.env.MODIFF_PACKAGED_SOURCE_URL;
@@ -140,6 +197,7 @@ test('a Source Image can draw, expose a protected mask and guide, and reopen its
   await dialog.getByRole('button', { name: 'Structure guide', exact: true }).click();
   await expect(dialog.getByAltText('Structure guide')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('image-editor.png'), animations: 'disabled' });
+  await checkNarrowEditor(page, dialog);
   await dialog.getByRole('button', { name: 'Undo', exact: true }).click();
   await dialog.getByRole('button', { name: 'Redo', exact: true }).click();
   const saved = page.waitForResponse((r) => r.url().endsWith('/media/source-edit') && r.request().method() === 'POST');
@@ -337,6 +395,7 @@ for (const kind of ['audio', 'video'] as const) {
         await dialog.getByLabel('Source clip', { exact: true }).scrollIntoViewIfNeeded();
       }
       await page.screenshot({ path: testInfo.outputPath(kind + '-editor.png'), animations: 'disabled' });
+      await checkNarrowEditor(page, dialog);
       await dialog.getByRole('button', { name: 'Preview edit' }).click();
       await expect(dialog.getByLabel('Edited result')).toBeVisible();
       await dialog.getByRole('button', { name: 'Apply to source' }).click();
@@ -471,7 +530,7 @@ test('an empty mask can use its picture source and leave another branch on the o
   const scope = page.getByRole('dialog', { name: 'Choose the source to edit' });
   await scope.getByRole('button', { name: 'Only this card' }).click();
   const ed = page.getByRole('dialog', { name: 'Edit image and guides' });
-  await ed.getByRole('button', { name: 'Add region' }).click();
+  await expect(ed.getByRole('button', { name: 'Import region mask' })).toBeVisible();
   const savedMask = await request.get(local + '/file', { params: { file: photo } });
   expect(savedMask.ok()).toBeTruthy();
   const chooser = page.waitForEvent('filechooser');
