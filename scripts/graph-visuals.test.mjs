@@ -1942,6 +1942,33 @@ test('fresh layout waits for the flow measurement to catch up with a mounted fie
   }
 });
 
+test('an imported generated layout still separates real cards when one editor misses its measurement deadline', async () => {
+  const { settleExampleWorkflowCanvas } = await server.ssrLoadModule('/src/studio/exampleWorkflow.ts');
+  const flow = flowStoreModule.useFlowStore;
+  const oldFlow = flow.getState();
+  const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  const nodes = ['sampler', 'decoder'].map((id) => ({
+    ...node(id, 0, 0),
+    measured: { width: 420, height: 680 },
+  }));
+  try {
+    flow.setState({ nodes, edges: [], historyTransaction: null });
+    Object.defineProperty(globalThis, 'document', {
+      configurable: true,
+      value: { getElementById: () => ({ querySelector: (selector) => selector === '[data-node-load-error]' }) },
+    });
+    assert.equal(await settleExampleWorkflowCanvas({ fitNewNodeContents: false }), true);
+    const [a, b] = flow.getState().nodes;
+    assert.ok(Math.abs(a.position.x - b.position.x) >= 420 || Math.abs(a.position.y - b.position.y) >= 680);
+    assert.deepEqual(a.measured, nodes[0].measured);
+    assert.deepEqual(b.measured, nodes[1].measured);
+  } finally {
+    flow.setState(oldFlow);
+    if (oldDocument) Object.defineProperty(globalThis, 'document', oldDocument);
+    else delete globalThis.document;
+  }
+});
+
 test('late fresh-workflow measurements preserve an intervening layout edit and leave a replacement tab alone', async () => {
   const { settleExampleWorkflowCanvas } = await server.ssrLoadModule('/src/studio/exampleWorkflow.ts');
   const studio = studioStoreModule.useStudioStore;

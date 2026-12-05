@@ -68,16 +68,19 @@ export async function settleExampleWorkflowCanvas({ fitNewNodeContents = true } 
     assertWorkflowOperationContext(context, { includeForm: false });
     if (!ownsLayout()) return true;
     if (!measured) {
-      enqueueSnackbar(
-        'The workflow opened with its original layout. Once controls have loaded, use Fit height to controls on a stage and Arrange graph if needed.',
-        { variant: 'warning' },
-      );
-      useStudioStore.getState().saveActiveWorkflowTab(true);
-      return true;
+      // Only fresh examples and verified generated layouts enter this path.
+      // Their stored positions can overlap even when most cards already have usable bounds.
+      enqueueSnackbar('Arranged with the available card sizes. Use Arrange graph again if a late control grows.', {
+        variant: 'warning',
+      });
     }
     await useFlowStore
       .getState()
-      .arrangeGraph({ history: false, fitNewNodeContents, reserveFirstImagePreviewSpace: true });
+      .arrangeGraph({
+        history: false,
+        fitNewNodeContents: measured && fitNewNodeContents,
+        reserveFirstImagePreviewSpace: true,
+      });
     await new Promise<void>((resolve) =>
       window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve())),
     );

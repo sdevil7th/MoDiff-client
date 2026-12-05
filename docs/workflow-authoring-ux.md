@@ -175,7 +175,7 @@ intact; ambiguous matches or incompatible preserved defaults reject regeneration
 ## Keep activity out of the editing area
 
 The Fit, Focus selected stages, and Arrange controls sit beside the workflow tabs.
-Fit and Arrange wait for late-loading controls to reach their working size.
+Fit and Arrange wait for late-loading controls to reach their working size. If a field misses the initial layout deadline in a fresh example or a verified generated file, MoDiff spaces the cards using their available sizes. Run Arrange again if a late field grows. Reopening a hand-arranged file preserves its positions.
 When a page opens with only finished activity, **Session activity** shows a
 compact count. Live work opens the list automatically and keeps its result
 visible unless you fold it. Click the heading to fold or reveal the same
