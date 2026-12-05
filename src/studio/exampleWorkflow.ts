@@ -74,13 +74,11 @@ export async function settleExampleWorkflowCanvas({ fitNewNodeContents = true } 
         variant: 'warning',
       });
     }
-    await useFlowStore
-      .getState()
-      .arrangeGraph({
-        history: false,
-        fitNewNodeContents: measured && fitNewNodeContents,
-        reserveFirstImagePreviewSpace: true,
-      });
+    await useFlowStore.getState().arrangeGraph({
+      history: false,
+      fitNewNodeContents: measured && fitNewNodeContents,
+      reserveFirstImagePreviewSpace: true,
+    });
     await new Promise<void>((resolve) =>
       window.requestAnimationFrame(() => window.requestAnimationFrame(() => resolve())),
     );
