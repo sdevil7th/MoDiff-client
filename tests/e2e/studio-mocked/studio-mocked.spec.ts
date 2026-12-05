@@ -349,87 +349,26 @@ for (const [viewport, deviceScaleFactor] of [
       const shelf = page.getByTestId('run-session-shelf');
       const list = page.getByTestId('run-session-scrollport');
       await expect(list.locator('[data-testid^="session-run-viewport-history-"]')).toHaveCount(7);
-      await shelf.getByRole('button', { name: 'Show session activity', exact: true }).click();
-      // Arrange fits on deferred animation frames. Measuring before that fit
-      // pans from stale coordinates, especially on an unscaled 4K viewport.
-      await expect
-        .poll(() =>
-          page.evaluate(() => {
-            const pane = document.querySelector('.react-flow__pane')!.getBoundingClientRect();
-            const nodes = [...document.querySelectorAll('.react-flow__node')].map((node) =>
-              node.getBoundingClientRect(),
-            );
-            const centerX =
-              (Math.min(...nodes.map((node) => node.left)) + Math.max(...nodes.map((node) => node.right))) / 2;
-            const centerY =
-              (Math.min(...nodes.map((node) => node.top)) + Math.max(...nodes.map((node) => node.bottom))) / 2;
-            return (
-              Math.abs(centerX - (pane.left + pane.width / 2)) < 1 &&
-              Math.abs(centerY - (pane.top + pane.height / 2)) < 1
-            );
-          }),
-        )
-        .toBe(true);
-      // Ordinary pan can place an editable control under this fixed overlay even
-      // on an unscaled 4K canvas. Capture the actual hit target before recovering.
-      const listBox = await list.boundingBox();
-      const fieldBox = await prompt.boundingBox();
-      expect(listBox).not.toBeNull();
-      expect(fieldBox).not.toBeNull();
-      const destination = { x: listBox!.x + listBox!.width / 2, y: listBox!.y + listBox!.height / 2 };
-      const delta = {
-        x: destination.x - fieldBox!.x - fieldBox!.width / 2,
-        y: destination.y - fieldBox!.y - fieldBox!.height / 2,
+      const showActivity = shelf.getByRole('button', { name: 'Show session activity', exact: true });
+      const assertSeparateRegions = async () => {
+        const pane = await page.locator('.react-flow__pane').boundingBox();
+        const dock = await shelf.boundingBox();
+        expect(pane).not.toBeNull();
+        expect(dock).not.toBeNull();
+        expect(pane!.height).toBeGreaterThan(100);
+        expect(dock!.y).toBeGreaterThanOrEqual(pane!.y + pane!.height - 1);
       };
-      const panStart = await page.locator('.react-flow__pane').evaluate((pane) => {
-        const r = pane.getBoundingClientRect();
-        for (let y = r.top + 50; y < r.top + 200; y += 30)
-          for (let x = r.right - 50; x > r.right - 250; x -= 30)
-            if (document.elementFromPoint(x, y) === pane) return { x, y };
-        return null;
-      });
-      expect(panStart).not.toBeNull();
-      await page.mouse.move(panStart!.x, panStart!.y);
-      await page.mouse.down();
-      await page.mouse.move(panStart!.x + delta.x, panStart!.y + delta.y, { steps: 20 });
-      await page.mouse.up();
+      await assertSeparateRegions();
+      await showActivity.click();
+      await assertSeparateRegions();
+      await page.getByRole('button', { name: 'Fit workflow in view' }).click();
+      const output = page.locator('[data-nodeid="viewport-prompt"].react-flow__handle.source').first();
+      await output.hover();
       await expect
         .poll(() =>
-          prompt.evaluate((field) => {
-            const r = field.getBoundingClientRect();
-            return Boolean(
-              document
-                .elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
-                ?.closest('[data-testid="run-session-shelf"]'),
-            );
-          }),
-        )
-        .toBe(true);
-      await testInfo.attach('covered-control', {
-        body: JSON.stringify(
-          await prompt.evaluate((field) => {
-            const r = field.getBoundingClientRect();
-            const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-            return { field: r.toJSON(), hit: hit?.outerHTML, viewport: { width: innerWidth, height: innerHeight } };
-          }),
-        ),
-        contentType: 'application/json',
-      });
-      // React Flow reports the completed pan on move-end; wait for the saved
-      // viewport to match the rendered transform before checking disclosure-only
-      // preservation. Capturing during the gesture would compare two pan states.
-      await expect
-        .poll(() =>
-          page.evaluate(() => {
-            const viewport = window.__MODIFF_E2E__!.exportWorkflowGraph().viewport;
-            const matrix = new DOMMatrixReadOnly(
-              getComputedStyle(document.querySelector('.react-flow__viewport')!).transform,
-            );
-            return (
-              Math.abs(viewport.x - matrix.m41) < 0.01 &&
-              Math.abs(viewport.y - matrix.m42) < 0.01 &&
-              Math.abs(viewport.zoom - matrix.m11) < 0.01
-            );
+          output.evaluate((handle) => {
+            const r = handle.getBoundingClientRect();
+            return handle.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
           }),
         )
         .toBe(true);
@@ -439,6 +378,7 @@ for (const [viewport, deviceScaleFactor] of [
       await expect(hide).toHaveAttribute('aria-expanded', 'true');
       await hide.click();
       await expect(list).toBeHidden();
+      await assertSeparateRegions();
       expect(await page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph())).toEqual(before);
       await expect
         .poll(() =>

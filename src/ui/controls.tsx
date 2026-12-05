@@ -94,7 +94,7 @@ export function ModiffFieldShell({
       <div
         className={cx(
           'min-w-0 gap-1',
-          layout === 'stacked' ? 'grid' : 'flex items-center',
+          layout === 'stacked' ? 'grid grid-cols-1' : 'flex items-center',
           disabled && 'opacity-60',
           readOnly && 'data-[readonly=true]:opacity-90',
           className,
@@ -107,7 +107,11 @@ export function ModiffFieldShell({
             htmlFor={controlId}
             data-field-label
             title={typeof label === 'string' ? label : undefined}
-            className={cx('text-modiff-label font-semibold text-modiff-subtle-text', labelClassName)}
+            className={cx(
+              'text-modiff-label font-semibold text-modiff-subtle-text',
+              layout === 'stacked' && 'max-w-full wrap-anywhere',
+              labelClassName,
+            )}
           >
             {label}
             {required ? (
@@ -893,7 +897,7 @@ export function ModiffMultiSelect({
   );
   const multiSelectButtonContent = (
     <>
-      <span className="min-w-0 flex-1">
+      <span className={cx('min-w-0 flex-1', (!renderValue || !selectedOptions.length) && 'truncate')}>
         {selectedOptions.length === 0
           ? placeholder
           : (renderValue?.(selectedOptions) ?? selectedOptions.map((option) => option.label).join(', '))}

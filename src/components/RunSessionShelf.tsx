@@ -210,23 +210,18 @@ export default function RunSessionShelf() {
         .filter((progress) => !dismissedActivity.has(`download:${progress.repo_id}`)),
     [dismissedActivity, hfDownloadProgress],
   );
-  const finishedCount = visibleRuns.filter((run) => run.status && TERMINAL_STATUSES.has(run.status)).length;
-  const finishedDownloadCount = visibleDownloads.filter(isHfDownloadComplete).length;
-  const failedDownloadCount = visibleDownloads.filter(hasHfDownloadFailed).length;
-  const clearableCount = finishedCount + finishedDownloadCount + failedDownloadCount;
+  const finishedRuns = visibleRuns.filter((run) => run.status && TERMINAL_STATUSES.has(run.status));
+  const finishedDownloads = visibleDownloads.filter(isHfDownloadComplete);
+  const clearableDownloads = [...finishedDownloads, ...visibleDownloads.filter(hasHfDownloadFailed)];
   const clearFinishedNotifications = () => {
-    setDismissedActivity((current) => {
-      const next = new Set(current);
-      visibleRuns.forEach((run) => {
-        if (run.status && TERMINAL_STATUSES.has(run.status)) next.add(`run:${run.id}`);
-      });
-      visibleDownloads.forEach((progress) => {
-        if (isHfDownloadComplete(progress) || hasHfDownloadFailed(progress)) {
-          next.add(`download:${progress.repo_id}`);
-        }
-      });
-      return next;
-    });
+    setDismissedActivity(
+      (current) =>
+        new Set([
+          ...current,
+          ...finishedRuns.map((run) => `run:${run.id}`),
+          ...clearableDownloads.map((progress) => `download:${progress.repo_id}`),
+        ]),
+    );
   };
   if (visibleRuns.length === 0 && visibleDownloads.length === 0) return null;
 
@@ -234,96 +229,93 @@ export default function RunSessionShelf() {
     <section
       aria-label="Session activity"
       data-testid="run-session-shelf"
-      data-canvas-overlay="activity"
-      className="pointer-events-none absolute bottom-4 left-4 z-30 w-[min(360px,calc(100%-32px))] text-modiff-text"
+      className="flex max-h-[35%] min-w-0 shrink-0 flex-col border-t border-modiff-border bg-modiff-bg px-2 text-modiff-text"
     >
-      <div className="pointer-events-auto border border-modiff-border bg-modiff-bg p-2 shadow-modiff-panel">
-        <div className={cx('flex items-center justify-between gap-2', expanded && 'mb-2')}>
-          <ModiffButton
-            tone="ghost"
-            align="left"
-            aria-label={expanded ? 'Hide session activity' : 'Show session activity'}
-            aria-expanded={expanded}
-            aria-controls={contentId}
-            onClick={() => setDisclosure(!expanded)}
-            className="h-auto! min-w-0 flex-1 gap-2 px-1 py-1"
-          >
-            <Clock3 size={15} className="text-hf-yellow" />
-            <span className="min-w-0 flex-1">
-              <span className="block text-xs font-bold text-modiff-text">Session activity</span>
-              <span className="block text-modiff-label text-modiff-subtle-text">
-                {hasActiveActivity ? 'Active now' : `${finishedCount + finishedDownloadCount} finished`}
-              </span>
-            </span>
-            <ChevronDown
-              size={14}
-              className={cx('shrink-0 transition-transform', expanded && 'rotate-180')}
-              aria-hidden="true"
-            />
-          </ModiffButton>
-          <ModiffButton
-            tone="ghost"
-            size="compact"
-            onClick={clearFinishedNotifications}
-            disabled={clearableCount === 0}
-            title="Clear finished notifications"
-            icon={<Trash2 size={13} />}
-            className="px-2 text-modiff-label"
-          >
-            <span>Clear</span>
-          </ModiffButton>
-        </div>
-        <div
-          id={contentId}
-          hidden={!expanded}
-          className="modiff-scrollbar-thin max-h-[min(45vh,352px)] overflow-y-auto overscroll-contain pr-1"
-          data-testid="run-session-scrollport"
+      <div className="flex shrink-0 items-center justify-between gap-2">
+        <ModiffButton
+          tone="ghost"
+          align="left"
+          aria-label={expanded ? 'Hide session activity' : 'Show session activity'}
+          aria-expanded={expanded}
+          aria-controls={contentId}
+          onClick={() => setDisclosure(!expanded)}
+          className="h-auto! min-w-0 flex-1 gap-2 px-1 py-1"
         >
-          {visibleDownloads.length > 0 ? (
-            <div
-              className={cx(
-                'mb-2 grid gap-1.5 border border-transparent p-1 transition-colors',
-                highlightDownloads && 'border-hf-yellow/70 bg-hf-yellow/10',
-              )}
-              data-testid="download-session-list"
-            >
-              <div className="flex items-center gap-1.5 px-1 text-modiff-label font-bold uppercase tracking-normal text-modiff-subtle-text">
-                <DownloadCloud size={13} />
-                Downloads
+          <Clock3 size={15} className="text-hf-yellow" />
+          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+            <span className="text-xs font-bold text-modiff-text">Session activity</span>
+            <span className="block text-modiff-label text-modiff-subtle-text">
+              {hasActiveActivity ? 'Active now' : `${finishedRuns.length + finishedDownloads.length} finished`}
+            </span>
+          </span>
+          <ChevronDown
+            size={14}
+            className={cx('shrink-0 transition-transform', expanded && 'rotate-180')}
+            aria-hidden="true"
+          />
+        </ModiffButton>
+        <ModiffButton
+          tone="ghost"
+          size="compact"
+          onClick={clearFinishedNotifications}
+          disabled={!finishedRuns.length && !clearableDownloads.length}
+          title="Clear finished notifications"
+          icon={<Trash2 size={13} />}
+          className="px-2 text-modiff-label"
+        >
+          <span>Clear</span>
+        </ModiffButton>
+      </div>
+      <div
+        id={contentId}
+        hidden={!expanded}
+        className="modiff-scrollbar-thin min-h-0 overflow-y-auto overscroll-contain pb-2"
+        data-testid="run-session-scrollport"
+      >
+        {visibleDownloads.length > 0 ? (
+          <div
+            className={cx(
+              'mb-2 grid gap-1.5 border border-transparent p-1 transition-colors',
+              highlightDownloads && 'border-hf-yellow/70 bg-hf-yellow/10',
+            )}
+            data-testid="download-session-list"
+          >
+            <div className="flex items-center gap-1.5 px-1 text-modiff-label font-bold uppercase tracking-normal text-modiff-subtle-text">
+              <DownloadCloud size={13} />
+              Downloads
+            </div>
+            {visibleDownloads.map((progress) => (
+              <div key={progress.repo_id} className="group/notification relative">
+                <ModelDownloadProgressCard
+                  repoId={progress.repo_id}
+                  progress={progress}
+                  compact
+                  showTechnicalDetails={false}
+                  testId={`session-download-${progress.repo_id}`}
+                  className="pr-8"
+                />
+                <ModiffButton
+                  aria-label={`Dismiss ${progress.repo_id} download notification`}
+                  data-testid={`dismiss-session-download-${progress.repo_id}`}
+                  onClick={() => dismissActivity(`download:${progress.repo_id}`)}
+                  size="compact"
+                  tone="ghost"
+                  className="absolute right-1 top-1 h-7! w-7! rounded-none p-0 opacity-0 transition-opacity group-hover/notification:opacity-100 focus-visible:opacity-100"
+                  title="Dismiss notification"
+                >
+                  <X size={13} />
+                </ModiffButton>
               </div>
-              {visibleDownloads.map((progress) => (
-                <div key={progress.repo_id} className="group/notification relative">
-                  <ModelDownloadProgressCard
-                    repoId={progress.repo_id}
-                    progress={progress}
-                    compact
-                    showTechnicalDetails={false}
-                    testId={`session-download-${progress.repo_id}`}
-                    className="pr-8"
-                  />
-                  <ModiffButton
-                    aria-label={`Dismiss ${progress.repo_id} download notification`}
-                    data-testid={`dismiss-session-download-${progress.repo_id}`}
-                    onClick={() => dismissActivity(`download:${progress.repo_id}`)}
-                    size="compact"
-                    tone="ghost"
-                    className="absolute right-1 top-1 h-7! w-7! rounded-none p-0 opacity-0 transition-opacity group-hover/notification:opacity-100 focus-visible:opacity-100"
-                    title="Dismiss notification"
-                  >
-                    <X size={13} />
-                  </ModiffButton>
-                </div>
-              ))}
-            </div>
-          ) : null}
-          {visibleRuns.length > 0 ? (
-            <div className="grid gap-1.5">
-              {visibleRuns.map((run) => (
-                <RunCard key={run.id} run={run} now={now} onDismiss={() => dismissActivity(`run:${run.id}`)} />
-              ))}
-            </div>
-          ) : null}
-        </div>
+            ))}
+          </div>
+        ) : null}
+        {visibleRuns.length > 0 ? (
+          <div className="grid gap-1.5">
+            {visibleRuns.map((run) => (
+              <RunCard key={run.id} run={run} now={now} onDismiss={() => dismissActivity(`run:${run.id}`)} />
+            ))}
+          </div>
+        ) : null}
       </div>
     </section>
   );

@@ -898,7 +898,8 @@ export default function StudioPanel() {
               >
                 {isInstallingMissingModel
                   ? 'Installing model...'
-                  : `${missingInstallTarget.actionLabel ?? (missingInstallTarget.repair ? 'Repair' : 'Install')} ${missingInstallTarget.label}`}
+                  : (missingInstallTarget.actionLabel ??
+                    `${missingInstallTarget.repair ? 'Repair' : 'Install'} ${missingInstallTarget.label}`)}
               </StudioButton>
             ) : null}
             {templateGraphPreparing ? (

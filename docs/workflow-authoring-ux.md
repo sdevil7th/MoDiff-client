@@ -181,8 +181,8 @@ notifications, or use Enter or Space. The heading retains **Active now** while
 work is running or downloading. Folding preserves history, work and the canvas.
 The toolbar's download activity button opens the list when you need download
 progress. **Clear** remains a separate action for finished notifications.
-When panning or resizing, the selected-node toolbar moves clear of activity so
-its actions and the activity heading remain reachable.
+Session activity has its own row below the canvas. Expanding it gives history a
+scrollable area and keeps the visible sockets and selected-node actions reachable.
 
 ## Structured image layout and optional prompt enhancement
 

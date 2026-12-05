@@ -8,6 +8,16 @@ import { parseResolvedOperation } from './operationResolution';
 import type { OperationStarter } from './operationAuthoring';
 import { parseOperationAuthoringRecipe, type OperationAuthoringSelection } from '../studio/operationAuthoringRecipe';
 
+function hasMediaOutput(operation: OperationContract, type: 'audio' | 'video') {
+  return operation.ports.some(
+    (port) =>
+      port.direction === 'output' &&
+      port.types.length === 1 &&
+      port.types[0] === type &&
+      port.semantics?.kind === 'media',
+  );
+}
+
 export function parseOperationStarter(
   value: unknown,
   pipelineClass: string,
@@ -125,36 +135,14 @@ export function parseOperationStarter(
     stages.length === 0 &&
     whole.length === 2 &&
     new Set(expected.map((operation) => operation.operationId)).size === 3 &&
-    whole.every((operation) =>
-      operation.ports.some(
-        (port) =>
-          port.direction === 'output' &&
-          port.types.length === 1 &&
-          port.types[0] === 'video' &&
-          port.semantics?.kind === 'media',
-      ),
-    ) &&
-    whole.filter((operation) =>
-      operation.ports.some(
-        (port) =>
-          port.direction === 'output' &&
-          port.types.length === 1 &&
-          port.types[0] === 'audio' &&
-          port.semantics?.kind === 'media',
-      ),
-    ).length === 1;
+    whole.every((operation) => hasMediaOutput(operation, 'video')) &&
+    whole.filter((operation) => hasMediaOutput(operation, 'audio')).length === 1;
   const singleWholeVideoRoute =
     expected.length === 2 &&
     owners.length === 1 &&
     stages.length === 0 &&
     whole.length === 1 &&
-    whole[0]!.ports.some(
-      (port) =>
-        port.direction === 'output' &&
-        port.types.length === 1 &&
-        port.types[0] === 'video' &&
-        port.semantics?.kind === 'media',
-    );
+    hasMediaOutput(whole[0]!, 'video');
   if (alternateImageRoutes || encodedFrameRoute || alternateWholeVideoRoutes || singleWholeVideoRoute) {
     const media =
       alternateWholeVideoRoutes ||
@@ -163,26 +151,38 @@ export function parseOperationStarter(
         ? 'video'
         : 'image';
     const owner = owners[0]!;
+    // A 3D renderer returns a turntable video, but consumes its loader's 3D pipeline.
+    const rendered3D =
+      singleWholeVideoRoute &&
+      owner.ports.some(
+        (port) =>
+          port.direction === 'output' && port.types.length === 1 && port.types[0] === 'three_d_diffusion_pipeline',
+      );
+    const pipelineType = rendered3D ? 'three_d_diffusion_pipeline' : `${media}_diffusion_pipeline`;
     const sameRoute = (route: OperationContract[]) =>
       route.length === nodes.length && route.every((operation) => byId.has(operation.operationId));
     const pipelineEdges = edges.filter((edge) => edge.source === owner.operationId);
     const ownerNode = byId.get(owner.operationId)!;
     if (
       selection.executionProfileId &&
+      // Fixed 3D loaders bind the model, pipeline class and task directly in the starter.
+      (!rendered3D || ownerNode.node.params.execution_profile_id) &&
       (ownerNode.node.params.execution_profile_id?.value ?? ownerNode.node.params.execution_profile_id?.default) !==
         selection.executionProfileId
     )
       invalid();
     const scope = owner.binding?.pipelineClass ?? owner.pipelineClass;
-    const outgoing = owner.ports.filter(
-      (port) =>
-        port.direction === 'output' &&
-        port.types.length === 1 &&
-        port.types[0] === `${media}_diffusion_pipeline` &&
-        port.semantics?.kind === 'pipeline' &&
-        port.semantics.owner === 'same_loader' &&
-        port.semantics.scope === scope,
-    );
+    const pipelinePorts = (operation: OperationContract, direction: 'input' | 'output') =>
+      operation.ports.filter(
+        (port) =>
+          port.direction === direction &&
+          port.types.length === 1 &&
+          port.types[0] === pipelineType &&
+          port.semantics?.kind === 'pipeline' &&
+          port.semantics.owner === 'same_loader' &&
+          port.semantics.scope === scope,
+      );
+    const outgoing = pipelinePorts(owner, 'output');
     if (outgoing.length !== 1 || pipelineEdges.some((edge) => edge.sourceHandle !== outgoing[0]!.name)) invalid();
     if (sameRoute([owner, ...stages])) {
       if (encodedFrameRoute && edges.length !== 3) invalid();
@@ -198,17 +198,8 @@ export function parseOperationStarter(
         invalid();
     } else if (whole.some((operation) => sameRoute([owner, operation]))) {
       const consumer = whole.find((operation) => sameRoute([owner, operation]))!;
-      const incoming = consumer.ports.filter(
-        (port) =>
-          port.direction === 'input' &&
-          port.types.length === 1 &&
-          port.types[0] === `${media}_diffusion_pipeline` &&
-          port.semantics?.kind === 'pipeline' &&
-          port.semantics.owner === 'same_loader' &&
-          port.semantics.scope === scope,
-      );
+      const incoming = pipelinePorts(consumer, 'input');
       if (
-        outgoing.length !== 1 ||
         incoming.length !== 1 ||
         edges.length !== 1 ||
         edges[0]!.source !== owner.operationId ||

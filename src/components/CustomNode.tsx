@@ -337,6 +337,10 @@ const CustomNode = memo((node: NodeProps<CustomNodeType> & { surface?: NodeSurfa
       beginHistoryTransaction('Resize node');
       const initialWidth = nodeRef.current?.offsetWidth || node.width || 0;
       const initialHeight = nodeRef.current?.offsetHeight || node.height || 0;
+      const frameMinimum = nodeRef.current && getComputedStyle(nodeRef.current).minWidth;
+      const minimumWidth = frameMinimum?.endsWith('px')
+        ? Math.max(minimumNodeWidth, parseFloat(frameMinimum))
+        : minimumNodeWidth;
       const body = nodeRef.current?.querySelector<HTMLElement>('[data-testid^="node-scroll-body-"]');
       // Keep the fixed header/status/socket trays and a usable scrolling viewport.
       const minimumHeight = Math.max(160, initialHeight - (body?.clientHeight ?? initialHeight) + 96);
@@ -346,7 +350,7 @@ const CustomNode = memo((node: NodeProps<CustomNodeType> & { surface?: NodeSurfa
 
       const onMouseMove = (moveEvent: globalThis.MouseEvent) => {
         const newWidth = Math.max(
-          minimumNodeWidth,
+          minimumWidth,
           Math.min(MAX_NODE_WIDTH, initialWidth + Math.round((moveEvent.clientX - startX) / zoomLevel)),
         );
         const newHeight = Math.max(minimumHeight, initialHeight + Math.round((moveEvent.clientY - startY) / zoomLevel));

@@ -31,14 +31,22 @@ test('joint video starters select one declared render without hiding legacy oper
   try {
     const requests = await server.ssrLoadModule('/src/workflow/operationStarterRequest.ts');
     const operations = await server.ssrLoadModule('/src/workflow/operationContracts.ts');
-    assert.equal(rows.length, 11);
+    assert.equal(rows.length, 13);
     for (const row of rows) {
       const { testOperationContracts: rawContracts, ...payload } = row;
       const contracts = operations.parseOperationContracts(rawContracts, 3);
       const legacy = payload.pipelineClass.startsWith('LTX2');
-      const action = legacy || payload.task.endsWith('_with_audio') ? 'GenerateVideoAudio' : 'Generate';
+      const rendered3D = payload.task.endsWith('_to_3d');
+      const action = rendered3D
+        ? 'GenerateRenderedArtifact'
+        : legacy || payload.task.endsWith('_with_audio')
+          ? 'GenerateVideoAudio'
+          : 'Generate';
       assert.equal(contracts.filter((c) => c.decomposition === 'pipeline').length, legacy ? 2 : 1);
-      const parsed = requests.parseOperationStarter(payload, payload.pipelineClass, payload.task, contracts);
+      const selection = rendered3D
+        ? { executionProfileId: payload.task === 'image_to_3d' ? 'shap-e-img2img:direct' : 'shap-e:direct' }
+        : {};
+      const parsed = requests.parseOperationStarter(payload, payload.pipelineClass, payload.task, contracts, selection);
       assert.deepEqual(
         parsed.nodes.map((n) => n.node.action),
         ['LoadPipeline', action],

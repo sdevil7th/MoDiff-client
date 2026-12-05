@@ -147,6 +147,30 @@ test('shipped media processors and upscaler display their picker titles without 
     }
   }
 });
+test('model-specific saved cards show their catalog stages and preserve authored names', async () => {
+  const { normalizePersistedFlowState } = await server.ssrLoadModule('/src/stores/useFlowStore.ts');
+  for (const [file, identity, title] of [
+    ['ace-step-audio-pipeline/audio-continuation', 'modules.DiffusersAudio.LoadPipeline', 'Model Setup'],
+    ['builtin-data-operation/text-select', 'modules.Text.ProcessText', 'Text & Data'],
+    ['mochi-pipeline/text-to-video', 'modules.DiffusersVideo.Generate', 'Generate Video'],
+    ['mochi-pipeline/text-to-video', 'modules.DiffusersVideo.LoadPipeline', 'Model Setup'],
+    ['spandrel-video-upscale/video-upscale', 'modules.Video.UpscaleVideo', 'Upscale'],
+  ]) {
+    const graph = JSON.parse(
+      readFileSync(new URL('../../MoDiff/data/graphs/studio/' + file + '.json', import.meta.url)),
+    );
+    for (const state of [graph, normalizePersistedFlowState(structuredClone(graph))]) {
+      const data = state.nodes.find((n) => n.data.module + '.' + n.data.action === identity).data;
+      const before = JSON.stringify(data);
+      assert.equal(api.visualNodeTitle(catalog, data, registry[identity]), title, file);
+      assert.equal(
+        api.visualNodeTitle(catalog, { ...data, label: 'My custom stage' }, registry[identity]),
+        'My custom stage',
+      );
+      assert.equal(JSON.stringify(data), before);
+    }
+  }
+});
 test('35 stages, tiered browsing and every published alias and exact ID can reach its stage', () => {
   const results = (query, options) => api.visualStageMatches(catalog, registry, query, options);
   assert.equal(results('').length, 15);

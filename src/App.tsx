@@ -656,8 +656,8 @@ export default function App() {
                   <DeveloperWorkflowLauncher />
                 </Suspense>
               )}
-            <RunSessionShelf />
           </div>
+          <RunSessionShelf />
         </main>
 
         {/* Right Panel */}

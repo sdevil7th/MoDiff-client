@@ -642,35 +642,42 @@ function Workflow() {
     };
   }, [fitView, layoutRevision]);
 
-  const handleArrangeGraph = useCallback(async () => {
-    const context = captureWorkflowOperationContext();
-    const history = useFlowStore.getState().historyPast;
-    const ownsLayout = () =>
-      workflowOperationContextIsCurrent(context, { includeForm: false }) &&
-      useFlowStore.getState().historyPast === history &&
-      !useFlowStore.getState().historyTransaction;
-    setArranging(true);
-    try {
-      // A lazy control's loading placeholder is shorter than its final card.
-      // Using that height can place the next card under the first card's ports.
-      const ready = await waitForGraphNodeMeasurements(() => useFlowStore.getState().nodes, 5_000, {
-        controlLoadTimeoutMs: FRESH_STAGE_CONTROL_LOAD_TIMEOUT_MS,
-        isCurrent: ownsLayout,
-      });
-      if (!ownsLayout()) return;
-      if (!ready) {
-        enqueueSnackbar('Node sizes are unavailable. Try Arrange graph again when the controls have loaded.', {
-          variant: 'warning',
+  const applyMeasuredLayout = useCallback(
+    async (action: 'fit' | 'arrange') => {
+      const context = captureWorkflowOperationContext();
+      const history = useFlowStore.getState().historyPast;
+      const ownsLayout = () =>
+        workflowOperationContextIsCurrent(context, { includeForm: false }) &&
+        useFlowStore.getState().historyPast === history &&
+        !useFlowStore.getState().historyTransaction;
+      if (action === 'arrange') setArranging(true);
+      try {
+        // A lazy control's loading placeholder is shorter than its final card.
+        // Using that height can place the next card under the first card's ports.
+        const ready = await waitForGraphNodeMeasurements(() => useFlowStore.getState().nodes, 5_000, {
+          controlLoadTimeoutMs: FRESH_STAGE_CONTROL_LOAD_TIMEOUT_MS,
+          isCurrent: ownsLayout,
         });
-        return;
+        if (!ownsLayout()) return;
+        if (!ready) {
+          enqueueSnackbar('Wait for the stage controls to load, then try again.', {
+            variant: 'warning',
+          });
+          return;
+        }
+        if (action === 'fit') {
+          await fitView({ padding: 0.12, duration: 240 });
+          return;
+        }
+        suppressAutomaticFitUntil.current = 0;
+        await arrangeGraph();
+        saveActiveWorkflowTab(true);
+      } finally {
+        if (action === 'arrange') setArranging(false);
       }
-      suppressAutomaticFitUntil.current = 0;
-      await arrangeGraph();
-      saveActiveWorkflowTab(true);
-    } finally {
-      setArranging(false);
-    }
-  }, [arrangeGraph, saveActiveWorkflowTab]);
+    },
+    [arrangeGraph, fitView, saveActiveWorkflowTab],
+  );
 
   const handleEdgeDoubleClick = useCallback(
     (event: React.MouseEvent, edge: Edge) => {
@@ -1394,7 +1401,7 @@ function Workflow() {
           <ModiffIconButton
             label="Fit workflow in view"
             disabled={!nodesMeasured || canvasSuspended}
-            onClick={() => void fitView({ padding: 0.12, duration: 240 })}
+            onClick={() => void applyMeasuredLayout('fit')}
           >
             <Scan size={16} />
           </ModiffIconButton>
@@ -1419,7 +1426,7 @@ function Workflow() {
             aria-busy={arranging}
             disabled={nodes.length < 2 || canvasSuspended || arranging}
             onClick={() => {
-              void handleArrangeGraph();
+              void applyMeasuredLayout('arrange');
             }}
           >
             <Network size={16} />

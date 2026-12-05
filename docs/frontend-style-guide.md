@@ -34,6 +34,8 @@ Use these patterns when adding or changing Studio, Setup, graph, library, or mod
 - Keep diagnostics collapsed until requested. Paths, package scans, repo ids, node ids, and hardware rationale are useful for support, not for the default task flow.
 - Libraries create graph objects. Node, model, workflow, and user-block libraries should add or open things on the canvas rather than acting as passive inventories.
 - Toolbars should be icon-first with fast tooltips. Use text only when the command is unclear without it or when the action is destructive/irreversible.
+- Keep session history in its own row below the graph. At 1280×720, test a socket with the pointer while history is open and collapsed.
+- Check real saved model cards after dragging the resize handle to its minimum. The outer node and its frame must agree on that width. Wrap field labels and keep file-picker buttons and dropdown arrows reachable beside long values.
 - Ready states should usually disappear. If everything is fine, leave room for the user's graph instead of filling panels with success badges.
 
 Avoid these anti-patterns:

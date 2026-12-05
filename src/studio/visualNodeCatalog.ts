@@ -331,7 +331,9 @@ const savedStockTitles: Readonly<Record<string, string>> = {
   'modules.ImageOperations.ProcessImage': 'Image.Process',
   'modules.Video.ProcessVideo': 'Video.Process',
   'modules.Audio.ProcessAudio': 'Audio.Process',
+  'modules.Text.ProcessText': 'Data.Process',
   'modules.Spandrel.Upscaler': 'Image.Upscale',
+  'modules.Video.UpscaleVideo': 'Video.Upscale',
 };
 
 export function visualNodeTitle(catalog: VisualCatalog | null, node: NodeData, registered?: NodeData) {
@@ -371,8 +373,11 @@ export function visualNodeTitle(catalog: VisualCatalog | null, node: NodeData, r
   }
   const match = visualStageForNode(catalog, node);
   if (!match) return original;
-  if (node.label && node.label === savedStockTitles[match.mode.node]) return match.stage.label;
-  if (!registered || (original !== nodeDisplayLabel(registered) && original !== registered.label)) return original;
+  if (original === mediaRoleCaption(match.mode.node, node.studioRole)) return original;
+  const stockTitle =
+    node.label && (node.label === savedStockTitles[match.mode.node] || nodeSearchAliases(node).includes(node.label));
+  if (!stockTitle && (!registered || (original !== nodeDisplayLabel(registered) && original !== registered.label)))
+    return original;
   // Specialist modes such as quantization and execution settings can share a
   // workflow. Their category groups them in discovery; the card names its job.
   return match.stage.tier === 'advanced' ? match.mode.label : match.stage.label;

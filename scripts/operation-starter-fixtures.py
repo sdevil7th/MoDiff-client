@@ -55,6 +55,8 @@ with contextlib.redirect_stdout(io.StringIO()), patch.object(ExtensionStore, "lo
                                  and re.search(r"image|inpaint|outpaint|controlnet|ip_adapter|depth|layer_decomposition|mask_composite|audio|speech|music", c["task"])})
         elif "--large-av" in sys.argv:
             selections = (
+                ('ShapEPipeline', 'text_to_3d'),
+                ('ShapEImg2ImgPipeline', 'image_to_3d'),
                 ('Kandinsky6TI2VAPipeline', 'text_to_video'),
                 ('Kandinsky6TI2VAPipeline', 'image_to_video'),
                 ('Kandinsky6DistilledTI2VAPipeline', 'text_to_video'),

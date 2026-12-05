@@ -55,7 +55,6 @@ const NodeInspectorDialog = lazy(() => import('./NodeInspectorDialog'));
 
 const TOOLBAR_MARGIN = 8;
 const TOOLBAR_SELECTION_GAP = 12;
-const ACTIVITY_OVERLAY_SELECTOR = '[data-canvas-overlay="activity"]';
 
 type SelectionToolbarProps = {
   canvasSuspended: boolean;
@@ -220,45 +219,20 @@ export function SelectionToolbar({
     const toolbar = toolbarRef.current;
     if (!visible || !toolbar) return;
     const workspace = toolbar.closest<HTMLElement>('[data-canvas-workspace]');
-    let frame: number | null = null;
-    let active = true;
-    const schedulePosition = () => {
-      if (!active || frame !== null) return;
-      frame = requestAnimationFrame(() => {
-        frame = null;
-        if (active) setLayoutRevision((revision) => revision + 1);
-      });
-    };
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(schedulePosition);
-    const observeLayout = () => {
-      observer?.disconnect();
-      observer?.observe(toolbar);
-      if (workspace) {
-        observer?.observe(workspace);
-        const activity = workspace.querySelector<HTMLElement>(ACTIVITY_OVERLAY_SELECTOR);
-        if (activity) observer?.observe(activity);
-      }
-      schedulePosition();
-    };
-    // Activity can mount/unmount independently of the selected graph. Its
-    // ResizeObserver handles folding and changing history without graph edits.
-    const mutations = workspace ? new MutationObserver(observeLayout) : null;
-    mutations?.observe(workspace!, { childList: true });
-    const observeFrame = requestAnimationFrame(observeLayout);
-    window.addEventListener('resize', schedulePosition);
-    return () => {
-      active = false;
-      cancelAnimationFrame(observeFrame);
-      if (frame !== null) cancelAnimationFrame(frame);
-      observer?.disconnect();
-      mutations?.disconnect();
-      window.removeEventListener('resize', schedulePosition);
-    };
+    const refreshPosition = () => setLayoutRevision((revision) => revision + 1);
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', refreshPosition);
+      return () => window.removeEventListener('resize', refreshPosition);
+    }
+    const observer = new ResizeObserver(refreshPosition);
+    observer.observe(toolbar);
+    if (workspace) observer.observe(workspace);
+    return () => observer.disconnect();
   }, [visible]);
 
   useLayoutEffect(() => {
     const toolbar = toolbarRef.current;
-    if (!visible || !toolbar) {
+    if (!visible || !toolbar?.parentElement) {
       setPositioned(false);
       return;
     }
@@ -269,11 +243,11 @@ export function SelectionToolbar({
     const bottomAnchor = flowToScreenPosition({ x: selectionCenterX, y: bounds.y + bounds.height });
     const toolbarWidth = toolbar.offsetWidth;
     const toolbarHeight = toolbar.offsetHeight;
-    const canvasBounds = toolbar.parentElement?.getBoundingClientRect();
-    const minLeft = (canvasBounds?.left ?? 0) + TOOLBAR_MARGIN;
-    const minTop = (canvasBounds?.top ?? 0) + TOOLBAR_MARGIN;
-    const maxLeft = Math.max(minLeft, (canvasBounds?.right ?? window.innerWidth) - toolbarWidth - TOOLBAR_MARGIN);
-    const maxTop = Math.max(minTop, (canvasBounds?.bottom ?? window.innerHeight) - toolbarHeight - TOOLBAR_MARGIN);
+    const canvasBounds = toolbar.parentElement.getBoundingClientRect();
+    const minLeft = canvasBounds.left + TOOLBAR_MARGIN;
+    const minTop = canvasBounds.top + TOOLBAR_MARGIN;
+    const maxLeft = Math.max(minLeft, canvasBounds.right - toolbarWidth - TOOLBAR_MARGIN);
+    const maxTop = Math.max(minTop, canvasBounds.bottom - toolbarHeight - TOOLBAR_MARGIN);
     const aboveSelection = topAnchor.y - toolbarHeight - TOOLBAR_SELECTION_GAP;
     const belowSelection = bottomAnchor.y + TOOLBAR_SELECTION_GAP;
     const preferAbove = aboveSelection >= minTop;
@@ -282,27 +256,6 @@ export function SelectionToolbar({
 
     left = Math.max(minLeft, Math.min(left, maxLeft));
     top = Math.max(minTop, Math.min(top, maxTop));
-
-    const activity = toolbar
-      .closest<HTMLElement>('[data-canvas-workspace]')
-      ?.querySelector<HTMLElement>(ACTIVITY_OVERLAY_SELECTOR)
-      ?.getBoundingClientRect();
-    const overlapsActivity = (x: number, y: number) =>
-      activity &&
-      activity.width > 0 &&
-      activity.height > 0 &&
-      x < activity.right + TOOLBAR_MARGIN &&
-      x + toolbarWidth > activity.left - TOOLBAR_MARGIN &&
-      y < activity.bottom + TOOLBAR_MARGIN &&
-      y + toolbarHeight > activity.top - TOOLBAR_MARGIN;
-    if (activity && overlapsActivity(left, top)) {
-      // Clamping an off-screen selection to the canvas edge must not cover
-      // activity controls, or leave node actions underneath the opened list.
-      const above = activity.top - toolbarHeight - TOOLBAR_MARGIN;
-      const right = activity.right + TOOLBAR_MARGIN;
-      if (above >= minTop) top = Math.min(top, above);
-      else if (right <= maxLeft) left = Math.max(left, right);
-    }
 
     const overlapsCard = (x: number, y: number) => {
       // Include handles which sit just outside the node rectangle.
@@ -336,8 +289,7 @@ export function SelectionToolbar({
         [maxLeft, maxTop],
       ];
       for (const [x, y] of positions) {
-        if (x < minLeft || x > maxLeft || y < minTop || y > maxTop || overlapsActivity(x, y) || overlapsCard(x, y))
-          continue;
+        if (x < minLeft || x > maxLeft || y < minTop || y > maxTop || overlapsCard(x, y)) continue;
         left = x;
         top = y;
         break;

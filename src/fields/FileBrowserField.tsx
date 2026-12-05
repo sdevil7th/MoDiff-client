@@ -243,7 +243,7 @@ export default function FileBrowserField(props: FieldProps) {
       className="modiff-field flex flex-col items-center justify-between"
     >
       <div className="flex w-full flex-row items-center">
-        <div className="flex w-full flex-col gap-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
           {isTextFieldEditable
             ? fieldValue.map((file: string, index: number) => (
                 <InputField
