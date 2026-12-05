@@ -24,6 +24,8 @@ export type ManagedControlRole =
   | 'soundtrackPipeline'
   | 'soundtrackGenerate'
   | 'soundtrackAudioFit'
+  | 'soundtrackLayerInput'
+  | 'soundtrackLayerMix'
   | 'lyricAudioFit'
   | 'lyricVideoPipeline'
   | 'lyricVideoQuantization'
@@ -388,6 +390,7 @@ const OUTPUT_PREVIEW_POLICY = {
 
 const MODELS_POLICY = {
   model_type: advanced('modelType'),
+  weight_format: advanced('weightFormat'),
   repo_id: advanced(),
   model_id: advanced(),
   dtype: advanced('dtype'),
@@ -824,6 +827,14 @@ export const MANAGED_CONTROL_POLICIES = {
   soundtrackPipeline: PIPELINE_POLICY,
   soundtrackGenerate: AUDIO_GENERATION_POLICY,
   soundtrackAudioFit: AUDIO_FIT_POLICY,
+  soundtrackLayerInput: REFERENCE_AUDIO_SOURCE_POLICY,
+  soundtrackLayerMix: {
+    main: internal(),
+    layer: internal(),
+    level_db: essential(),
+    start_seconds: essential(),
+    output: internal(),
+  },
   lyricAudioFit: AUDIO_FIT_POLICY,
   lyricVideoPipeline: PIPELINE_POLICY,
   lyricVideoQuantization: QUANTIZATION_POLICY,

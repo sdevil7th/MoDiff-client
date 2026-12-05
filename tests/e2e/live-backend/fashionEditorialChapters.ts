@@ -13,7 +13,7 @@ async function switchModel(page: Page, repository: string) {
   await page.getByTestId('arrange-graph').click();
   await settle(page);
   await node(page, owner.id).getByRole('button', { name: 'Choose model', exact: true }).click();
-  const picker = page.getByRole('dialog', { name: /Choose model for/u });
+  const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
   await picker.getByRole('searchbox', { name: 'Search compatible models' }).fill(repository);
   await picker.getByRole('button').filter({ hasText: repository }).first().click();
   let review = false;

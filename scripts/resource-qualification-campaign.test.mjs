@@ -1,7 +1,40 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { galleryArgsForResourceJob, selectResourceQualificationJobs } from './resource-qualification-campaign.mjs';
+
+test('the campaign can plan through the current Node executable without an npm executable on PATH', (t) => {
+  const root = mkdtempSync(join(tmpdir(), 'modiff-resource-planner-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const data = join(root, 'data');
+  mkdirSync(data);
+  writeFileSync(
+    join(data, 'release-contract.v1.json'),
+    JSON.stringify({
+      templates: [],
+      workflows: [],
+      coverage: {},
+      generatedAt: '2026-01-01T00:00:00.000Z',
+      contractHash: 'test',
+    }),
+  );
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key.toLowerCase() !== 'path'));
+  const script = fileURLToPath(new URL('resource-qualification-campaign.mjs', import.meta.url));
+  const run = spawnSync(process.execPath, [script, '--dry-run'], {
+    env: { ...env, PATH: root, MODIFF_BACKEND_DIR: root },
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+  assert.equal(run.status, 0, run.error?.message ?? run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout).jobs, []);
+  const report = JSON.parse(readFileSync(join(data, 'qualification/release/release-candidate-report.v1.json'), 'utf8'));
+  assert.equal(report.releaseContractHash, 'test');
+});
 
 const contract = {
   templates: [
@@ -139,6 +172,7 @@ test('resource campaign invokes one full-workload receipt run with the exact rec
     queueWaitTimeoutMs: 2000,
   });
   assert.ok(args.includes('--record-resource-qualification'));
+  assert.deepEqual(args.slice(args.indexOf('--dtype'), args.indexOf('--dtype') + 2), ['--dtype', job.dtype]);
   assert.deepEqual(args.slice(args.indexOf('--offload-mode'), args.indexOf('--offload-mode') + 2), [
     '--offload-mode',
     'model_cpu',

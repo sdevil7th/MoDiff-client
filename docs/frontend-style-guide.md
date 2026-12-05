@@ -34,6 +34,8 @@ Use these patterns when adding or changing Studio, Setup, graph, library, or mod
 - Keep diagnostics collapsed until requested. Paths, package scans, repo ids, node ids, and hardware rationale are useful for support, not for the default task flow.
 - Libraries create graph objects. Node, model, workflow, and user-block libraries should add or open things on the canvas rather than acting as passive inventories.
 - Toolbars should be icon-first with fast tooltips. Use text only when the command is unclear without it or when the action is destructive/irreversible.
+- Keep session history in its own row below the graph. At 1280×720, test a socket with the pointer while history is open and collapsed.
+- Check real saved model cards after dragging the resize handle to its minimum. The outer node and its frame must agree on that width. Wrap field labels and keep file-picker buttons and dropdown arrows reachable beside long values.
 - Ready states should usually disappear. If everything is fine, leave room for the user's graph instead of filling panels with success badges.
 
 Avoid these anti-patterns:
@@ -97,6 +99,8 @@ Use or extend these before creating feature-local visual systems:
 - Notifications: `ModiffSnackbarProvider`, `enqueueSnackbar`, `closeSnackbar`, `useSnackbar`.
 
 When a feature needs a repeated visual pattern that is not listed here, add a small primitive to `src/ui` and export it from `src/ui/index.ts`.
+
+Shared single- and multiple-choice menus show an inline search field from 16 options onward. Filtering matches the visible label, group and option value. Keep full labels readable inside the popup, preserve selections while filtering, and restore focus to the trigger on Escape. Model filters in Template Browser should offer choices backed by a matching recipe in the current category and filter scope.
 
 Shared primitives own focus, disabled/read-only/required/invalid state, label and description associations, portal layering, and selected-value behavior. Feature and graph wrappers may add domain actions and preserve `nodrag`/`nowheel`, but must not recreate those contracts or import the underlying Headless UI control directly. Standalone actions use the shared 28px compact, 32px dense, 36px normal, or 40px prominent sizes.
 

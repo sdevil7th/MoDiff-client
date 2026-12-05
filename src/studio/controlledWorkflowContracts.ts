@@ -4,6 +4,11 @@ export const CONTROLLED_WORKFLOW_NODE_KEYS = {
   audioLora: 'modules.DiffusersAudio.LoadAdapter',
   upscaler: 'modules.Spandrel.Upscaler',
   preview: 'modules.Image.Preview',
+  imageLoad: 'modules.Image.Load',
+  imageResize: 'modules.Image.Resize',
+  imageCrop: 'modules.ImageOperations.CropImage',
+  imageMaskComposite: 'modules.ImageOperations.MaskComposite',
+  imageSave: 'modules.Image.Save',
   videoSequence: 'modules.DiffusersVideo.GenerateSequence',
   videoCompose: 'modules.Video.Compose',
   lyricOverlay: 'modules.Video.LyricOverlay',
@@ -13,6 +18,8 @@ export const CONTROLLED_WORKFLOW_NODE_KEYS = {
   soundtrackPipeline: 'modules.DiffusersAudio.LoadPipeline',
   soundtrackGenerate: 'modules.DiffusersAudio.Generate',
   audioFit: 'modules.Audio.FitDuration',
+  soundLayerInput: 'modules.Audio.Load',
+  soundLayerMix: 'modules.Audio.MixLayer',
   videoPipeline: 'modules.DiffusersVideo.LoadPipeline',
   lyricVideoQuantization: 'modules.DiffusersRuntime.PipelineQuantizationConfigV2',
   lyricVideoRecipe: 'modules.DiffusersRuntime.DiffusersExecutionRecipe',
@@ -27,6 +34,11 @@ export const CONTROLLED_WORKFLOW_NODE_KEYS = {
   qualityVideoJoin: 'modules.Video.ConcatenateAssets',
 } as const;
 
+export function isModelSetupAdapterKey(key: string): boolean {
+  const { lora, directLora, audioLora } = CONTROLLED_WORKFLOW_NODE_KEYS;
+  return key === lora || key === directLora || key === audioLora;
+}
+
 export const CONTROLLED_GRAPH_CONTRACT_IDS = [
   'lora.modular.v1',
   'lora.diffusers-image.v1',
@@ -38,6 +50,7 @@ export const CONTROLLED_GRAPH_CONTRACT_IDS = [
   'quality-video.i2v.v1',
   'quality-video.t2v.v1',
   'soundtrack.v1',
+  'soundtrack.layer.v2',
   'lyric-video.v1',
 ] as const;
 
@@ -57,6 +70,8 @@ export type ControlledNodeRole =
   | 'soundtrackPipeline'
   | 'soundtrackGenerate'
   | 'soundtrackAudioFit'
+  | 'soundtrackLayerInput'
+  | 'soundtrackLayerMix'
   | 'lyricAudioFit'
   | 'lyricVideoPipeline'
   | 'lyricVideoQuantization'
@@ -84,6 +99,8 @@ export const CONTROLLED_ROLE_NODE_KEYS: Partial<Record<ControlledNodeRole, strin
   soundtrackPipeline: CONTROLLED_WORKFLOW_NODE_KEYS.soundtrackPipeline,
   soundtrackGenerate: CONTROLLED_WORKFLOW_NODE_KEYS.soundtrackGenerate,
   soundtrackAudioFit: CONTROLLED_WORKFLOW_NODE_KEYS.audioFit,
+  soundtrackLayerInput: CONTROLLED_WORKFLOW_NODE_KEYS.soundLayerInput,
+  soundtrackLayerMix: CONTROLLED_WORKFLOW_NODE_KEYS.soundLayerMix,
   lyricAudioFit: CONTROLLED_WORKFLOW_NODE_KEYS.audioFit,
   lyricVideoPipeline: CONTROLLED_WORKFLOW_NODE_KEYS.videoPipeline,
   lyricVideoQuantization: CONTROLLED_WORKFLOW_NODE_KEYS.lyricVideoQuantization,

@@ -62,7 +62,7 @@ test('model replacement retains a trusted custom prompt supplier and compatible 
       .locator(`.react-flow__node[data-id="${owner}"]`)
       .getByRole('button', { name: 'Choose model', exact: true })
       .click();
-    const picker = page.getByRole('dialog', { name: 'Choose model for Load Models', exact: true });
+    const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
     await picker.getByRole('searchbox', { name: 'Search compatible models' }).fill(repository!);
     await picker.getByRole('button').filter({ hasText: repository! }).click();
     await expect(picker.getByTestId('model-selection-review')).toBeVisible({ timeout: 60_000 });

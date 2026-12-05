@@ -12,10 +12,10 @@ import {
 import { useNodesStore, type NodeData } from '../stores/useNodeStore';
 import { pythonFileImport } from '../studio/customExtensions';
 import { OPERATION_DRAG_PREFIX, takeOperationDrag } from './operationDrag';
+import { STAGE_DRAG_PREFIX, stageFromDrag } from '../studio/visualNodeCatalog';
 import { useFlowStore, type CustomNodeType } from '../stores/useFlowStore';
 import type { WorkflowTab, WorkflowTabSnapshot } from '../studio/types';
 import { enqueueSnackbar } from '../ui/snackbar';
-import { workflowSnapshotFromGraph } from '../studio/workflowInference';
 import { createNodeFromRegistry } from './nodeFactory';
 import {
   expandedUserBlockAtPosition,
@@ -24,8 +24,7 @@ import {
 } from '../studio/userBlocks';
 import { useUserBlockStore } from '../stores/useUserBlockStore';
 import { formatRequestError, requestJson, RequestError } from '../utils/requestJson';
-import { isRecord } from '../studio/outputContracts';
-import { parseWorkflowPackage } from '../studio/workflowPackage';
+import { openImportedWorkflow, openWorkflowFile, workflowExampleDisplayName } from './readWorkflowJson';
 import { expandedHuggingFaceClusterAtPosition } from '../studio/huggingFaceClusterGraph';
 import { customizeHuggingFaceClusterInstance } from '../studio/huggingFaceClusterCustomization';
 import { useHuggingFaceNodeLibraryStore } from '../stores/useHuggingFaceNodeLibraryStore';
@@ -77,13 +76,6 @@ type UseWorkflowDropOptions = {
 
 function showGraphImportError(message: string) {
   enqueueSnackbar(message, { variant: 'error', autoHideDuration: message.length * 80 });
-}
-
-function savedWorkflowSnapshot(value: unknown) {
-  if (!isRecord(value) || !Array.isArray(value.nodes) || !Array.isArray(value.edges) || !isRecord(value.studioForm)) {
-    return null;
-  }
-  return value as unknown as WorkflowTabSnapshot;
 }
 
 export function useWorkflowDrop({
@@ -177,30 +169,13 @@ export function useWorkflowDrop({
           }
           return;
         }
-        if (!file || file.type !== 'application/json') {
-          return;
+        if (!file || (file.type !== 'application/json' && !/\.json$/i.test(file.name))) return;
+        try {
+          if (!(await openWorkflowFile(file, edgeType, createWorkflowTab))) return;
+          enqueueSnackbar('Workflow opened as a new tab', { variant: 'success', autoHideDuration: 2200 });
+        } catch (error) {
+          showGraphImportError(formatRequestError(error, 'Could not read the workflow JSON.'));
         }
-
-        const reader = new FileReader();
-        reader.onload = (readerEvent) => {
-          try {
-            const value = JSON.parse(readerEvent.target?.result as string) as unknown;
-            const workflowPackage = parseWorkflowPackage(value);
-            const snapshot = savedWorkflowSnapshot(value) ?? workflowPackage?.snapshot;
-            const title = workflowPackage?.title || file.name.replace(/\.json$/i, '') || 'Imported workflow';
-            createWorkflowTab(
-              title,
-              snapshot ??
-                workflowSnapshotFromGraph(value as WorkflowGraphDrop, edgeType, useStudioStore.getState().form),
-              'import',
-              file.name,
-            );
-            enqueueSnackbar('Workflow opened as a new tab', { variant: 'success', autoHideDuration: 2200 });
-          } catch (error) {
-            showGraphImportError(formatRequestError(error, 'Could not read the workflow JSON.'));
-          }
-        };
-        reader.readAsText(file);
         return;
       }
 
@@ -211,9 +186,8 @@ export function useWorkflowDrop({
 
       if (data.endsWith('.json')) {
         const url = `${config.serverAddress}/file?file=${encodeURIComponent(data)}&t=${Date.now()}`;
-        let graph: WorkflowGraphDrop;
-        try {
-          graph = await requestJson<WorkflowGraphDrop>(url, {
+        const read = () =>
+          requestJson<WorkflowGraphDrop>(url, {
             parse: (value) => {
               if (!value || typeof value !== 'object' || Array.isArray(value)) {
                 throw new Error('The workflow file is not a JSON object.');
@@ -225,17 +199,21 @@ export function useWorkflowDrop({
               return candidate;
             },
           });
+        try {
+          if (
+            !(await openImportedWorkflow(
+              read,
+              workflowExampleDisplayName(data) || 'Imported graph',
+              data,
+              edgeType,
+              createWorkflowTab,
+            ))
+          )
+            return;
         } catch (error) {
-          showGraphImportError(`Error fetching graph file: ${formatRequestError(error, 'Request failed.')}`);
+          showGraphImportError(formatRequestError(error, 'Could not open the workflow.'));
           return;
         }
-
-        createWorkflowTab(
-          data.split(/[\\/]/).pop() || 'Imported graph',
-          workflowSnapshotFromGraph(graph, edgeType, useStudioStore.getState().form),
-          'import',
-          data,
-        );
         enqueueSnackbar('Workflow opened as a new tab', { variant: 'success', autoHideDuration: 2200 });
         return;
       }
@@ -414,7 +392,15 @@ export function useWorkflowDrop({
           pendingOperations.current.delete(request);
         }
       } else {
-        newNode = createNodeFromRegistry(data, nodesRegistry, position);
+        if (data.startsWith(STAGE_DRAG_PREFIX)) {
+          const definition = stageFromDrag(data, useNodesStore.getState().visualNodeCatalog, nodesRegistry);
+          if (!definition) {
+            showGraphImportError('This stage action is unavailable. Select it again in the library.');
+            return;
+          }
+          const key = `${definition.module}.${definition.action}`;
+          newNode = createNodeFromRegistry(key, { [key]: definition }, position);
+        } else newNode = createNodeFromRegistry(data, nodesRegistry, position);
       }
       if (!newNode) {
         showGraphImportError(`Node ${data} not found. Reload the page to refresh the node list.`);

@@ -56,7 +56,7 @@ export default function TextareaField(props: FieldProps) {
         htmlFor={inputId}
         label={props.label}
         disabled={props.disabled}
-        labelClassName="text-modiff-control mb-1 w-fit rounded-modiff-compact bg-modiff-surface px-2 font-normal"
+        labelClassName="text-modiff-control mb-1 w-fit rounded-modiff-compact bg-modiff-surface px-2 font-normal whitespace-normal"
       >
         <GraphControlTextarea
           ref={textareaRef}

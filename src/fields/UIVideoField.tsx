@@ -5,6 +5,7 @@ import { Download, MoreVertical } from 'lucide-react';
 import { FieldProps } from '../components/NodeContent';
 import { FieldFrame } from '../ui/FieldFrame';
 import { PreviewHistoryStrip } from './PreviewHistoryStrip';
+import { SourceVideoPlayer } from './SourceVideoPlayer';
 import { ModiffSelect } from '../ui';
 import { PreviewEmptyState, PreviewMediaFrame } from '../ui/PreviewFrame';
 import { resolveStudioVideoUrl } from '../studio/outputUtils';
@@ -82,7 +83,7 @@ export default function UIVideoField(props: FieldProps) {
           className="group/video"
           testId={`node-preview-video-${props.nodeId}-${props.fieldKey}`}
         >
-          <video
+          <SourceVideoPlayer
             key={activeIndex}
             src={currentVideo}
             controls

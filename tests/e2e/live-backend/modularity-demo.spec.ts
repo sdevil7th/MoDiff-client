@@ -420,7 +420,7 @@ test('approved modularity demo: native authoring, custom image/mask, model switc
         await page.getByTestId('arrange-graph').click();
         await settle(page);
         await node(page, owner.id).getByRole('button', { name: 'Choose model', exact: true }).click();
-        const picker = page.getByRole('dialog', { name: /Choose model for/u });
+        const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
         await picker.getByRole('searchbox', { name: 'Search compatible models' }).fill(repository);
         await writeFile(resolve(out, `${name}.before-preview.json`), JSON.stringify(await graph(page), null, 2));
         if (exactProfile) {

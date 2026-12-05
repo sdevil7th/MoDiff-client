@@ -1,12 +1,21 @@
 // Derived from cubiq/Mellon-client and modified by the MoDiff project.
 
 import { FieldProps } from '../components/NodeContent';
+import { lazy, Suspense } from 'react';
 
 import fieldAction from '../utils/fieldAction';
 import { LoaderCircle } from 'lucide-react';
 import { useInitialFieldAction } from '../utils/useInitialFieldAction';
 import { FieldFrame, ModiffFieldShell, ModiffMultiSelect, ModiffSelect, type ModiffSelectOption } from '../ui';
-import { runtimeOptionEntries, type RuntimeOptionEntry } from '../studio/runtimeOptions';
+import { useNodesStore } from '../stores/useNodeStore';
+import {
+  attentionBackendLabel,
+  runtimeOptionEntries,
+  workflowDeviceLabel,
+  type RuntimeOptionEntry,
+} from '../studio/runtimeOptions';
+
+const AttentionField = lazy(() => import('./AttentionField'));
 
 const OFFLOAD_LABELS: Record<string, string> = {
   none: 'Off',
@@ -17,7 +26,13 @@ const OFFLOAD_LABELS: Record<string, string> = {
 };
 
 function productOptionLabel(fieldKey: string, value: string, fallback: string) {
-  return fieldKey === 'offload_mode' ? (OFFLOAD_LABELS[value] ?? fallback) : fallback;
+  if (fieldKey === 'offload_mode') return OFFLOAD_LABELS[value] ?? fallback;
+  if (fieldKey === 'weight_loading_mode') {
+    if (value === 'cpu') return 'Load in system RAM (CPU)';
+    if (value === 'cuda') return 'Load in GPU memory';
+  }
+  if (fieldKey === 'attention_backend') return attentionBackendLabel(value, fallback);
+  return fallback;
 }
 
 function asString(value: unknown, fallback = '') {
@@ -25,6 +40,18 @@ function asString(value: unknown, fallback = '') {
 }
 
 export default function SelectField(props: FieldProps) {
+  const binding = props.fieldOptions?.blockBindingV2;
+  const fieldKey =
+    binding &&
+    typeof binding === 'object' &&
+    'schemaVersion' in binding &&
+    binding.schemaVersion === 2 &&
+    'fieldOrPortId' in binding &&
+    typeof binding.fieldOrPortId === 'string'
+      ? binding.fieldOrPortId
+      : props.fieldKey;
+  const deviceField = fieldKey === 'device' || fieldKey === 'execution_device';
+  const torch = useNodesStore((state) => (deviceField ? state.runtimeStatus?.packages?.torch : undefined));
   const multiple = Boolean(props.fieldOptions?.multiple);
   const placeholder = asString(props.fieldOptions?.placeholder);
   const currValue = multiple
@@ -33,17 +60,22 @@ export default function SelectField(props: FieldProps) {
         ? [props.value]
         : []
       : props.value
-    : props.fieldKey === 'offload_mode' && props.value === 'auto_cpu'
+    : fieldKey === 'offload_mode' && props.value === 'auto_cpu'
       ? 'model_cpu'
       : props.value;
 
   const entries: RuntimeOptionEntry[] = runtimeOptionEntries(props.options)
     .map((entry) =>
       entry.type === 'option'
-        ? { ...entry, label: productOptionLabel(props.fieldKey, entry.value, entry.label) }
+        ? {
+            ...entry,
+            label: deviceField
+              ? workflowDeviceLabel(entry.value, entry.label, torch)
+              : productOptionLabel(fieldKey, entry.value, entry.label),
+          }
         : entry,
     )
-    .filter((entry) => props.fieldKey !== 'offload_mode' || entry.type === 'header' || entry.value !== 'auto_cpu');
+    .filter((entry) => fieldKey !== 'offload_mode' || entry.type === 'header' || entry.value !== 'auto_cpu');
 
   const configuredOptionEntries = entries.filter(
     (entry): entry is Extract<RuntimeOptionEntry, { type: 'option' }> => entry.type === 'option',
@@ -95,7 +127,8 @@ export default function SelectField(props: FieldProps) {
       : '';
 
   const handleOnChange = (value: string) => {
-    const nextValue = props.fieldKey === 'sample_rate' && Number.isFinite(Number(value)) ? Number(value) : value;
+    const nextValue =
+      fieldKey === 'sample_rate' && props.dataType === 'int' && /^\d+$/.test(value) ? Number(value) : value;
     props.updateStore(props.fieldKey, nextValue);
     fieldAction(props, nextValue);
   };
@@ -106,6 +139,37 @@ export default function SelectField(props: FieldProps) {
   };
 
   useInitialFieldAction(props);
+
+  if (!multiple && fieldKey === 'attention_backend' && props.fieldOptions?.attentionControl === true) {
+    return (
+      <Suspense
+        fallback={
+          <FieldFrame dataKey={props.fieldKey} hidden={props.hidden}>
+            <span data-node-layout-pending role="status">
+              Loading attention settings…
+            </span>
+          </FieldFrame>
+        }
+      >
+        <AttentionField
+          nodeId={props.nodeId}
+          id={props.inputId ?? props.nodeId + '-' + props.fieldKey}
+          fieldKey={props.fieldKey}
+          value={String(fieldValue)}
+          choices={selectOptions}
+          onChange={handleOnChange}
+          disabled={props.disabled}
+          device={
+            typeof props.fieldOptions.attentionDevice === 'string' ? props.fieldOptions.attentionDevice : undefined
+          }
+          sourceId={
+            typeof props.fieldOptions.attentionSourceId === 'string' ? props.fieldOptions.attentionSourceId : undefined
+          }
+          hidden={props.hidden}
+        />
+      </Suspense>
+    );
+  }
 
   return (
     <FieldFrame
@@ -131,7 +195,7 @@ export default function SelectField(props: FieldProps) {
             options={selectOptions}
             disabled={props.disabled}
             placeholder={placeholder || 'Select…'}
-            size="compact"
+            size="dense"
             className="min-w-0 flex-1"
             buttonClassName="border-transparent bg-transparent px-1 font-normal hover:border-modiff-border"
             optionsClassName="z-[110]"
@@ -152,6 +216,7 @@ export default function SelectField(props: FieldProps) {
           <span
             id={props.inputId ?? props.nodeId + '-' + props.fieldKey}
             className="min-w-0 flex-1 truncate px-1 py-1 text-sm text-modiff-text"
+            title={optionEntries[0]?.label}
           >
             {optionEntries[0]?.label}
           </span>
@@ -163,8 +228,9 @@ export default function SelectField(props: FieldProps) {
             onValueChange={handleOnChange}
             options={selectOptions}
             placeholder={placeholder || 'Select…'}
-            size="compact"
+            size="dense"
             className="min-w-0 flex-1"
+            title={optionEntries.find((entry) => entry.value === String(fieldValue))?.label}
             buttonClassName="border-transparent bg-transparent px-1 hover:border-modiff-border"
           />
         )}

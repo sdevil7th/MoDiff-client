@@ -79,7 +79,7 @@ function SeekableAudioPlayer({ source, downloadSampleRate }: { source: string; d
     });
 
   return (
-    <div className="nodrag nopan nowheel relative min-w-80">
+    <div className="nodrag nopan nowheel relative w-full min-w-0 max-w-80">
       <audio
         ref={audioRef}
         controls
@@ -168,7 +168,6 @@ export default function UIAudioField(props: FieldProps) {
               compact={compactPreview}
               key={`${audio}-${index}`}
               kind="audio"
-              className="p-2"
               testId={`node-preview-audio-${props.nodeId}-${props.fieldKey}-${index}`}
             >
               <SeekableAudioPlayer source={audio} downloadSampleRate={downloadSampleRate} />

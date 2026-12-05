@@ -1,11 +1,17 @@
 import { enqueueSnackbar } from '../ui/snackbar';
 import { deepEqual } from '../utils/deepEqual';
+import { visualStageRuntimeNode } from '../studio/visualStageFieldActions';
+import { blockOperationGraphV2 } from '../studio/blockRuntimeV2';
 import { markStudioGraphDefinitionPending, syncStudioGraphDefinition } from '../studio/graphBridge';
 import { collapsedHuggingFaceClusterPreviewTarget } from '../studio/huggingFaceClusterGraph';
+import { prepareExecutionScope } from '../workflow/prepareExecutionScope';
+import { isWholePipelineStage } from '../workflow/wholePipelineStage';
 import { coordinateGraphRun } from '../studio/runCoordinator';
 import { ensureStudioAutoPlanReadyForRun } from '../studio/useStudioRunActions';
 import { blockPreviewTargetV2, collapsedUserBlockPreviewTarget, runtimeProgressTarget } from '../studio/userBlocks';
 import { executionProgressFrom } from '../studio/executionProgress';
+import { readAttentionObservations } from '../studio/attentionEvidence';
+import { useAttentionVerificationStore } from './useAttentionVerificationStore';
 import {
   backendWorkflowTab,
   forgetBackendWorkflow,
@@ -13,7 +19,12 @@ import {
   isOwnWorkflowAcknowledgement,
   markBackendWorkflow,
 } from '../studio/useWorkflowBackendSync';
-import { isWebsocketMessage, type TaskWebsocketMessage, type WebsocketMessage } from '../types/api';
+import {
+  isWebsocketMessage,
+  type NodeWebsocketMessage,
+  type TaskWebsocketMessage,
+  type WebsocketMessage,
+} from '../types/api';
 import { useFlowStore, type CustomNodeType } from './useFlowStore';
 import { NodeParams, useNodesStore } from './useNodeStore';
 import { useRunIssueStore } from './useRunIssueStore';
@@ -26,6 +37,8 @@ import {
   workflowOperationContextIsCurrent,
 } from './useStudioStore';
 import { coerceTask, coerceTaskRecord, type Task, useTaskStore } from './useTaskStore';
+import { currentRuntimeCacheReadGeneration, invalidateRuntimeCacheReads } from '../utils/serverActions';
+import { requestJson } from '../utils/requestJson';
 
 export type WebsocketMessageHandlerContext = {
   sid: string | null;
@@ -37,6 +50,83 @@ export type WebsocketMessageHandlerContext = {
 
 const TERMINAL_NODE_PROGRESS_TASK_LIMIT = 64;
 const terminalNodeProgressTaskIds = new Set<string>();
+
+type RuntimeCacheConnection = { ws: WebSocket; sid: string | null; instance: string };
+let runtimeCacheConnection: RuntimeCacheConnection | null = null;
+let runtimeCacheRead: { connection: RuntimeCacheConnection; pending: boolean } | null = null;
+
+function refreshRuntimeCache(context: WebsocketMessageHandlerContext) {
+  const connection = runtimeCacheConnection;
+  if (!connection || connection.ws !== context.ws || connection.sid !== context.getSid()) return;
+  if (runtimeCacheRead?.connection === connection) {
+    runtimeCacheRead.pending = true;
+    return;
+  }
+  const read = { connection, pending: false };
+  runtimeCacheRead = read;
+  const generation = currentRuntimeCacheReadGeneration();
+  // Custom-source acknowledgements can rotate the process registry identity
+  // without replacing the socket. Never apply a read across that acknowledgement.
+  const registryInstance = useNodesStore.getState().instance;
+  const expectedInstance = registryInstance || connection.instance;
+  const isCurrent = () =>
+    runtimeCacheConnection === connection &&
+    context.getSid() === connection.sid &&
+    useNodesStore.getState().instance === registryInstance &&
+    currentRuntimeCacheReadGeneration() === generation;
+  const origin = new URL(context.ws.url).origin.replace(/^ws/, 'http');
+  void requestJson(`${origin}/cache`, {
+    parse: (value) => {
+      if (!isPlainRecord(value) || value.error !== false || typeof value.instance !== 'string') {
+        throw new Error('The runtime cache response is invalid.');
+      }
+      const ids = value.cachedNodes;
+      if (
+        !Array.isArray(ids) ||
+        ids.length > 30_000 ||
+        ids.some((id) => typeof id !== 'string' || !id || id.length > 16_384) ||
+        ids.reduce((total, id) => total + id.length, 0) > 2_097_152
+      ) {
+        throw new Error('The runtime cache response has an invalid node list.');
+      }
+      return { instance: value.instance, cachedNodes: ids as string[] };
+    },
+  })
+    .then((snapshot) => {
+      if (!isCurrent() || snapshot.instance !== expectedInstance) return;
+      // Cache membership belongs to the backend process. It grants no task,
+      // progress, parameter, preview or workflow-document ownership.
+      useFlowStore.getState().updateCacheStatus(snapshot.cachedNodes);
+    })
+    .catch((error: unknown) => {
+      if (isCurrent()) {
+        console.warn(
+          'Could not refresh runtime cache status',
+          error instanceof Error ? error.message : 'Request failed.',
+        );
+      }
+    })
+    .finally(() => {
+      if (runtimeCacheRead !== read) return;
+      runtimeCacheRead = null;
+      if (read.pending) refreshRuntimeCache(context);
+    });
+}
+
+function isCurrentUnownedCacheExecution(message: NodeWebsocketMessage) {
+  const current = useTaskStore.getState().currentTask;
+  return Boolean(
+    message.task_id &&
+    current?.task_id === message.task_id &&
+    current.status === 'running' &&
+    !terminalNodeProgressTaskIds.has(message.task_id) &&
+    typeof message.attempt_index === 'number' &&
+    Number.isSafeInteger(message.attempt_index) &&
+    message.attempt_index >= 0 &&
+    current.attempt_index === message.attempt_index &&
+    (message.status === 'cached' || message.status === 'succeeded'),
+  );
+}
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
@@ -93,16 +183,17 @@ function taskWithMessageMetadata(task: Task | undefined, message: TaskWebsocketM
     current_node: message.current_node ?? message.node ?? task?.current_node,
     current_node_name: message.current_node_name ?? message.node_name ?? task?.current_node_name,
     phase: message.phase ?? task?.phase,
-    current_step: message.current_step ?? task?.current_step,
-    total_steps: message.total_steps ?? task?.total_steps,
-    component: message.component ?? task?.component,
-    shard_current: message.shard_current ?? task?.shard_current,
-    shard_total: message.shard_total ?? task?.shard_total,
-    eta_seconds: message.eta_seconds ?? task?.eta_seconds,
-    average_step_seconds: message.average_step_seconds ?? task?.average_step_seconds,
-    elapsed_seconds: message.elapsed_seconds ?? task?.elapsed_seconds,
+    current_step: message.current_step !== undefined ? message.current_step : task?.current_step,
+    total_steps: message.total_steps !== undefined ? message.total_steps : task?.total_steps,
+    component: message.component !== undefined ? message.component : task?.component,
+    shard_current: message.shard_current !== undefined ? message.shard_current : task?.shard_current,
+    shard_total: message.shard_total !== undefined ? message.shard_total : task?.shard_total,
+    eta_seconds: message.eta_seconds !== undefined ? message.eta_seconds : task?.eta_seconds,
+    average_step_seconds:
+      message.average_step_seconds !== undefined ? message.average_step_seconds : task?.average_step_seconds,
+    elapsed_seconds: message.elapsed_seconds !== undefined ? message.elapsed_seconds : task?.elapsed_seconds,
     last_heartbeat_at: message.last_heartbeat_at ?? task?.last_heartbeat_at,
-    resource_snapshot: message.resource_snapshot ?? task?.resource_snapshot,
+    resource_snapshot: message.resource_snapshot !== undefined ? message.resource_snapshot : task?.resource_snapshot,
     phase_timings: message.phase_timings ?? task?.phase_timings,
     status: message.status ?? task?.status,
     error: message.error ?? task?.error,
@@ -222,34 +313,14 @@ function shouldApplyWorkflowCanvasMutation(
   return studio.workflowTabs.length <= 1;
 }
 
-function nodeExecutionMetadata(message: WebsocketMessage) {
-  if (!('node' in message)) return undefined;
-  const executionProgress = executionProgressFrom({
-    status: 'status' in message ? message.status : undefined,
-    phase: 'phase' in message ? message.phase : undefined,
-    message: 'message' in message ? message.message : undefined,
-    component: 'component' in message ? message.component : undefined,
-    shard_current: 'shard_current' in message ? message.shard_current : undefined,
-    shard_total: 'shard_total' in message ? message.shard_total : undefined,
-    current_step: 'current_step' in message ? message.current_step : undefined,
-    total_steps: 'total_steps' in message ? message.total_steps : undefined,
-    average_step_seconds: 'average_step_seconds' in message ? message.average_step_seconds : undefined,
-    eta_seconds: 'eta_seconds' in message ? message.eta_seconds : undefined,
-    elapsed_seconds: 'elapsed_seconds' in message ? message.elapsed_seconds : undefined,
-    attempt_index: 'attempt_index' in message ? message.attempt_index : undefined,
-    last_heartbeat_at: 'last_heartbeat_at' in message ? message.last_heartbeat_at : undefined,
-    updated_at: 'updated_at' in message ? message.updated_at : undefined,
-    resource_snapshot: 'resource_snapshot' in message ? message.resource_snapshot : undefined,
-    phase_timings: 'phase_timings' in message ? message.phase_timings : undefined,
-  });
+function nodeExecutionMetadata(message: NodeWebsocketMessage | TaskWebsocketMessage) {
   return {
-    activeTaskId: 'task_id' in message ? (message.task_id ?? null) : null,
-    attemptIndex:
-      'attempt_index' in message && typeof message.attempt_index === 'number' ? message.attempt_index : undefined,
-    executionStatus: 'status' in message ? message.status : undefined,
-    executionPhase: 'phase' in message ? message.phase : undefined,
-    progressMessage: 'message' in message ? message.message : undefined,
-    executionProgress,
+    activeTaskId: message.task_id ?? null,
+    attemptIndex: typeof message.attempt_index === 'number' ? message.attempt_index : undefined,
+    executionStatus: message.status,
+    executionPhase: message.phase,
+    progressMessage: message.message,
+    executionProgress: executionProgressFrom(message),
   };
 }
 
@@ -432,14 +503,45 @@ function scheduleStudioDefinitionSync() {
   }, 80);
 }
 
+function wholePipelineNode(nodeId: string) {
+  const node = useFlowStore.getState().nodes.find((entry) => entry.id === nodeId);
+  return node && isWholePipelineStage(node.data) ? node : undefined;
+}
+
+/** A model callback patches an existing field contract. An older saved stage
+ * may predate that field. Recover only its editor, never unrelated fields,
+ * runtime values, connections or actions from another mode. */
+function restoredEditorPatch(node: CustomNodeType | undefined, field: string, patch: Record<string, unknown>) {
+  if (!node || node.data.params[field]?.type !== undefined) return patch;
+  const current = node.data.params[field] ?? {};
+  const registered = useNodesStore.getState().nodesRegistry[`${node.data.module}.${node.data.action}`]?.params[field];
+  if (!registered?.type || (hasOwn(patch, 'type') && !deepEqual(patch.type, registered.type))) return patch;
+  const editor: Record<string, unknown> = {};
+  for (const key of ['type', 'display', 'label', 'description', 'default', 'options', 'min', 'max', 'step'] as const) {
+    if (!hasOwn(current, key) && registered[key] !== undefined) editor[key] = registered[key];
+  }
+  return { ...editor, ...patch };
+}
+
 export function handleWebsocketMessage(message: WebsocketMessage, context: WebsocketMessageHandlerContext) {
   switch (message.type) {
     case 'welcome': {
+      invalidateRuntimeCacheReads();
+      runtimeCacheConnection =
+        message.instance && message.sid?.trim() && typeof context.ws.url === 'string'
+          ? { ws: context.ws, sid: message.sid ?? null, instance: message.instance }
+          : null;
       if (message.sid !== context.sid) {
         context.setSid(message.sid ?? null);
         console.info('Websocket sid changed');
       }
       const instance = message.instance ?? '';
+      // Reconnect may follow package repair or a worker replacement. Use the
+      // discovery request gate so an older runtime response cannot restore
+      // the previous worker's Setup state.
+      void useNodesStore
+        .getState()
+        .fetchRuntimeStatus(context.ws?.url ? new URL(context.ws.url).origin.replace(/^ws/, 'http') : undefined);
       if (instance !== useNodesStore.getState().instance) {
         const workflowContext = captureWorkflowOperationContext();
         const schemaPending = useStudioStore.getState().graphBinding ? markStudioGraphDefinitionPending() : false;
@@ -499,18 +601,23 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
         console.error('Invalid websocket message: executed without node');
         return;
       }
-      if (!shouldAcceptNodeProgress(message)) return;
+      if (!shouldAcceptNodeProgress(message)) {
+        if (isCurrentUnownedCacheExecution(message)) refreshRuntimeCache(context);
+        return;
+      }
       applyNodeExecutionStatus(message);
       {
         const flow = useFlowStore.getState();
         const targetNodeId = runtimeProgressTarget(flow.nodes, message.node, message.label);
         if (!targetNodeId) break;
         flow.updateProgress(targetNodeId, 100, nodeExecutionMetadata(message));
+        invalidateRuntimeCacheReads();
         flow.setNodeCached(
           targetNodeId,
           true,
           message.hasChanged ? message.memoryUsage : undefined,
           message.hasChanged ? message.executionTime : undefined,
+          message.node,
         );
         scheduleNodeProgressClear(targetNodeId, message.task_id, message.attempt_index);
       }
@@ -518,6 +625,29 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
     case 'graph_completed': {
       console.info('Graph completed in', message.executionTime, 'ms');
       const completedRunContext = findStudioRunContext(message.task_id, message.client_run_id);
+      const observations = readAttentionObservations(message.attentionObservations);
+      useAttentionVerificationStore
+        .getState()
+        .finish(message.client_run_id ?? completedRunContext?.clientRunId, observations);
+      if (message.task_id && observations) {
+        const tasks = useTaskStore.getState();
+        const existing = tasks.sessionRuns.find((task) => task.task_id === message.task_id);
+        const measurement = coerceTask({ runtimeMeasurement: message.runtimeMeasurement });
+        tasks.recordTaskSnapshot(
+          {
+            name: existing?.name ?? 'Graph execution',
+            task_id: message.task_id,
+            workflow_tab_id: completedRunContext?.workflowTabId ?? existing?.workflow_tab_id,
+            client_run_id: message.client_run_id,
+            peakAcceleratorBytes: measurement?.peakAcceleratorBytes,
+            peakReservedBytes: measurement?.peakReservedBytes,
+            hostResources: measurement?.hostResources,
+            measuredDevice: measurement?.measuredDevice,
+            attentionObservations: observations,
+          },
+          'completed',
+        );
+      }
       markNodeProgressTaskTerminal(message.task_id);
       useStudioStore.getState().markRunContextStatus(message.task_id, message.client_run_id, 'completed');
       // A collapsed User/Cluster Node executes backend-owned synthetic preview
@@ -544,13 +674,15 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
             if (studio.activeWorkflowTabId !== workflowTabId) return;
             const workflowContext = captureWorkflowOperationContext();
             try {
-              if (studio.graphBinding) {
+              const pending = prepareExecutionScope({ workflowContext });
+              const executionScope = pending ? await pending : undefined;
+              if (studio.graphBinding && !executionScope) {
                 const autoReady = await ensureStudioAutoPlanReadyForRun(workflowContext);
                 if (!autoReady) return;
                 await coordinateGraphRun({ sid, studioContext: {}, workflowContext });
                 return;
               }
-              await coordinateGraphRun({ sid, workflowContext });
+              await coordinateGraphRun({ sid, workflowContext, executionScope });
             } catch (error) {
               if (!isWorkflowOperationCancelled(error)) {
                 console.error('Could not queue the next loop run', error);
@@ -599,6 +731,29 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
     case 'auto_resource_cleanup':
     case 'runtime_resource_cleanup': {
       console.info('Runtime resource cleanup', message);
+      if (message.performed === false && message.message && message.task_id) {
+        const tasks = useTaskStore.getState();
+        const current = tasks.currentTask;
+        if (
+          current?.task_id === message.task_id &&
+          !terminalNodeProgressTaskIds.has(message.task_id) &&
+          !['completed', 'failed', 'cancelled'].includes(current.status ?? '')
+        ) {
+          tasks.updateProgress(message.task_id, current.progress ?? 0, message.message);
+          if (
+            shouldApplyWorkflowCanvasMutation(
+              {
+                ...message,
+                client_run_id: message.client_run_id ?? current.client_run_id,
+                workflow_tab_id: message.workflow_tab_id ?? current.workflow_tab_id,
+              },
+              context,
+            )
+          ) {
+            enqueueSnackbar(message.message, { variant: 'info', autoHideDuration: 4500 });
+          }
+        }
+      }
       if (message.performed) {
         const reason = message.reasons?.filter(Boolean).join('; ');
         enqueueSnackbar(reason ? `Released stale runtime resources: ${reason}` : 'Released stale runtime resources.', {
@@ -742,16 +897,16 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
             current_node: message.node,
             attempt_index: message.attempt_index,
             phase: message.phase,
-            current_step: message.current_step ?? undefined,
-            total_steps: message.total_steps ?? undefined,
-            component: message.component ?? undefined,
-            shard_current: message.shard_current ?? undefined,
-            shard_total: message.shard_total ?? undefined,
-            elapsed_seconds: message.elapsed_seconds ?? undefined,
-            average_step_seconds: message.average_step_seconds ?? undefined,
-            eta_seconds: message.eta_seconds ?? undefined,
+            current_step: message.current_step,
+            total_steps: message.total_steps,
+            component: message.component,
+            shard_current: message.shard_current,
+            shard_total: message.shard_total,
+            elapsed_seconds: message.elapsed_seconds,
+            average_step_seconds: message.average_step_seconds,
+            eta_seconds: message.eta_seconds,
             last_heartbeat_at: message.last_heartbeat_at,
-            resource_snapshot: message.resource_snapshot ?? undefined,
+            resource_snapshot: message.resource_snapshot,
             phase_timings: message.phase_timings,
             updated_at: message.updated_at,
           });
@@ -782,6 +937,9 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
         console.error('Invalid task websocket message.');
         return;
       }
+      // Preparation may replace owners even when the new attempt fails before
+      // its first executed frame. A pre-start snapshot cannot restore them.
+      if (message.type === 'task_started') invalidateRuntimeCacheReads();
       const taskStore = useTaskStore.getState();
       const originatingRun = findStudioRunContext(message.task_id, message.client_run_id);
       const previousCurrent = taskStore.currentTask;
@@ -816,6 +974,7 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
           taskStore.markTaskCompleted(completedTask);
         }
       } else if (message.type === 'task_cancelled') {
+        useAttentionVerificationStore.getState().finish(eventTask?.client_run_id ?? originatingRun?.clientRunId);
         const cancelledTask =
           eventTask ??
           (message.task_id
@@ -828,6 +987,14 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
         if (cancelledTask) {
           taskStore.recordTaskSnapshot(cancelledTask, 'cancelled', message.message);
         }
+      }
+
+      if (
+        (message.type === 'task_completed' || message.type === 'task_cancelled') &&
+        !originatingRun &&
+        !message.workflow_tab_id
+      ) {
+        refreshRuntimeCache(context);
       }
 
       if (hasQueueSnapshot) {
@@ -895,6 +1062,7 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
         useStudioStore.getState().mergePreviewState(message.preview_slots, message.preview_state_revision);
       }
       const originatingRun = findStudioRunContext(message.task_id, message.client_run_id);
+      if (!originatingRun && !message.workflow_tab_id) refreshRuntimeCache(context);
       markNodeProgressTaskTerminal(message.task_id);
       useSettingsStore.getState().setRunningState('one_shot');
       if (message.node && shouldAcceptNodeProgress(message)) {
@@ -988,16 +1156,16 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
         node_progress: message.node_progress,
         attempt_index: message.attempt_index,
         phase: message.phase,
-        current_step: message.current_step ?? undefined,
-        total_steps: message.total_steps ?? undefined,
-        component: message.component ?? undefined,
-        shard_current: message.shard_current ?? undefined,
-        shard_total: message.shard_total ?? undefined,
-        eta_seconds: message.eta_seconds ?? undefined,
-        average_step_seconds: message.average_step_seconds ?? undefined,
-        elapsed_seconds: message.elapsed_seconds ?? undefined,
+        current_step: message.current_step,
+        total_steps: message.total_steps,
+        component: message.component,
+        shard_current: message.shard_current,
+        shard_total: message.shard_total,
+        eta_seconds: message.eta_seconds,
+        average_step_seconds: message.average_step_seconds,
+        elapsed_seconds: message.elapsed_seconds,
         last_heartbeat_at: message.last_heartbeat_at,
-        resource_snapshot: message.resource_snapshot ?? undefined,
+        resource_snapshot: message.resource_snapshot,
         phase_timings: message.phase_timings,
         updated_at: message.updated_at,
       });
@@ -1009,7 +1177,11 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
       }
       if (!shouldApplyWorkflowCanvasMutation(message, context)) return;
 
-      const node = useFlowStore.getState().nodes.find((n) => n.id === message.node);
+      const nodes = useFlowStore.getState().nodes;
+      const runtime = visualStageRuntimeNode(nodes, message.node);
+      const node = runtime
+        ? blockOperationGraphV2(runtime.instance).nodes.find((n) => n.id === message.node)
+        : nodes.find((n) => n.id === message.node);
       if (!node) {
         if (message.node.startsWith('guidance-schema-')) {
           void import('../workflow/guidanceNodeFields').then(({ receiveGuidanceDefinition }) => {
@@ -1093,8 +1265,11 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
       const nodeId = message.node;
       const visibility = message.fields as Record<string, boolean>;
       const schemaPending = markStudioGraphDefinitionPending(nodeId, ['hidden']);
+      const owner = wholePipelineNode(nodeId);
       Object.keys(visibility).forEach((key) => {
-        useFlowStore.getState().setParam(nodeId, key, !visibility[key], 'hidden');
+        if (!owner || hasOwn(owner.data.params, key)) {
+          useFlowStore.getState().setParam(nodeId, key, !visibility[key], 'hidden');
+        }
       });
       if (schemaPending) scheduleStudioDefinitionSync();
       break;
@@ -1120,9 +1295,22 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
       if (!shouldApplyWorkflowCanvasMutation(message, context)) return;
       const nodeId = message.node;
       const field = message.field;
-      const params = message.params;
+      const patch = message.params;
+      const owner = wholePipelineNode(nodeId);
+      const visibilityOnly = Object.keys(patch).every((key) => key === 'hidden' || key === 'disabled');
+      const passive = (patch.hidden === true || visibilityOnly) && !hasOwn(patch, 'value') && !hasOwn(patch, 'signal');
+      // Passive presentation updates cannot create a field absent from a saved stage.
+      if (passive && owner && !hasOwn(owner.data.params, field)) break;
+      const params = passive ? patch : restoredEditorPatch(owner, field, patch);
       const workflowContext = captureWorkflowOperationContext();
-      const schemaPending = markStudioGraphDefinitionPending(nodeId, Object.keys(params) as Array<keyof NodeParams>);
+      const schemaPending = markStudioGraphDefinitionPending(nodeId, Object.keys(patch) as Array<keyof NodeParams>);
+      const previousSignal = useFlowStore.getState().getParam(nodeId, field, 'signal');
+      const changedSignal =
+        isPlainRecord(params.signal) &&
+        hasOwn(params.signal, 'value') &&
+        !deepEqual(previousSignal?.value, params.signal.value)
+          ? { nodeId, fieldKey: field, value: params.signal.value }
+          : undefined;
 
       useFlowStore.getState().setParam(nodeId, field, true, 'disabled');
       Object.keys(params).forEach((key) => {
@@ -1147,7 +1335,7 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
         if (!workflowOperationContextIsCurrent(workflowContext, { includeForm: false })) return;
         const flow = useFlowStore.getState();
         flow.setParam(nodeId, field, false, 'disabled');
-        if (signalChanged) flow.updateSignalValues(flow.edges);
+        if (signalChanged) flow.updateSignalValues(flow.edges, { dispatchStageActions: true, changedSignal });
       });
       if (schemaPending) scheduleStudioDefinitionSync();
 
