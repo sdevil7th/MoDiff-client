@@ -659,14 +659,16 @@ function Workflow({ toolsHost }: { toolsHost: HTMLElement | null }) {
           isCurrent: ownsLayout,
         });
         if (!ownsLayout()) return;
+        // Fit only moves the camera. It must also reveal an editor's retry button
+        // when the editor fails to load and full measurements are unavailable.
+        if (action === 'fit') {
+          await fitView({ padding: 0.12, duration: 240 });
+          return;
+        }
         if (!ready) {
           enqueueSnackbar('Wait for the stage controls to load, then try again.', {
             variant: 'warning',
           });
-          return;
-        }
-        if (action === 'fit') {
-          await fitView({ padding: 0.12, duration: 240 });
           return;
         }
         suppressAutomaticFitUntil.current = 0;
