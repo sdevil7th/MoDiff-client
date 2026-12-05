@@ -79,6 +79,17 @@ export function isHfDownloadComplete(progress?: HfDownloadProgress) {
   return Boolean(progress?.status && COMPLETE_HF_DOWNLOAD_STATUSES.has(progress.status));
 }
 
+/** The activity shelf and model library show the same sort order and states. */
+export function recentDownloads(progressByModel: Record<string, HfDownloadProgress>) {
+  const lastUpdate = (progress: HfDownloadProgress) =>
+    progress.updated_at ?? progress.completed_at ?? progress.started_at ?? 0;
+  return Object.values(progressByModel)
+    .filter(
+      (progress) => isHfDownloadActive(progress) || hasHfDownloadFailed(progress) || isHfDownloadComplete(progress),
+    )
+    .sort((left, right) => lastUpdate(right) - lastUpdate(left));
+}
+
 export function formatDownloadBytes(bytes?: number) {
   if (!bytes || bytes <= 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];

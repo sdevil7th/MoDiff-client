@@ -47,6 +47,62 @@
 }
 
 @layer components {
+  .modiff-workflow-tabs {
+    @apply flex h-[38px] flex-none items-center overflow-hidden border-b border-modiff-border bg-modiff-bg;
+  }
+
+  .modiff-workflow-tab-strip {
+    @apply relative h-full min-w-0 flex-1 overflow-hidden;
+  }
+
+  .modiff-workflow-tab-item {
+    @apply relative flex h-full max-w-[220px] flex-none items-center border-r border-modiff-border text-xs;
+  }
+
+  .modiff-workflow-tab-marker {
+    @apply pointer-events-none absolute inset-y-1 z-10 w-0.5 rounded-full bg-hf-yellow;
+  }
+
+  .modiff-workflow-canvas-tools {
+    @apply flex shrink-0 items-center border-l border-modiff-border;
+  }
+
+  .modiff-activity-shelf {
+    @apply flex max-h-[35%] min-w-0 shrink-0 flex-col border-t border-modiff-border bg-modiff-bg px-2 text-modiff-text;
+  }
+
+  .modiff-activity-heading {
+    @apply flex shrink-0 items-center justify-between gap-2;
+  }
+
+  .modiff-activity-caption {
+    @apply flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2;
+  }
+
+  .modiff-activity-history {
+    @apply min-h-0 overflow-y-auto overscroll-contain pb-2;
+  }
+
+  .modiff-activity-downloads {
+    @apply mb-2 grid gap-1.5 border border-transparent p-1 transition-colors;
+  }
+
+  .modiff-activity-download-heading {
+    @apply flex items-center gap-1.5 px-1 text-modiff-label font-bold uppercase tracking-normal text-modiff-subtle-text;
+  }
+
+  .modiff-activity-duration {
+    @apply flex-none text-modiff-label font-semibold text-modiff-subtle-text;
+  }
+
+  .modiff-activity-title {
+    @apply block truncate text-xs font-bold text-modiff-text;
+  }
+
+  .modiff-activity-description {
+    @apply mt-0.5 block truncate text-modiff-label text-modiff-subtle-text;
+  }
+
   .modiff-overlay-scrollport-x {
     -ms-overflow-style: none;
     scrollbar-width: none;

@@ -33,12 +33,7 @@ import {
 import { getStudioWorkflowArtifactRequirements } from '../studio/artifactRequirements';
 import { getStudioModelCacheStatus } from '../studio/modelCache';
 import { observedOutputModelLabel } from '../studio/observedOutputModel';
-import {
-  getDownloadPercent,
-  hasHfDownloadFailed,
-  isHfDownloadActive,
-  isHfDownloadComplete,
-} from '../studio/modelInstall';
+import { getDownloadPercent, recentDownloads, isHfDownloadActive } from '../studio/modelInstall';
 import { getCatalogModelProfiles, getFormDefaultsForModel, STUDIO_MODEL_PROFILES } from '../studio/modelProfiles';
 import { TEMPLATE_BROWSER_CATEGORIES, templateCategoryIds } from '../studio/templateBrowser';
 import { STUDIO_TEMPLATES } from '../studio/templates';
@@ -787,19 +782,7 @@ export function ModelsLibraryPanel() {
     () => groupedItems(installedItems, ({ item }) => installedModelGroup(item)),
     [installedItems],
   );
-  const visibleDownloads = useMemo(
-    () =>
-      Object.values(hfDownloadProgress)
-        .filter(
-          (progress) => isHfDownloadActive(progress) || hasHfDownloadFailed(progress) || isHfDownloadComplete(progress),
-        )
-        .sort(
-          (left, right) =>
-            (right.updated_at ?? right.completed_at ?? right.started_at ?? 0) -
-            (left.updated_at ?? left.completed_at ?? left.started_at ?? 0),
-        ),
-    [hfDownloadProgress],
-  );
+  const visibleDownloads = useMemo(() => recentDownloads(hfDownloadProgress), [hfDownloadProgress]);
   const missingSupportedProfiles = useMemo(
     () =>
       supportedProfiles.filter(

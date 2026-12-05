@@ -88,20 +88,8 @@ export default function FileBrowserField(props: FieldProps) {
   const editSource = (kind: EditKind, file: string | null = null) =>
     setEdit({ kind, file, snapshot: JSON.stringify(currentValuesRef.current) });
 
-  const allowedMediaKinds = [
-    ...(allowImages ? (['image'] as const) : []),
-    ...(allowVideos ? (['video'] as const) : []),
-    ...(allowAudio ? (['audio'] as const) : []),
-  ];
-  const getAcceptString = () => mediaAcceptString(allowedMediaKinds);
-
-  const isImage = (file: string) => allowImages && Boolean(file.match(/\.(jpe?g|png|webp|avif|gif|bmp|ico|tiff?)$/i));
-  const isVideo = (file: string) =>
-    allowVideos && Boolean(file.match(/\.(mp4|m4v|mov|webm|mkv|avi|mpeg|mpg|ts|mts|m2ts|wmv|flv)$/i));
-  const isAudio = (file: string) =>
-    allowAudio &&
-    !isVideo(file) &&
-    Boolean(file.match(/\.(wav|wave|bwf|aiff?|flac|mp3|m4a|aac|ogg|oga|opus|wma|mp4)$/i));
+  const allowedMediaKinds = (['image', 'video', 'audio'] as const).filter((kind) => allowedFieldTypes.includes(kind));
+  const mediaKindForPath = (name: string) => inferImportedMediaKind({ name, type: '' }, allowedMediaKinds);
   const isUrl = (file: string) => file.startsWith('http://') || file.startsWith('https://');
   const imagePreviewUrl = (file: string) =>
     bundledPublicAssetUrl(file) ??
@@ -124,7 +112,10 @@ export default function FileBrowserField(props: FieldProps) {
       ? [...currentValues, '']
       : currentValues;
   const fieldValue = baseFieldValue.length > 0 ? baseFieldValue : [''];
-  const displayValue = fieldValue.filter((file: string) => isImage(file) || isVideo(file) || isAudio(file)) || [];
+  const displayValue = fieldValue.flatMap((file) => {
+    const kind = mediaKindForPath(file);
+    return kind ? [{ file, kind }] : [];
+  });
   const isTextFieldEditable = props.fieldOptions?.editable !== false;
   // File selection, upload, removal and reopening all update the same store value.
   // Read-only path displays have no InputField to dispatch their schema action.
@@ -205,30 +196,15 @@ export default function FileBrowserField(props: FieldProps) {
     }, 100);
   };
 
-  const updateArrayValues = (value: string, key?: number) => {
-    const newValues = currentValues ? [...currentValues] : [];
-    if (key !== undefined) {
-      newValues[key] = value;
-    } else {
-      newValues.push(value);
-    }
-    props.updateStore(props.fieldKey, Array.from(new Set(newValues.filter((f) => f))));
-  };
-
-  const getGridColumns = (count: number) => {
-    if (count <= 1) return 1;
-    const maxCols = 4;
-    const cols = Math.ceil(Math.sqrt(count));
-    return Math.min(cols, maxCols);
+  const updateArrayValue = (index: number, value: string) => {
+    const values = [...currentValues];
+    values[index] = value;
+    props.updateStore(props.fieldKey, [...new Set(values.filter(Boolean))]);
   };
 
   const removeMedia = (fileToRemove: string) => {
-    const newValues = currentValues.filter((file: string) => file !== fileToRemove) || [];
-    if (newValues.length === 0) {
-      props.updateStore(props.fieldKey, ['']);
-    } else {
-      props.updateStore(props.fieldKey, newValues);
-    }
+    const newValues = currentValues.filter((file) => file !== fileToRemove);
+    props.updateStore(props.fieldKey, newValues.length ? newValues : ['']);
     queueMicrotask(() => {
       updateNodeInternals(props.nodeId);
     });
@@ -253,7 +229,7 @@ export default function FileBrowserField(props: FieldProps) {
                   onChange={props.onChange === 'show_authored_outputs' ? undefined : props.onChange}
                   updateStore={(key, file, property) => {
                     if (property && property !== 'value') props.updateStore(key, file, property);
-                    else updateArrayValues(String(file), index);
+                    else updateArrayValue(index, String(file));
                   }}
                 />
               ))
@@ -293,7 +269,7 @@ export default function FileBrowserField(props: FieldProps) {
       <GraphControlInput
         ref={fileInputRef}
         type="file"
-        accept={getAcceptString()}
+        accept={mediaAcceptString(allowedMediaKinds)}
         hidden
         disabled={props.disabled || uploadCount > 0}
         onChange={handleFileInputChange}
@@ -315,17 +291,17 @@ export default function FileBrowserField(props: FieldProps) {
         }}
         onDrop={handleFileDrop}
         isActive={isDropActive}
-        gridColumns={getGridColumns(displayValue.length)}
+        gridColumns={Math.max(1, Math.min(4, Math.ceil(Math.sqrt(displayValue.length))))}
       >
         {uploadCount > 0 ? (
           <span role="status" className="text-sm text-modiff-subtle-text">
             Uploading {uploadCount} {uploadCount === 1 ? 'file' : 'files'}…
           </span>
         ) : null}
-        {displayValue && displayValue.length > 0 ? (
-          displayValue.map((file: string, index: number) => (
+        {displayValue.length > 0 ? (
+          displayValue.map(({ file, kind }, index) => (
             <div key={index} className="relative min-w-0">
-              {isImage(file) ? (
+              {kind === 'image' ? (
                 <img
                   // Reserve the same frame before and after the image loads.
                   // A portrait or multi-image input must not grow into nearby stages.
@@ -337,7 +313,7 @@ export default function FileBrowserField(props: FieldProps) {
                     (e.currentTarget as HTMLImageElement).src = MEDIA_PLACEHOLDER_DATA_URL;
                   }}
                 />
-              ) : isVideo(file) ? (
+              ) : kind === 'video' ? (
                 inlinePlayer(
                   'video',
                   file,
@@ -360,7 +336,7 @@ export default function FileBrowserField(props: FieldProps) {
                     }}
                   />,
                 )
-              ) : isAudio(file) ? (
+              ) : (
                 inlinePlayer(
                   'audio',
                   file,
@@ -373,7 +349,7 @@ export default function FileBrowserField(props: FieldProps) {
                     onLoadedMetadata={handleMediaLoad}
                   />,
                 )
-              ) : null}
+              )}
               <GraphIconButton
                 label="Remove media"
                 onClick={(e) => {
@@ -392,9 +368,8 @@ export default function FileBrowserField(props: FieldProps) {
       </FileDropFrame>
       {sourceTools && (
         <div className="flex w-full flex-wrap gap-1 pt-1">
-          {displayValue.map((file, index) => {
+          {displayValue.map(({ file, kind }, index) => {
             if (isUrl(file)) return null;
-            const kind = isImage(file) ? 'image' : isVideo(file) ? 'video' : 'audio';
             const title = kind === 'image' ? 'Edit image and guides' : kind === 'video' ? 'Edit clip' : 'Edit audio';
             return (
               <StudioButton key={file} disabled={props.disabled} onClick={() => editSource(kind, file)}>
@@ -429,7 +404,10 @@ export default function FileBrowserField(props: FieldProps) {
                   JSON.stringify(currentValuesRef.current) !== JSON.stringify(previous)
                 )
                   throw new Error('The source changed. Open the backup again on the current source.');
-                const next = multiple && isImage(path) ? [...new Set([...previous.filter(Boolean), path])] : [path];
+                const next =
+                  multiple && mediaKindForPath(path) === 'image'
+                    ? [...new Set([...previous.filter(Boolean), path])]
+                    : [path];
                 props.updateStore(props.fieldKey, next);
                 updateNodeInternals(props.nodeId);
               }}

@@ -58,6 +58,22 @@ test('stock runtime cards show their actual jobs in saved graphs and preserve cu
     }
   }
 });
+test('standalone sampling and decoding in a video starter retain their distinct jobs', () => {
+  for (const [action, label] of [
+    ['Denoise', 'Denoise'],
+    ['DecodeLatents', 'Decode Latents'],
+  ]) {
+    const nodeKey = 'modules.ModularDiffusers.' + action;
+    const node = {
+      ...registry[nodeKey],
+      label,
+      operationAuthoring: { operation: { nodeKey, task: 'image_to_video' } },
+    };
+    assert.equal(api.visualNodeTitle(catalog, node, node), label);
+    assert.notEqual(api.visualStageForNode(catalog, node)?.stage.id, 'generate-image');
+    assert.equal(api.visualNodeTitle(catalog, { ...node, label: 'My take' }, node), 'My take');
+  }
+});
 test('an exact decomposed action can be located before model selection without becoming insertable', () => {
   const node = 'modules.ModularDiffusers.WorkflowImageDenoise';
   const definitions = {

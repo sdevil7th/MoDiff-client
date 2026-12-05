@@ -288,6 +288,13 @@ export function representedStageOperations(matches: StageMatch[]) {
 export function visualStageForNode(catalog: VisualCatalog | null, node: NodeData) {
   const key = `${node.module}.${node.action}`;
   const operation = node.operationAuthoring?.operation;
+  // Older modular graphs keep separately wired operations and their role, but no task declaration.
+  if (
+    !operation &&
+    node.module === 'modules.ModularDiffusers' &&
+    ['denoise', 'decode', 'prompt', 'imageEncode', 'imageEmbeddings'].includes(node.studioRole ?? '')
+  )
+    return null;
   if (operation?.nodeKey === key) {
     const owner = catalog?.stages.find((stage) => operationMember(stage, operation));
     if (owner)
@@ -297,19 +304,22 @@ export function visualStageForNode(catalog: VisualCatalog | null, node: NodeData
       };
   }
   for (const stage of catalog?.stages ?? []) {
+    if (
+      operation?.nodeKey === key &&
+      operation.task &&
+      stage.memberTasks &&
+      !stage.memberTasks.includes(operation.task)
+    )
+      continue;
+    const settingsMatch = (mode: StageMode) =>
+      mode.settings &&
+      Object.entries(mode.settings).every(
+        ([field, value]) => (node.params[field]?.value ?? node.params[field]?.default) === value,
+      );
     const modes = stage.modes.filter(
-      (m) =>
-        m.node === key &&
-        (!m.awaitWire ||
-          !m.settings ||
-          Object.entries(m.settings).every(([k, v]) => (node.params[k]?.value ?? node.params[k]?.default) === v)),
+      (mode) => mode.node === key && (!mode.awaitWire || !mode.settings || settingsMatch(mode)),
     );
-    const mode =
-      modes.find(
-        (m) =>
-          m.settings &&
-          Object.entries(m.settings).every(([k, v]) => (node.params[k]?.value ?? node.params[k]?.default) === v),
-      ) ?? modes[0];
+    const mode = modes.find(settingsMatch) ?? modes[0];
     if (mode) return { stage, mode };
   }
   return null;

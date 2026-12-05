@@ -7,6 +7,12 @@ const canny = 'studio/flux-canny-pipeline/control-image.json';
 const protectedImage =
   'experimental/flux3-modular-pipeline/edit-image--flux3-klein-base-fp8r512-multi-reference-edit.json';
 
+async function fitCards(page: Page) {
+  const button = page.getByRole('button', { name: 'Fit workflow in view', exact: true });
+  await button.click();
+  await expect(button).toHaveAttribute('aria-busy', 'false');
+}
+
 async function openCards(page: Page, file: string, ids: string[]) {
   const saved = JSON.parse(await readFile(path.join(examples, file), 'utf8'));
   const nodes = ids.map((id, i) => ({
@@ -20,7 +26,7 @@ async function openCards(page: Page, file: string, ids: string[]) {
     await expect(preview).toBeVisible();
     await expect.poll(() => preview.evaluate((el) => (el as HTMLImageElement).complete)).toBe(true);
   }
-  await page.getByRole('button', { name: 'Fit workflow in view', exact: true }).click();
+  await fitCards(page);
 }
 
 async function importCards(page: Page, nodes: object[]) {
@@ -74,13 +80,15 @@ test('an open activity shelf leaves a real source socket draggable at 1280×720'
   const shelf = page.getByRole('region', { name: 'Session activity' });
   const assertDocked = async () => {
     const pane = (await page.locator('.react-flow__pane').boundingBox())!;
+    const tools = (await page.getByRole('group', { name: 'Canvas view' }).boundingBox())!;
+    expect(tools.y + tools.height).toBeLessThanOrEqual(pane.y + 1);
     expect((await shelf.boundingBox())!.y).toBeGreaterThanOrEqual(pane.y + pane.height - 1);
   };
   await expect(shelf).toBeVisible();
   await assertDocked();
   await shelf.getByRole('button', { name: 'Show session activity' }).click();
   await assertDocked();
-  await page.getByRole('button', { name: 'Fit workflow in view', exact: true }).click();
+  await fitCards(page);
   const source = page.locator('[data-nodeid="node-07"].source[data-handleid="image"]');
   const target = page.locator('[data-nodeid="node-08"].target[data-handleid="image"]');
   await hitCenter(source);
@@ -166,4 +174,20 @@ test('SDXL layer guidance stays editable at minimum width', async ({ page }, inf
   await skip.check();
   await expect(skip).toBeChecked();
   await card.screenshot({ path: info.outputPath('sdxl-layer-controls.png') });
+});
+
+test('a reopened video graph identifies sampling and decoding by their jobs', async ({ page }) => {
+  const file = path.join(examples, 'studio/wan-image2-video-modular-pipeline/image-to-video.json');
+  const saved = JSON.parse(await readFile(file, 'utf8'));
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByTestId('task-launcher').getByLabel('Workflow JSON file').setInputFiles(file);
+  for (const [action, label] of [
+    ['Denoise', 'Denoise'],
+    ['DecodeLatents', 'Decode Latents'],
+  ]) {
+    const source = saved.nodes.find((node: { data: { action: string } }) => node.data.action === action);
+    const header = page.locator(`.react-flow__node[data-id="${source.id}"] header`);
+    await expect(header).toContainText(label!);
+    await expect(header).not.toContainText('Generate Image');
+  }
 });

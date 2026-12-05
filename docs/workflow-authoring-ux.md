@@ -174,6 +174,8 @@ intact; ambiguous matches or incompatible preserved defaults reject regeneration
 
 ## Keep activity out of the editing area
 
+The Fit, Focus selected stages, and Arrange controls sit beside the workflow tabs.
+Fit and Arrange wait for late-loading controls to reach their working size.
 When a page opens with only finished activity, **Session activity** shows a
 compact count. Live work opens the list automatically and keeps its result
 visible unless you fold it. Click the heading to fold or reveal the same
@@ -182,7 +184,7 @@ work is running or downloading. Folding preserves history, work and the canvas.
 The toolbar's download activity button opens the list when you need download
 progress. **Clear** remains a separate action for finished notifications.
 Session activity has its own row below the canvas. Expanding it gives history a
-scrollable area and keeps the visible sockets and selected-node actions reachable.
+scrollable area and keeps the visible sockets and selected-node actions reachable. A finished run keeps its status and elapsed time. Progress bars belong to active work.
 
 ## Structured image layout and optional prompt enhancement
 
@@ -583,3 +585,5 @@ Choose **Detect local media** in Media Input for a local image, recording, or cl
 On an image source, **Edit image and guides** opens the existing picture. **Create outline** derives a guide from it. Apply the edit and connect **Structure guide** to the receiving control image input. **Draw sketch** starts a blank drawing. On a source that accepts several images, **Sketch destination** lets you replace a named image or add another. Replacing an image keeps its position in the batch and preserves the source's wires. **Cancel** discards the draft.
 
 Secondary guidance in video, the Storyboard shot-seed override, and the attention LoRA scale each have an enabling switch. Turning it off hides the unused editor and preserves its saved value. A connected value or switch stays visible. **Duration (seconds)** on Compose Video and Export Video with Audio is the length of the output clip.
+
+A video Guidance card whose only operations configure guidance uses the same Enabled switch, settings and Help as image guidance. Turning guidance off keeps its saved values. A separately wired sampler and decoder use their operation names on video graphs.

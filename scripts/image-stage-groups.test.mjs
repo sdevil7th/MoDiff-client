@@ -34,6 +34,26 @@ before(async () => {
 });
 after(async () => server?.close());
 
+test('video guidance-only stages use the ordinary card while mixed and nested groups keep their interfaces', async () => {
+  const { isFocusedStageNode } = await server.ssrLoadModule('/src/workflow/encodingNodePresentation.ts');
+  const member = (nodeType, task) => ({ data: { operationAuthoring: { operation: { nodeType, task } } } });
+  for (const task of ['text_to_video', 'image_to_video', 'flf2v']) {
+    const nodes = [member('guidance', task)];
+    const instance = {
+      definitionSnapshot: { source: { kind: 'user', provider: 'modiff.visual-stages.v1/guidance' } },
+      effectiveGraph: { nodes },
+    };
+    assert.equal(isFocusedStageNode(instance), true, task);
+    nodes.unshift(member('guidance_layers', task));
+    assert.equal(isFocusedStageNode(instance), true);
+    nodes.push(member('video_processor', task));
+    assert.equal(isFocusedStageNode(instance), false);
+    nodes.pop();
+    nodes[0].parentNodeId = 'nested';
+    assert.equal(isFocusedStageNode(instance), false);
+  }
+});
+
 test('saved text generators expose sampling filters only when they can have an effect', async () => {
   const { graphNodeControlParams } = await server.ssrLoadModule('/src/studio/graphNodeControls.ts');
   const sampleKeys = ['temperature', 'top_k', 'top_p'];

@@ -65,7 +65,7 @@ import { useGraphFixModule } from '../studio/useGraphFixModule';
 import { rejectedBlockDragPresentationPatchV2 } from '../studio/blockRuntimeV2';
 import { decorateConnectionEdges } from '../theme/connectionTypes';
 import { setStageEditorOpen } from '../workflow/stageEditing';
-import { ModiffButton, ModiffDialog, ModiffIconButton, ModiffPopover, ModiffSelect } from '../ui';
+import { ModiffButton, ModiffDialog, ModiffDock, ModiffIconButton, ModiffPopover, ModiffSelect } from '../ui';
 import { GraphConnectionSurface } from '../ui/GraphConnectionSurface';
 import type { PendingBlock } from './CreateUserBlockDialog';
 import { executionProgressFrom } from '../studio/executionProgress';
@@ -191,7 +191,7 @@ function isEditableKeyboardTarget(target: EventTarget | null) {
   );
 }
 
-function Workflow() {
+function Workflow({ toolsHost }: { toolsHost: HTMLElement | null }) {
   const workspaceSelectionStarted = useRef(false);
   const { nodesRegistry } = useNodesStore(
     useShallow((state) => ({
@@ -208,7 +208,7 @@ function Workflow() {
   );
   const addNode = useFlowStore((state) => state.addNode);
   const arrangeGraph = useFlowStore((state) => state.arrangeGraph);
-  const [arranging, setArranging] = useState(false);
+  const [layoutAction, setLayoutAction] = useState<'fit' | 'arrange' | null>(null);
   const onNodesChange = useFlowStore((state) => state.onNodesChange);
   const measuredNodeChanges = useMemo(
     () =>
@@ -419,7 +419,6 @@ function Workflow() {
   );
   const { fitView, screenToFlowPosition, getViewport, setViewport } = useReactFlow();
   const nodesMeasured = useNodesInitialized();
-  const workflowCanvasRef = useRef<HTMLDivElement>(null);
   const lastFitLayoutRevision = useRef(layoutRevision);
   const handledWorkflowFocusKey = useRef('');
   const stageReturnViews = useRef(new Map<string, Viewport>());
@@ -645,12 +644,13 @@ function Workflow() {
   const applyMeasuredLayout = useCallback(
     async (action: 'fit' | 'arrange') => {
       const context = captureWorkflowOperationContext();
-      const history = useFlowStore.getState().historyPast;
+      const { historyPast, viewport } = useFlowStore.getState();
       const ownsLayout = () =>
         workflowOperationContextIsCurrent(context, { includeForm: false }) &&
-        useFlowStore.getState().historyPast === history &&
+        useFlowStore.getState().historyPast === historyPast &&
+        (action !== 'fit' || useFlowStore.getState().viewport === viewport) &&
         !useFlowStore.getState().historyTransaction;
-      if (action === 'arrange') setArranging(true);
+      setLayoutAction(action);
       try {
         // A lazy control's loading placeholder is shorter than its final card.
         // Using that height can place the next card under the first card's ports.
@@ -673,7 +673,7 @@ function Workflow() {
         await arrangeGraph();
         saveActiveWorkflowTab(true);
       } finally {
-        if (action === 'arrange') setArranging(false);
+        setLayoutAction(null);
       }
     },
     [arrangeGraph, fitView, saveActiveWorkflowTab],
@@ -1261,7 +1261,6 @@ function Workflow() {
 
   return (
     <GraphConnectionSurface
-      ref={workflowCanvasRef}
       id="workflow-canvas-panel"
       role="tabpanel"
       aria-label={activeWorkflowTabId ? undefined : 'Workflow canvas'}
@@ -1320,7 +1319,7 @@ function Workflow() {
         // delivery. Explicit Arrange also needs the bounds of off-screen cards.
         onlyRenderVisibleElements={
           nodes.length > 100 &&
-          !arranging &&
+          !layoutAction &&
           !canvasSuspended &&
           !workflowFocusRequest &&
           !requiresCompleteCompositeMount
@@ -1394,13 +1393,11 @@ function Workflow() {
             ))}
           </Panel>
         ) : null}
-        <Panel
-          position="top-left"
-          className="rounded-modiff-compact border border-modiff-border bg-modiff-panel/90 shadow-modiff-panel"
-        >
+        <ModiffDock host={toolsHost}>
           <ModiffIconButton
             label="Fit workflow in view"
-            disabled={!nodesMeasured || canvasSuspended}
+            aria-busy={layoutAction === 'fit'}
+            disabled={!nodesMeasured || canvasSuspended || !!layoutAction}
             onClick={() => void applyMeasuredLayout('fit')}
           >
             <Scan size={16} />
@@ -1423,15 +1420,15 @@ function Workflow() {
           <ModiffIconButton
             label="Arrange graph"
             data-testid="arrange-graph"
-            aria-busy={arranging}
-            disabled={nodes.length < 2 || canvasSuspended || arranging}
+            aria-busy={layoutAction === 'arrange'}
+            disabled={nodes.length < 2 || canvasSuspended || !!layoutAction}
             onClick={() => {
               void applyMeasuredLayout('arrange');
             }}
           >
             <Network size={16} />
           </ModiffIconButton>
-        </Panel>
+        </ModiffDock>
       </ReactFlow>
       {customImportChoice ? (
         <ModiffDialog open onClose={dismissCustomImport} title="Choose an imported node" panelClassName="max-w-lg">

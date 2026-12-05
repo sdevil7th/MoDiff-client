@@ -361,7 +361,9 @@ for (const [viewport, deviceScaleFactor] of [
       await assertSeparateRegions();
       await showActivity.click();
       await assertSeparateRegions();
-      await page.getByRole('button', { name: 'Fit workflow in view' }).click();
+      const fit = page.getByRole('button', { name: 'Fit workflow in view' });
+      await fit.click();
+      await expect(fit).toHaveAttribute('aria-busy', 'false');
       const output = page.locator('[data-nodeid="viewport-prompt"].react-flow__handle.source').first();
       await output.hover();
       await expect

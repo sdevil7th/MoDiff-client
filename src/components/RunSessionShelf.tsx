@@ -11,10 +11,10 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useNodesStore } from '../stores/useNodeStore';
-import { useTaskStore, type SessionRun } from '../stores/useTaskStore';
-import { hasHfDownloadFailed, isHfDownloadActive, isHfDownloadComplete } from '../studio/modelInstall';
+import { isTerminalTaskStatus, useTaskStore, type SessionRun } from '../stores/useTaskStore';
+import { hasHfDownloadFailed, isHfDownloadActive, isHfDownloadComplete, recentDownloads } from '../studio/modelInstall';
 import { ProgressBar } from '../ui/ProgressBar';
-import { ModiffButton, ModiffTooltip } from '../ui';
+import { ModiffButton, ModiffIconButton, ModiffTooltip } from '../ui';
 import { cx } from '../utils/classNames';
 import { formatRunDuration } from '../utils/formatExecutionTime';
 import { ModelDownloadProgressCard } from './ModelDownloadProgressCard';
@@ -27,42 +27,49 @@ import {
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { executionProgressDetail, executionProgressFrom } from '../studio/executionProgress';
 
-const TERMINAL_STATUSES = new Set<SessionRun['status']>(['completed', 'failed', 'cancelled']);
-
 function runDuration(run: SessionRun, now: number) {
   if (typeof run.durationMs === 'number') return run.durationMs;
   if (run.status === 'running' && run.startedAtMs) return now - run.startedAtMs;
   return undefined;
 }
 
-function statusLabel(run: SessionRun) {
-  if (run.status === 'running') return run.message || 'Running';
-  if (run.status === 'completed') return 'Completed';
-  if (run.status === 'failed') {
-    const detail = run.error || run.message;
-    return detail ? `Failed: ${detail}` : 'Failed';
-  }
-  if (run.status === 'cancelled') return 'Cancelled';
-  return 'Queued';
-}
+const runAppearance = {
+  queued: [Clock3, 'Queued', 'text-modiff-subtle-text'],
+  running: [LoaderCircle, 'Running', 'animate-spin text-hf-yellow'],
+  completed: [CheckCircle2, 'Completed', 'text-modiff-green'],
+  failed: [AlertCircle, 'Failed', 'text-modiff-red'],
+  cancelled: [XCircle, 'Cancelled', 'text-modiff-subtle-text'],
+} as const;
 
-function StatusIcon({ run }: { run: SessionRun }) {
-  if (run.status === 'running') return <LoaderCircle size={15} className="animate-spin text-hf-yellow" />;
-  if (run.status === 'completed') return <CheckCircle2 size={15} className="text-modiff-green" />;
-  if (run.status === 'failed') return <AlertCircle size={15} className="text-modiff-red" />;
-  if (run.status === 'cancelled') return <XCircle size={15} className="text-modiff-subtle-text" />;
-  return <Clock3 size={15} className="text-modiff-subtle-text" />;
+function DismissNotification({ label, testId, dismiss }: { label: string; testId: string; dismiss: () => void }) {
+  return (
+    <ModiffIconButton
+      label={`Dismiss ${label} notification`}
+      data-testid={testId}
+      onClick={(event) => {
+        event.stopPropagation();
+        dismiss();
+      }}
+      size="compact"
+      className="absolute right-1 top-1 opacity-0 transition-opacity group-hover/notification:opacity-100 focus-visible:opacity-100"
+    >
+      <X size={13} />
+    </ModiffIconButton>
+  );
 }
 
 function RunCard({ now, onDismiss, run }: { now: number; onDismiss: () => void; run: SessionRun }) {
   const activityPending = useSettingsStore((state) => state.runActivityPendingTaskId === (run.task_id || run.id));
+  const [Icon, statusName, iconStyle] = runAppearance[run.status ?? 'queued'];
+  const failure = run.error || run.message;
+  const status =
+    run.status === 'failed' && failure ? `Failed: ${failure}` : (run.status === 'running' && run.message) || statusName;
   const active = run.status === 'running' || run.status === 'queued';
-  const terminal = run.status && TERMINAL_STATUSES.has(run.status);
-  const duration = runDuration(run, now);
+  const terminal = isTerminalTaskStatus(run.status);
+  const duration = formatRunDuration(runDuration(run, now));
   const label = runActivityLabelForTask(run, run.task_id || run.id);
   const progressDetail =
-    (!terminal && executionProgressDetail(executionProgressFrom(run))) ||
-    `${label} · ${statusLabel(run)} · ${formatRunDuration(duration)}`;
+    (!terminal && executionProgressDetail(executionProgressFrom(run))) || `${label} · ${status} · ${duration}`;
 
   return (
     <div className="group/notification relative min-w-0">
@@ -75,7 +82,7 @@ function RunCard({ now, onDismiss, run }: { now: number; onDismiss: () => void; 
             tone="secondary"
             loading={activityPending}
             data-testid={`session-run-${run.id}`}
-            aria-label={`Open ${label} details, ${statusLabel(run)}, task ${run.task_id || run.id}`}
+            aria-label={`Open ${label} details, ${status}, task ${run.task_id || run.id}`}
             onClick={() => {
               void openRunActivity(runActivityTargetForTask(run, run.id));
             }}
@@ -86,56 +93,23 @@ function RunCard({ now, onDismiss, run }: { now: number; onDismiss: () => void; 
           >
             <span className="block min-w-0 flex-1">
               <span className="flex min-w-0 items-start gap-2">
-                <span className="mt-0.5 flex-none">
-                  <StatusIcon run={run} />
-                </span>
+                <Icon size={15} className={cx('mt-0.5 shrink-0', iconStyle)} />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-bold text-modiff-text">{label}</span>
-                  <span
-                    className={cx(
-                      'mt-0.5 block truncate text-modiff-label text-modiff-subtle-text',
-                      run.status === 'failed' && 'text-modiff-red',
-                    )}
-                  >
-                    {statusLabel(run)}
+                  <span className="modiff-activity-title">{label}</span>
+                  <span className={cx('modiff-activity-description', run.status === 'failed' && 'text-modiff-red')}>
+                    {status}
                   </span>
                 </span>
-                <span className="flex-none text-modiff-label font-semibold text-modiff-subtle-text">
-                  {formatRunDuration(duration)}
-                </span>
+                <span className="modiff-activity-duration">{duration}</span>
               </span>
               {active ? (
                 <ProgressBar value={run.status === 'running' ? (run.progress ?? null) : null} className="mt-2 h-1" />
-              ) : terminal ? (
-                <span
-                  className={cx(
-                    'mt-2 block h-1',
-                    run.status === 'completed'
-                      ? 'bg-modiff-green'
-                      : run.status === 'failed'
-                        ? 'bg-modiff-red'
-                        : 'bg-modiff-disabled/40',
-                  )}
-                />
               ) : null}
             </span>
           </ModiffButton>
         )}
       </ModiffTooltip>
-      <ModiffButton
-        aria-label={`Dismiss ${label} notification`}
-        data-testid={`dismiss-session-run-${run.id}`}
-        onClick={(event) => {
-          event.stopPropagation();
-          onDismiss();
-        }}
-        size="compact"
-        tone="ghost"
-        className="absolute right-1 top-1 h-7! w-7! rounded-none p-0 opacity-0 transition-opacity group-hover/notification:opacity-100 focus-visible:opacity-100"
-        title="Dismiss notification"
-      >
-        <X size={13} />
-      </ModiffButton>
+      <DismissNotification label={label} testId={`dismiss-session-run-${run.id}`} dismiss={onDismiss} />
     </div>
   );
 }
@@ -155,9 +129,9 @@ function restoredDismissedActivity() {
 export default function RunSessionShelf() {
   const sessionRuns = useTaskStore((state) => state.sessionRuns);
   const hfDownloadProgress = useNodesStore((state) => state.hfDownloadProgress);
-  const hasActiveRun = sessionRuns.some((run) => run.status === 'running' || run.status === 'queued');
-  const hasActiveDownload = Object.values(hfDownloadProgress).some(isHfDownloadActive);
-  const hasActiveActivity = hasActiveRun || hasActiveDownload;
+  const hasActiveActivity =
+    sessionRuns.some((run) => run.status === 'running' || run.status === 'queued') ||
+    Object.values(hfDownloadProgress).some(isHfDownloadActive);
   const [disclosure, setDisclosure] = useState<boolean | null>(null);
   const expanded = disclosure ?? hasActiveActivity;
   const contentId = useId();
@@ -198,19 +172,10 @@ export default function RunSessionShelf() {
   );
   const visibleDownloads = useMemo(
     () =>
-      Object.values(hfDownloadProgress)
-        .filter(
-          (progress) => isHfDownloadActive(progress) || hasHfDownloadFailed(progress) || isHfDownloadComplete(progress),
-        )
-        .sort(
-          (left, right) =>
-            (right.updated_at ?? right.completed_at ?? right.started_at ?? 0) -
-            (left.updated_at ?? left.completed_at ?? left.started_at ?? 0),
-        )
-        .filter((progress) => !dismissedActivity.has(`download:${progress.repo_id}`)),
+      recentDownloads(hfDownloadProgress).filter((progress) => !dismissedActivity.has(`download:${progress.repo_id}`)),
     [dismissedActivity, hfDownloadProgress],
   );
-  const finishedRuns = visibleRuns.filter((run) => run.status && TERMINAL_STATUSES.has(run.status));
+  const finishedRuns = visibleRuns.filter((run) => isTerminalTaskStatus(run.status));
   const finishedDownloads = visibleDownloads.filter(isHfDownloadComplete);
   const clearableDownloads = [...finishedDownloads, ...visibleDownloads.filter(hasHfDownloadFailed)];
   const clearFinishedNotifications = () => {
@@ -226,12 +191,8 @@ export default function RunSessionShelf() {
   if (visibleRuns.length === 0 && visibleDownloads.length === 0) return null;
 
   return (
-    <section
-      aria-label="Session activity"
-      data-testid="run-session-shelf"
-      className="flex max-h-[35%] min-w-0 shrink-0 flex-col border-t border-modiff-border bg-modiff-bg px-2 text-modiff-text"
-    >
-      <div className="flex shrink-0 items-center justify-between gap-2">
+    <section aria-label="Session activity" data-testid="run-session-shelf" className="modiff-activity-shelf">
+      <div className="modiff-activity-heading">
         <ModiffButton
           tone="ghost"
           align="left"
@@ -242,7 +203,7 @@ export default function RunSessionShelf() {
           className="h-auto! min-w-0 flex-1 gap-2 px-1 py-1"
         >
           <Clock3 size={15} className="text-hf-yellow" />
-          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+          <span className="modiff-activity-caption">
             <span className="text-xs font-bold text-modiff-text">Session activity</span>
             <span className="block text-modiff-label text-modiff-subtle-text">
               {hasActiveActivity ? 'Active now' : `${finishedRuns.length + finishedDownloads.length} finished`}
@@ -269,18 +230,15 @@ export default function RunSessionShelf() {
       <div
         id={contentId}
         hidden={!expanded}
-        className="modiff-scrollbar-thin min-h-0 overflow-y-auto overscroll-contain pb-2"
+        className="modiff-scrollbar-thin modiff-activity-history"
         data-testid="run-session-scrollport"
       >
         {visibleDownloads.length > 0 ? (
           <div
-            className={cx(
-              'mb-2 grid gap-1.5 border border-transparent p-1 transition-colors',
-              highlightDownloads && 'border-hf-yellow/70 bg-hf-yellow/10',
-            )}
+            className={cx('modiff-activity-downloads', highlightDownloads && 'border-hf-yellow/70 bg-hf-yellow/10')}
             data-testid="download-session-list"
           >
-            <div className="flex items-center gap-1.5 px-1 text-modiff-label font-bold uppercase tracking-normal text-modiff-subtle-text">
+            <div className="modiff-activity-download-heading">
               <DownloadCloud size={13} />
               Downloads
             </div>
@@ -294,17 +252,11 @@ export default function RunSessionShelf() {
                   testId={`session-download-${progress.repo_id}`}
                   className="pr-8"
                 />
-                <ModiffButton
-                  aria-label={`Dismiss ${progress.repo_id} download notification`}
-                  data-testid={`dismiss-session-download-${progress.repo_id}`}
-                  onClick={() => dismissActivity(`download:${progress.repo_id}`)}
-                  size="compact"
-                  tone="ghost"
-                  className="absolute right-1 top-1 h-7! w-7! rounded-none p-0 opacity-0 transition-opacity group-hover/notification:opacity-100 focus-visible:opacity-100"
-                  title="Dismiss notification"
-                >
-                  <X size={13} />
-                </ModiffButton>
+                <DismissNotification
+                  label={`${progress.repo_id} download`}
+                  testId={`dismiss-session-download-${progress.repo_id}`}
+                  dismiss={() => dismissActivity(`download:${progress.repo_id}`)}
+                />
               </div>
             ))}
           </div>

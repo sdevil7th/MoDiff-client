@@ -118,6 +118,7 @@ function LeftRailButton({
 }
 
 export default function App() {
+  const [canvasToolsHost, setCanvasToolsHost] = useState<HTMLDivElement | null>(null);
   useAutoResourcePlanSync();
   useWorkflowBackendSync();
   const compact = useCompactWorkspace();
@@ -636,7 +637,7 @@ export default function App() {
 
         {/* Main Content */}
         <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-          <WorkflowTabsBar />
+          <WorkflowTabsBar toolsRef={setCanvasToolsHost} />
           <div
             id="workflow-canvas"
             role="region"
@@ -648,7 +649,7 @@ export default function App() {
               if (compact && event.target === event.currentTarget) closeDrawer();
             }}
           >
-            <Workflow />
+            <Workflow toolsHost={canvasToolsHost} />
             {startupComplete &&
               workflowCanvasHydrated &&
               ((nodeCount === 0 && !launcherDismissed) || finishingLauncher) && (

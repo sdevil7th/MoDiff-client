@@ -7679,8 +7679,8 @@ test('Auto canvas renders the exact workflow graph instead of a projected facade
     .split('&&')
     .map((condition) => condition.trim());
   assert.deepEqual(viewportConditions?.sort(), [
-    '!arranging',
     '!canvasSuspended',
+    '!layoutAction',
     '!requiresCompleteCompositeMount',
     '!workflowFocusRequest',
     'nodes.length > 100',

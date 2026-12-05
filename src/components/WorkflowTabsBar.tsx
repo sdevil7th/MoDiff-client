@@ -9,7 +9,7 @@ import { ModiffHorizontalScrollbar, ModiffIconButton, ModiffTab, ModiffTabList }
 import { markWorkflowTabClosed } from '../studio/useWorkflowBackendSync';
 import { useWorkflowTabReorder } from './useWorkflowTabReorder';
 
-export default function WorkflowTabsBar() {
+export default function WorkflowTabsBar({ toolsRef }: { toolsRef: (element: HTMLDivElement | null) => void }) {
   const tabListRef = useRef<HTMLDivElement>(null);
   const pendingTabRevealRef = useRef<number | null>(null);
   const pendingSnapshotSaveRef = useRef(false);
@@ -113,11 +113,8 @@ export default function WorkflowTabsBar() {
   if (workflowTabs.length === 0 || !activeWorkflowTabId) return null;
 
   return (
-    <div
-      data-testid="workflow-tabs-bar"
-      className="flex h-[38px] flex-none items-center overflow-hidden border-b border-modiff-border bg-modiff-bg"
-    >
-      <div className="relative h-full min-w-0 flex-1 overflow-hidden">
+    <div data-testid="workflow-tabs-bar" className="modiff-workflow-tabs">
+      <div className="modiff-workflow-tab-strip">
         <ModiffTabList
           ref={tabListRef}
           id="workflow-tabs-list"
@@ -136,7 +133,7 @@ export default function WorkflowTabsBar() {
                 data-selected={selected || undefined}
                 data-workflow-tab-id={tab.id}
                 className={cx(
-                  'group relative flex h-full max-w-[220px] flex-none items-center border-r border-modiff-border text-xs',
+                  'group modiff-workflow-tab-item',
                   reorder.preview?.sourceId === tab.id && 'opacity-50',
                   selected
                     ? 'bg-modiff-selected-surface'
@@ -148,7 +145,7 @@ export default function WorkflowTabsBar() {
                     aria-hidden="true"
                     data-testid="workflow-tab-drop-indicator"
                     className={cx(
-                      'pointer-events-none absolute inset-y-1 z-10 w-0.5 rounded-full bg-hf-yellow',
+                      'modiff-workflow-tab-marker',
                       reorder.preview.placement === 'before' ? 'left-0' : 'right-0',
                     )}
                   />
@@ -230,6 +227,7 @@ export default function WorkflowTabsBar() {
       >
         <Plus size={16} />
       </ModiffIconButton>
+      <div ref={toolsRef} role="group" aria-label="Canvas view" className="modiff-workflow-canvas-tools" />
       <span id="workflow-tab-reorder-help" className="sr-only">
         Drag to reorder, or press Alt+Shift+Left or Right. Escape cancels dragging.
       </span>
