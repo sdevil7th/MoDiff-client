@@ -1334,8 +1334,24 @@ test('renamed declared video output stays runnable after ordinary import Save an
       autoOffload: false,
       offloadMode: 'none' as const,
     };
-    return { packageData: buildWorkflowPackage({ form, graph }), videoId: video.id, filmId: film.id };
+    return {
+      packageData: buildWorkflowPackage({ form, graph }),
+      videoId: video.id,
+      audioId: audio.id,
+      filmId: film.id,
+    };
   }, fixture.registry);
+  const readingSources = new Set<string>();
+  let releaseReads!: () => void;
+  const pendingReads = new Promise<void>((resolve) => (releaseReads = resolve));
+  await page.route('**/fields/action', async (route) => {
+    const action = route.request().postDataJSON();
+    if (action.fn !== 'show_authored_outputs' || ![prepared.videoId, prepared.audioId].includes(action.node))
+      return route.fallback();
+    readingSources.add(action.node);
+    await pendingReads;
+    await route.fulfill({ json: { error: false } });
+  });
   await page.getByTestId('topbar-gallery').click();
   await page.getByTestId('gallery-import-workflow-input').setInputFiles({
     name: 'renamed-film.workflow.json',
@@ -1346,12 +1362,18 @@ test('renamed declared video output stays runnable after ordinary import Save an
   await page.evaluate(() => window.__MODIFF_E2E__!.setWebsocketConnection({ sid: 'mock-sid', isConnected: true }));
   await expect(page.getByTestId('studio-run')).toBeEnabled();
   const read = () => page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph());
+  await expect.poll(() => readingSources.size).toBe(2);
+  const picker = page.locator(`[data-id="${prepared.videoId}"] [data-key="file"] input[type="text"]`);
+  await expect(picker).toBeDisabled();
   const before = await read();
   await page.getByTestId('topbar-save-workflow-options').click();
   await page.getByTestId('topbar-save-workflow-as').click();
   await page.getByTestId('save-workflow-name').fill('Renamed visible output');
   await page.getByTestId('confirm-save-workflow').click();
   await expect(page.getByTestId('save-workflow-dialog')).toHaveCount(0);
+  releaseReads();
+  await expect(picker).toBeEnabled();
+  expect(await read()).toEqual(before);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => Boolean(window.__MODIFF_E2E__?.getState().studio.workflowCanvasHydrated));
   await page.evaluate(() => window.__MODIFF_E2E__!.setWebsocketConnection({ sid: 'mock-sid', isConnected: true }));
@@ -1363,9 +1385,8 @@ test('renamed declared video output stays runnable after ordinary import Save an
   await expect(page.getByTestId('studio-run')).toBeEnabled();
   const summary = await page.evaluate(() => window.__MODIFF_E2E__!.inspectCurrentGraph());
   expect(summary.connectedOutputNodeIds).toEqual([prepared.filmId]);
-  const input = page.locator(`[data-id="${prepared.videoId}"] [data-key="file"] input[type="text"]`);
-  await input.fill('');
-  await input.blur();
+  await picker.fill('');
+  await picker.blur();
   await expect(page.getByTestId('studio-run')).toBeDisabled();
   expect(submissions).toBe(0);
 });

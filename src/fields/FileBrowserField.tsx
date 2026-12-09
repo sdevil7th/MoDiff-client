@@ -67,14 +67,22 @@ function SharedSourcePlayer({
   );
 }
 
-export default function FileBrowserField(props: FieldProps) {
+export default function FileBrowserField(field: FieldProps) {
+  const currentValues = asStringArray(field.value);
+  const isTextFieldEditable = field.fieldOptions?.editable !== false;
+  // Selection, upload, removal and reopening all refresh the same source ports.
+  const selectionKey =
+    (!isTextFieldEditable || field.onChange === 'show_authored_outputs') && field.onChange
+      ? JSON.stringify([field.nodeId, field.fieldKey, currentValues])
+      : '';
+  const [checkingSelection, setCheckingSelection] = useState<string | null>(null);
+  const props = selectionKey === checkingSelection ? { ...field, disabled: true } : field;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const setFileBrowserOpener = useSettingsStore((state) => state.setFileBrowserOpener);
   const [isDropActive, setIsDropActive] = useState(false);
   const [uploadCount, setUploadCount] = useState(0);
   const uploadInProgress = useRef(false);
   const updateNodeInternals = useUpdateNodeInternals();
-  const currentValues = asStringArray(props.value);
   const currentValuesRef = useRef(currentValues);
   currentValuesRef.current = currentValues;
   const currentPath = currentValues.length > 0 ? String(currentValues[0]).split(/[/\\]/).slice(0, -1).join('/') : '.';
@@ -118,17 +126,21 @@ export default function FileBrowserField(props: FieldProps) {
     const kind = mediaKindForPath(file);
     return kind ? [{ file, kind }] : [];
   });
-  const isTextFieldEditable = props.fieldOptions?.editable !== false;
-  // File selection, upload, removal and reopening all update the same store value.
-  // Read-only path displays have no InputField to dispatch their schema action.
-  const selectionKey =
-    (!isTextFieldEditable || props.onChange === 'show_authored_outputs') && props.onChange
-      ? JSON.stringify([props.nodeId, props.fieldKey, currentValues])
-      : '';
   const latestProps = useRef(props);
   latestProps.current = props;
   useEffect(() => {
-    if (selectionKey) void fieldAction(latestProps.current, latestProps.current.value);
+    if (!selectionKey) return;
+    let current = true;
+    setCheckingSelection(selectionKey);
+    // A source can be saved mid-request. Its temporary UI lock is not a workflow setting.
+    void fieldAction(latestProps.current, latestProps.current.value, 'onChange', { editorManagesBusy: true }).finally(
+      () => {
+        if (current) setCheckingSelection(null);
+      },
+    );
+    return () => {
+      current = false;
+    };
   }, [selectionKey]);
 
   async function uploadFiles(candidates: File[]) {

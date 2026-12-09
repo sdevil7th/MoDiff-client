@@ -174,6 +174,8 @@ export type FieldActionOptions = {
   workflowScope?: FieldActionWorkflowScope;
   /** Propagate backend failures to an enclosing managed transaction. */
   propagateErrors?: boolean;
+  /** The mounted editor owns the busy indicator while this metadata request runs. */
+  editorManagesBusy?: boolean;
   /**
    * Bound one backend field-action request when the caller owns a shorter
    * transaction deadline. Interactive Modular actions retain the generous
@@ -302,7 +304,9 @@ export default async function fieldAction(
     // is installed. Never turn an absent/replaced node into an empty request.
     const source = fieldActionSource(props);
     if (!source) return;
-    props.updateStore(props.fieldKey, true, 'disabled');
+    const queue = Boolean(props.fieldOptions?.queue);
+    const lockField = queue || !options.editorManagesBusy;
+    if (lockField) props.updateStore(props.fieldKey, true, 'disabled');
     try {
       await execAction(
         source.node.id,
@@ -310,7 +314,7 @@ export default async function fieldAction(
         source.node.data.action,
         String(data),
         source.fieldKey,
-        Boolean(props.fieldOptions?.queue),
+        queue,
         options.workflowScope,
         options.timeoutMs,
         Object.fromEntries(
@@ -320,10 +324,10 @@ export default async function fieldAction(
         ),
       );
     } catch (error) {
-      props.updateStore(props.fieldKey, false, 'disabled');
+      if (queue) props.updateStore(props.fieldKey, false, 'disabled');
       if (options.propagateErrors) throw error;
     } finally {
-      if (!props.fieldOptions?.queue) {
+      if (lockField && !queue) {
         props.updateStore(props.fieldKey, false, 'disabled');
       }
     }

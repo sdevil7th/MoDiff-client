@@ -500,6 +500,8 @@ const SOURCE_LICENSES = new URL('../public/THIRD_PARTY_LICENSES.txt', import.met
 // in the largest startup chunk, total startup and deferred code. The existing
 // limits cover the measured 588052/770086/381105 bytes.
 const MAX_STARTUP_CHUNK_GZIP_BYTES =
+  // Keep a pending source-file lookup out of saved workflows. Measured 594646 to 594679 bytes.
+  33 +
   // Source guidance keeps its editor on demand. Cache-versioned imports move 594606 to 594640.
   34 +
   // Editable soundtrack and the six reviewed shot recipes: 591776 to 593260 gzip bytes.
@@ -863,6 +865,8 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
+  // Same four startup files with the source lookup fix, measured 776681 to 776716 bytes.
+  35 +
   // Same four startup assets, measured at 776638 and 776674 bytes.
   36 +
   // Same four startup chunks: 773809 to 775293 gzip bytes.
