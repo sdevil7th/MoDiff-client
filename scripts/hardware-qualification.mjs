@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { captureQualificationStatus, hardwareExecutionDevice } from './release-qualification-policy.mjs';
-import { assertHardwareRuntimeMatches } from './hardware-qualification-runtime.mjs';
+import { assertHardwareRuntimeMatches, assertMpsSampleMatches } from './hardware-qualification-runtime.mjs';
 import { validateRunProvenance } from './live-proof-provenance.mjs';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -57,6 +57,7 @@ async function readGalleryEvidence(path) {
   const provenance = readJson(provenancePath);
   if (output.terminalTask.task_id !== provenance.taskId) throw new Error('Hardware task and provenance IDs differ.');
   assertHardwareRuntimeMatches(output.terminalTask.runtimeFingerprint, health, provenance);
+  assertMpsSampleMatches(output.terminalTask, health, provenance);
   return {
     status: { step: 'success' },
     health,
@@ -88,6 +89,7 @@ async function readQualificationEvidence() {
     throw new Error('Retained hardware task is not the completed provenance owner.');
   }
   assertHardwareRuntimeMatches(task.runtimeFingerprint, health, provenance);
+  assertMpsSampleMatches(task, health, provenance);
   return {
     status: readJson(statusPath),
     health,
@@ -177,6 +179,11 @@ const receipt = {
   executionDurationSeconds: provenance.execution?.elapsedSeconds ?? null,
   coldLoaderDurationSeconds: coldLoaderDurationSeconds(websocketEventsPath),
   peakMemoryBytes: provenance.execution?.peakMemoryBytes ?? null,
+  ...(profileId === 'apple-mps' && {
+    memoryPeakMethod: provenance.execution.measurement.memoryPeakMethod,
+    memorySampleIntervalMs: provenance.execution.measurement.memorySampleIntervalMs,
+    memorySampleCount: provenance.execution.measurement.memorySampleCount,
+  }),
   outputHash: provenance.mediaHash ?? null,
   taskId: provenance.taskId ?? null,
   capturedAt: provenance.capturedAt ?? null,

@@ -5,13 +5,61 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import test from 'node:test';
-import { createRunProvenance, sha256Value } from './live-proof-provenance.mjs';
+import { createRunProvenance, executionReceiptIdentity, sha256Value } from './live-proof-provenance.mjs';
+import { assertMpsSampleMatches } from './hardware-qualification-runtime.mjs';
 import { protocolFactoryArguments } from './canonical-provenance-fixtures.mjs';
 
 const SCRIPT = resolve(process.env.MODIFF_HARDWARE_QUALIFIER_SCRIPT || 'scripts/hardware-qualification.mjs');
 
 // Synthetic values in the actual retained /runs runtimeFingerprint shape. These
 // exercise the recorder contract; they are never physical qualification evidence.
+test('MPS qualification uses observed samples and binds them to the original task', () => {
+  const endpoint = {
+    backend: 'mps',
+    device: 'mps:0',
+    allocatedBytes: 1,
+    driverAllocatedBytes: 200,
+    processRssBytes: 500,
+  };
+  const measured = {
+    ...endpoint,
+    memoryPeakMethod: 'mps-periodic-samples-v1',
+    memorySampleCount: 8,
+    memorySampleIntervalMs: 50,
+    sampledPeakAllocatedBytes: 120,
+    sampledPeakDriverAllocatedBytes: 300,
+  };
+  const health = { runtime_profile: { installed: 'apple-mps' } };
+  const proof = {
+    graph: { executionPlan: { device: 'mps:0' } },
+    execution: executionReceiptIdentity({ runtimeMeasurement: measured }, {}),
+  };
+  assert.equal(proof.execution.peakMemoryBytes, 120);
+  assertMpsSampleMatches({ runtimeMeasurement: measured }, health, proof);
+  for (const device of [undefined, 'cpu', 'mps:1']) {
+    assert.throws(
+      () =>
+        assertMpsSampleMatches({ runtimeMeasurement: measured }, health, {
+          ...proof,
+          graph: { executionPlan: { device } },
+        }),
+      /execution plan targeting MPS/,
+    );
+  }
+  for (const invalid of [
+    endpoint,
+    { ...measured, memorySampleError: 'driver stopped' },
+    { ...measured, memorySampleCount: 1 },
+  ]) {
+    assert.equal(executionReceiptIdentity({ runtimeMeasurement: invalid }, {}).peakMemoryBytes, null);
+    assert.throws(() => assertMpsSampleMatches({ runtimeMeasurement: invalid }, health, proof), /sampled GPU memory/);
+  }
+  assert.throws(
+    () => assertMpsSampleMatches({ runtimeMeasurement: { ...measured, memorySampleCount: 7 } }, health, proof),
+    /sampled GPU memory/,
+  );
+});
+
 const sourceInventory = { gitCommit: 'a'.repeat(40), files: [{ path: 'main.py', sha256: 'b'.repeat(64) }] };
 sourceInventory.fingerprint = sha256Value('backend-source-v1', sourceInventory);
 const sourceAttestation = {

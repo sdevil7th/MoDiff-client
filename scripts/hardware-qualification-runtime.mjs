@@ -1,4 +1,23 @@
-import { backendSourceEvidence, normalizeBackendRuntime } from './live-proof-provenance.mjs';
+import { backendSourceEvidence, normalizeBackendRuntime, sampledMpsPeak } from './live-proof-provenance.mjs';
+
+export function assertMpsSampleMatches(task, health, provenance) {
+  if (health?.runtime_profile?.installed !== 'apple-mps') return;
+  if (!['mps', 'mps:0'].includes(provenance?.graph?.executionPlan?.device)) {
+    throw new Error('Apple hardware qualification requires an execution plan targeting MPS.');
+  }
+  const measured = task?.runtimeMeasurement;
+  const retained = provenance?.execution?.measurement;
+  const peak = sampledMpsPeak(measured);
+  if (
+    peak === null ||
+    peak !== sampledMpsPeak(retained) ||
+    peak !== provenance?.execution?.peakMemoryBytes ||
+    measured.memorySampleIntervalMs !== retained.memorySampleIntervalMs ||
+    measured.memorySampleCount !== retained.memorySampleCount ||
+    measured.sampledPeakDriverAllocatedBytes !== retained.sampledPeakDriverAllocatedBytes
+  )
+    throw new Error('The original Apple MPS task and provenance must agree on sampled GPU memory over the run.');
+}
 
 export function assertHardwareRuntimeMatches(observed, health, provenance) {
   const reported = typeof observed === 'string' ? observed : observed?.fingerprint;

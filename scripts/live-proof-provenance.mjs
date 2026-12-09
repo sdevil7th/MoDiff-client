@@ -1482,15 +1482,34 @@ export function executionPlanIdentity(apiGraph, executionContext) {
   };
 }
 
+export function sampledMpsPeak(measurement) {
+  if (
+    measurement?.backend !== 'mps' ||
+    measurement.device !== 'mps:0' ||
+    measurement.memoryPeakMethod !== 'mps-periodic-samples-v1' ||
+    measurement.memorySampleError ||
+    !Number.isSafeInteger(measurement.memorySampleCount) ||
+    measurement.memorySampleCount < 2 ||
+    !Number.isSafeInteger(measurement.memorySampleIntervalMs) ||
+    measurement.memorySampleIntervalMs <= 0 ||
+    !Number.isSafeInteger(measurement.sampledPeakAllocatedBytes) ||
+    measurement.sampledPeakAllocatedBytes <= 0
+  )
+    return null;
+  return measurement.sampledPeakAllocatedBytes;
+}
+
 export function executionReceiptIdentity(executionReceipt, executionPlan) {
   const measurement = executionReceipt?.runtimeMeasurement;
   const hints = executionReceipt?.runtimeHints;
   const peakMemoryBytes =
-    measurement?.peakAllocatedBytes ??
-    measurement?.peakReservedBytes ??
-    measurement?.driverAllocatedBytes ??
-    measurement?.processRssBytes ??
-    null;
+    measurement?.backend === 'mps'
+      ? sampledMpsPeak(measurement)
+      : (measurement?.peakAllocatedBytes ??
+        measurement?.peakReservedBytes ??
+        measurement?.driverAllocatedBytes ??
+        measurement?.processRssBytes ??
+        null);
   const manualResourceCandidateId =
     !isObservedWorkflowAutoSource(executionPlan?.source) &&
     executionPlan?.source !== OBSERVED_WORKFLOW_AUTO_VIDEO_SOURCE &&
