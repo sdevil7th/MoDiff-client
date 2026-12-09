@@ -7237,6 +7237,14 @@ test('all Studio profiles and templates keep offload plans compatible with their
   }
 });
 
+test('Stable Audio and ordinary SDXL guidance matches the Apple MPS residency contract', () => {
+  for (const modelType of ['StableAudioPipeline', 'StableDiffusionXLPipeline']) {
+    const guidance = profilesModule.STUDIO_AUTO_MODEL_REQUIREMENTS[modelType].recommended;
+    assert.match(guidance, /offload requires CUDA or ROCm/i, modelType);
+    assert.match(guidance, /Apple MPS.*resident placement.*unified memory/i, modelType);
+  }
+});
+
 test('low-memory form patches follow the selected declarative profile without family switches', () => {
   const qwen = resourcePlannerModule.studioLowMemoryFormValues({
     ...profilesModule.DEFAULT_STUDIO_FORM,

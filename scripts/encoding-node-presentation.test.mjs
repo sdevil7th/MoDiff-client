@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 
 let server, presentation;
@@ -11,6 +13,7 @@ test('Encode Inputs has a dedicated node renderer, not a conditional Block skin'
   assert.match(readFileSync('src/components/Workflow.tsx', 'utf8'), /encoding: EncodingNode/);
 });
 before(async () => {
+  globalThis.window = { location: { origin: 'http://127.0.0.1:5191' } };
   server = await createServer({
     configFile: false,
     logLevel: 'silent',
@@ -182,4 +185,36 @@ test('GPU options use the physical runtime identity without changing the PyTorch
   assert.equal(workflowDeviceLabel('cuda:1', 'cuda:1', torch), 'NVIDIA A100 · CUDA (cuda:1)');
   assert.equal(workflowDeviceLabel('cuda:2', 'cuda:2', torch), 'cuda:2');
   assert.equal(workflowDeviceLabel('cpu', 'cpu', undefined), 'CPU');
+});
+
+test('saved Metal device aliases pick the available option in the rendered field without editing the graph', async () => {
+  const { default: SelectField } = await server.ssrLoadModule('/src/fields/SelectField.tsx');
+  const descriptor = (value, available) => ({
+    schemaVersion: 1,
+    value,
+    label: 'Apple GPU',
+    compatibility: available ? 'compatible' : 'incompatible',
+    availability: available ? 'installed' : 'unavailable',
+    installationState: available ? 'installed' : 'unavailable',
+  });
+  const cases = [
+    ['device', 'mps', 'mps:0', true, 'Apple GPU'],
+    ['generator_device', 'mps:0', 'mps', true, 'Apple GPU'],
+    ['device', 'mps', 'mps:0', false, 'mps (unavailable)'],
+    ['device', 'mps:1', 'mps:0', true, 'mps:1 (unavailable)'],
+    ['preset', 'mps', 'mps:0', true, 'mps (unavailable)'],
+  ];
+  for (const [fieldKey, saved, declared, available, expected] of cases) {
+    const props = Object.freeze({
+      nodeId: 'restored',
+      fieldKey,
+      value: saved,
+      label: 'Device',
+      options: [descriptor(declared, available), 'cpu'],
+      updateStore: () => assert.fail('Rendering changed the saved workflow'),
+    });
+    const html = renderToStaticMarkup(createElement(SelectField, props));
+    assert.ok(html.includes(`title="${expected}"`), `${fieldKey}=${saved}, option ${declared} should show ${expected}`);
+    assert.equal(props.value, saved);
+  }
 });

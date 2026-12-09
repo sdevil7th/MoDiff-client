@@ -50,11 +50,11 @@ export default function SelectField(props: FieldProps) {
     typeof binding.fieldOrPortId === 'string'
       ? binding.fieldOrPortId
       : props.fieldKey;
-  const deviceField = fieldKey === 'device' || fieldKey === 'execution_device';
+  const deviceField = fieldKey === 'device' || fieldKey.endsWith('_device');
   const torch = useNodesStore((state) => (deviceField ? state.runtimeStatus?.packages?.torch : undefined));
   const multiple = Boolean(props.fieldOptions?.multiple);
   const placeholder = asString(props.fieldOptions?.placeholder);
-  const currValue = multiple
+  const savedValue = multiple
     ? !Array.isArray(props.value)
       ? props.value !== undefined && props.value !== null
         ? [props.value]
@@ -81,6 +81,15 @@ export default function SelectField(props: FieldProps) {
     (entry): entry is Extract<RuntimeOptionEntry, { type: 'option' }> => entry.type === 'option',
   );
   const configuredValues = configuredOptionEntries.map((entry) => entry.value);
+  const metalAlias = savedValue === 'mps' ? 'mps:0' : savedValue === 'mps:0' ? 'mps' : undefined;
+  // Show the installed spelling for imported graphs without rewriting the saved device.
+  const currValue =
+    deviceField &&
+    metalAlias &&
+    !configuredValues.includes(String(savedValue)) &&
+    configuredOptionEntries.some((entry) => entry.value === metalAlias && entry.descriptor && !entry.disabled)
+      ? metalAlias
+      : savedValue;
   const currentValues = multiple
     ? Array.isArray(currValue)
       ? currValue.map(String)

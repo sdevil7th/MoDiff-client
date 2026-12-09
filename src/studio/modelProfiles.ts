@@ -3941,6 +3941,8 @@ export type StudioAutoModelRequirementMetadata = {
 
 const EXPERT_PENDING_MINIMUM = 'Expert-only pending live qualification.';
 const ACCELERATOR_OFFLOAD_RECOMMENDATION = 'Use accelerator offload as needed.';
+const MODEL_CPU_OFFLOAD_RECOMMENDATION =
+  'Model CPU offload requires CUDA or ROCm. On Apple MPS, choose resident placement and check that the model fits in available unified memory.';
 const LIVE_QUALIFICATION_PENDING = 'Live output and Gallery qualification pending.';
 
 function pendingPlanningRequirement(modelType: StudioModelType): StudioAutoModelRequirementMetadata {
@@ -4151,7 +4153,7 @@ export const STUDIO_AUTO_MODEL_REQUIREMENTS = {
     supportedModes: ['text_to_audio'],
     autoStatus: 'manual_only',
     minimum: 'Expert-only pending a measured Stable Audio runtime envelope.',
-    recommended: 'Use a CUDA or MPS accelerator with model CPU offload when full residency is unavailable.',
+    recommended: MODEL_CPU_OFFLOAD_RECOMMENDATION,
     qualityDefaults: '30 seconds, 100 steps, guidance 7, one waveform.',
     artifacts: [STABLE_AUDIO_REPO],
     notes: 'Uses the generic Diffusers audio loader and generation nodes with a pinned model revision.',
@@ -4339,7 +4341,7 @@ export const STUDIO_AUTO_MODEL_REQUIREMENTS = {
     supportedModes: ['text_to_image', 'edit_image', 'inpaint'],
     autoStatus: 'manual_only',
     minimum: 'Expert-only pending a measured runtime envelope for SDXL base.',
-    recommended: 'Use a CUDA or MPS accelerator with model CPU offload when full residency is unavailable.',
+    recommended: MODEL_CPU_OFFLOAD_RECOMMENDATION,
     qualityDefaults: '1024x1024, 30 steps, guidance 5.',
     artifacts: [SDXL_BASE_REPO],
     notes: 'Pinned graphs ready; output qualification pending.',
