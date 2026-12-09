@@ -292,6 +292,7 @@ const baseConfig: UserConfig = {
       // long-running model qualification. They are neither source nor HMR
       // inputs, and watching them can exhaust the host's inotify limit.
       ignored: [
+        '**/output/playwright/**',
         '**/reviews/**',
         '**/artifacts/**',
         '**/test-results*/**',
