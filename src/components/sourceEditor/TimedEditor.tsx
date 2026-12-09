@@ -8,6 +8,8 @@ import { Choice, Numeric } from './Fields';
 import { VideoRegions } from './VideoRegions';
 import { VideoFraming } from './VideoFraming';
 import { AudioLayers } from './AudioLayers';
+import { AudioGuidance } from './AudioGuidance';
+import { VideoGuidance } from './VideoGuidance';
 
 type WindowInfo = {
   width?: number;
@@ -25,8 +27,16 @@ type WindowInfo = {
   spectrogram?: string;
   sampleRate?: number;
 };
-export function TimedEditor({ source, recipe, change }: EditorProps) {
+export function TimedEditor({
+  source,
+  recipe,
+  change,
+  activeTool,
+  owner,
+  destination,
+}: EditorProps & { activeTool: string; owner?: string; destination?: string }) {
   const player = useRef<HTMLMediaElement | null>(null);
+  const [videoAspect, setVideoAspect] = useState(16 / 9);
   const [span, setSpan] = useState(10),
     [offset, setOffset] = useState(0),
     [position, setPosition] = useState(0);
@@ -176,6 +186,9 @@ export function TimedEditor({ source, recipe, change }: EditorProps) {
       <div className="min-w-0 space-y-3">
         {video ? (
           <VideoRegions
+            pictureAspect={videoAspect}
+            activeTool={activeTool}
+            tracking={activeTool === 'track'}
             motionAvailable={!!info?.motionTracking}
             recipe={recipe}
             change={change}
@@ -189,7 +202,10 @@ export function TimedEditor({ source, recipe, change }: EditorProps) {
                 player.current = e;
               }}
               {...mediaProps}
-              className="block max-h-[42vh] max-w-full rounded-modiff-panel bg-modiff-bg"
+              onLoadedMetadata={({ currentTarget: video }) => {
+                if (video.videoWidth && video.videoHeight) setVideoAspect(video.videoWidth / video.videoHeight);
+              }}
+              className="block h-auto w-full rounded-modiff-panel bg-modiff-bg"
             />
           </VideoRegions>
         ) : (
@@ -202,7 +218,7 @@ export function TimedEditor({ source, recipe, change }: EditorProps) {
             className="w-full"
           />
         )}
-        {video && info?.width && info?.height && (
+        {video && activeTool === 'camera' && info?.width && info?.height && (
           <VideoFraming width={info.width} height={info.height} recipe={recipe} change={change} />
         )}
         {info && (
@@ -324,37 +340,65 @@ export function TimedEditor({ source, recipe, change }: EditorProps) {
             )}
           </>
         )}
-        {info && (video || info.hasAudio) && (
+        {info && (activeTool === 'audio-layers' || activeTool === 'performanceaudio') && (
           <AudioLayers recipe={recipe} change={change} time={position} duration={duration} />
         )}
         {error && <p role="alert">{error}</p>}
-        <ModiffFieldShell label="Cue name">
-          <ModiffInput value={cueName} maxLength={128} onChange={(e) => setCueName(e.target.value)} />
-        </ModiffFieldShell>
-        <StudioButton
-          disabled={!cueName.trim()}
-          onClick={() => {
-            change({ ...recipe, cues: [...recipe.cues, { name: cueName.trim(), time: position }] });
-            setCueName('');
-          }}
-        >
-          Place cue at playhead
-        </StudioButton>
-        {recipe.cues.map((cue, i) => (
-          <div key={i} className="flex gap-2">
-            <StudioButton onClick={() => seek(cue.time)}>
-              {cue.name} · {cue.time.toFixed(3)} s
-            </StudioButton>
+        {(video || activeTool === 'audio-layers') && (
+          <>
+            <ModiffFieldShell label="Cue name">
+              <ModiffInput value={cueName} maxLength={128} onChange={(e) => setCueName(e.target.value)} />
+            </ModiffFieldShell>
             <StudioButton
-              aria-label={'Remove ' + cue.name}
-              onClick={() => change({ ...recipe, cues: recipe.cues.filter((_, j) => j !== i) })}
+              disabled={!cueName.trim()}
+              onClick={() => {
+                change({ ...recipe, cues: [...recipe.cues, { name: cueName.trim(), time: position }] });
+                setCueName('');
+              }}
             >
-              Remove
+              Place cue at playhead
             </StudioButton>
-          </div>
-        ))}
+            {recipe.cues.map((cue, i) => (
+              <div key={i} className="flex gap-2">
+                <StudioButton onClick={() => seek(cue.time)}>
+                  {cue.name} · {cue.time.toFixed(3)} s
+                </StudioButton>
+                <StudioButton
+                  aria-label={'Remove ' + cue.name}
+                  onClick={() => change({ ...recipe, cues: recipe.cues.filter((_, j) => j !== i) })}
+                >
+                  Remove
+                </StudioButton>
+              </div>
+            ))}
+          </>
+        )}
       </div>
-      <div className="space-y-3">
+      <div className="min-w-0 space-y-3">
+        {video ? (
+          <VideoGuidance
+            owner={owner}
+            destination={destination}
+            activeTool={activeTool}
+            source={source}
+            recipe={recipe}
+            change={change}
+            position={position}
+            seek={seek}
+            duration={duration}
+            frameTimes={info?.frameTimes ?? []}
+            player={player}
+          />
+        ) : (
+          <AudioGuidance
+            activeTool={activeTool}
+            source={source}
+            recipe={recipe}
+            change={change}
+            position={position}
+            duration={duration}
+          />
+        )}
         {!video && (
           <Choice
             label="Range action"

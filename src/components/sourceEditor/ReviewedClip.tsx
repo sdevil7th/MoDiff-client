@@ -13,6 +13,8 @@ export function ReviewedClip({ revision }: { revision: Revision }) {
   const choices: [string, string][] = [['clip', 'Edited clip']];
   if (outputs.mask) choices.push(['mask', 'Exact edit mask']);
   if (outputs.guide) choices.push(['guide', 'Outline guide']);
+  if (outputs.pose) choices.push(['pose', 'Body pose']);
+  if (outputs.face) choices.push(['face', 'Face']);
   return (
     <>
       {choices.length > 1 && (
@@ -43,6 +45,23 @@ export function ReviewedClip({ revision }: { revision: Revision }) {
         }}
       />
       <div className="flex flex-wrap gap-2">
+        {revision.referenceSamples?.map((sample, i) => {
+          const file = outputs['reference-' + String(i).padStart(2, '0')];
+          return (
+            file && (
+              <figure key={file}>
+                <img
+                  src={config.serverAddress + '/file?file=' + encodeURIComponent(file)}
+                  alt={'Reference frame ' + (i + 1)}
+                  className="max-h-20"
+                />
+                <figcaption>
+                  Frame {i + 1} · output {sample.time.toFixed(3)} s
+                </figcaption>
+              </figure>
+            )
+          );
+        })}
         {revision.motionReview?.map((event, i) => (
           <StudioButton
             key={i}

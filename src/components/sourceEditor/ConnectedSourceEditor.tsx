@@ -62,6 +62,12 @@ export default function ConnectedSourceEditor({
       file={file}
       kind={['mask_video', 'guide_video', 'first_frame', 'last_frame'].includes(binding.handle) ? 'video' : 'image'}
       requestedOutput={binding.output}
+      receivingLabel={
+        'Apply to ' +
+        (useFlowStore.getState().nodes.find((node) => node.id === destination)?.data.label ?? 'connected card') +
+        ' · ' +
+        input
+      }
       onClose={close}
       onApply={(next, revision) => {
         const state = useFlowStore.getState();

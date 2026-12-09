@@ -88,6 +88,7 @@ test('packaged Media Input restores an editable backup on a second worker', asyn
     await expect(editor.getByAltText('Source pixels')).toBeVisible();
     await editor.getByRole('button', { name: 'Apply to source' }).click();
     await input.getByRole('button', { name: 'Edit image and guides' }).waitFor();
+    await input.getByText('Source options', { exact: true }).click();
     await input.getByRole('button', { name: 'Transfer source' }).click();
     const downloadPromise = src.waitForEvent('download');
     await input.getByRole('link', { name: 'Download editable backup' }).click();
@@ -186,7 +187,7 @@ test('a Source Image can draw, expose a protected mask and guide, and reopen its
     [0.47, 0.65],
     [0.47, 0.77],
   ]);
-  await dialog.getByRole('button', { name: 'Add region' }).click();
+  await dialog.getByRole('button', { name: 'Select a region' }).click();
   await dialog.getByRole('button', { name: 'Drawing tool', exact: true }).click();
   await page.getByRole('option', { name: 'Find object in a box', exact: true }).click();
   await draw([
@@ -194,8 +195,8 @@ test('a Source Image can draw, expose a protected mask and guide, and reopen its
     [0.59, 0.81],
   ]);
   await expect(dialog.getByRole('button', { name: 'Clear object estimate' })).toBeVisible();
-  await dialog.getByRole('button', { name: 'Create outline', exact: true }).click();
-  await expect(dialog.getByAltText('Structure guide')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Create an outline', exact: true }).click();
+  await expect(dialog.getByRole('img', { name: 'Outline comparison' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('image-editor.png'), animations: 'disabled' });
   await checkNarrowEditor(page, dialog);
   await dialog.getByRole('button', { name: 'Undo', exact: true }).click();
@@ -206,8 +207,13 @@ test('a Source Image can draw, expose a protected mask and guide, and reopen its
   expect(await revisionResponse.text()).toContain('@data/source-edits/');
   await expect(dialog).toHaveCount(0);
   await expect(card.getByRole('button', { name: 'Edit image and guides' })).toBeVisible();
+  const divider = card.getByRole('slider', { name: 'Compare image and Outline' });
+  await divider.focus();
+  await divider.press('ArrowLeft');
+  await expect(divider).toHaveValue('49');
   await card.getByRole('button', { name: 'Edit image and guides' }).click();
   const reopened = page.getByRole('dialog', { name: 'Edit image and guides' });
+  await reopened.getByRole('button', { name: 'Select a region' }).click();
   await expect(reopened.getByRole('button', { name: 'Region 1', exact: true })).toBeVisible();
   await reopened.getByRole('button', { name: 'Cancel' }).click();
   await expect(reopened).toHaveCount(0);
@@ -224,21 +230,26 @@ test('a Source Image can draw, expose a protected mask and guide, and reopen its
     state.replaceGraph({ nodes: [src, target], edges: [] });
     return target.id;
   }, id);
-  await page.getByRole('button', { name: 'Fit workflow in view' }).click();
+  const fit = page.getByRole('button', { name: 'Fit workflow in view' });
+  await fit.click();
+  await expect(fit).toHaveAttribute('aria-busy', 'false');
   const from = card.locator('.react-flow__handle.source[data-handleid="edit_mask"]');
   const to = page.locator(
     '.react-flow__node[data-id="' + targetId + '"] .react-flow__handle.target[data-handleid="image"]',
   );
-  await to.click({ trial: true });
-  // Pan the gap between the cards to bring the lower source ports above Session activity.
-  const sourcePort = (await from.boundingBox())!;
-  const targetPort = (await to.boundingBox())!;
-  const gapX = (sourcePort.x + targetPort.x) / 2;
-  const gapY = (sourcePort.y + targetPort.y) / 2;
-  await page.mouse.move(gapX, gapY);
-  await page.mouse.down({ button: 'middle' });
-  await page.mouse.move(gapX, gapY - 115, { steps: 8 });
-  await page.mouse.up({ button: 'middle' });
+  // Fit measures and animates the real canvas. Both sockets must actually
+  // receive a pointer before beginning a drag using screen coordinates.
+  for (const port of [from, to]) {
+    await expect(port).toBeInViewport({ ratio: 0.99 });
+    await expect
+      .poll(() =>
+        port.evaluate((el) => {
+          const b = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2));
+        }),
+      )
+      .toBe(true);
+  }
   await from.click({ trial: true });
   await page.screenshot({ path: testInfo.outputPath('source-mask-connection.png'), animations: 'disabled' });
   const a = (await from.boundingBox())!,
@@ -326,11 +337,14 @@ for (const kind of ['audio', 'video'] as const) {
     await page.getByTestId('task-launcher').getByRole('button', { name: 'Import workflow file' }).click();
     await (await chooser).setFiles(example);
     const card = page.locator('.react-flow__node[data-id="' + id + '"]');
-    await card.locator('input[type=file]').setInputFiles(file);
+    const sourceInput = card.locator('input[type=file]');
+    await expect(sourceInput).toBeEnabled({ timeout: 90000 });
+    await sourceInput.setInputFiles(file);
     const title = kind === 'video' ? 'Edit clip' : 'Edit audio';
     await card.getByRole('button', { name: title }).click();
     const dialog = page.getByRole('dialog', { name: title });
     await expect(dialog.getByLabel('Window length (s)')).toBeVisible({ timeout: 90000 });
+    if (kind === 'audio') await dialog.getByRole('button', { name: 'Layer sounds', exact: true }).click();
     const waveform = dialog.getByRole('img', { name: 'Waveform channel 1' });
     await waveform.scrollIntoViewIfNeeded();
     const wave = (await waveform.boundingBox())!;
@@ -357,14 +371,18 @@ for (const kind of ['audio', 'video'] as const) {
       await expect(dialog.getByLabel('Crossfade at join (ms)')).toHaveCount(0);
       await expect(dialog.getByRole('img', { name: 'Waveform channel 1' })).toBeVisible();
     } else {
+      const tools = dialog.getByRole('navigation', { name: 'Source guidance tools' });
+      await tools.getByRole('button', { name: 'Reference frames', exact: true }).click();
       await dialog.getByRole('checkbox', { name: 'Output opening and closing frames' }).click();
       await expect(dialog.getByRole('checkbox', { name: 'Keep picture and sound linked' })).toBeChecked();
+      await tools.getByRole('button', { name: 'Camera movement', exact: true }).click();
       await dialog.getByText('Clip framing', { exact: true }).click();
       await dialog.getByRole('spinbutton', { name: 'Crop left (%)' }).fill('10');
       await dialog.getByRole('spinbutton', { name: 'Crop left (%)' }).press('Tab');
       await dialog.getByRole('button', { name: 'Rotate picture' }).click();
       await page.getByRole('option', { name: '90° clockwise', exact: true }).click();
-      await dialog.getByRole('button', { name: 'Add object region' }).click();
+      await tools.getByRole('button', { name: 'Track a region', exact: true }).click();
+      await dialog.getByRole('button', { name: /Mark an object to track|Add object region/ }).click();
       await dialog.getByRole('button', { name: 'Correction shape' }).click();
       await page.getByRole('option', { name: 'Freehand outline' }).click();
       const overlay = dialog.getByLabel('Clip region overlay', { exact: true });
@@ -393,15 +411,21 @@ for (const kind of ['audio', 'video'] as const) {
     await expect(dialog).toHaveCount(0);
     await card.getByRole('button', { name: title }).click();
     await expect(dialog.getByLabel('Out (s)', { exact: true })).toHaveValue('1.5');
+    if (kind === 'audio') await dialog.getByRole('button', { name: 'Layer sounds', exact: true }).click();
     await expect(dialog.getByRole('button', { name: /^Entry ·/ })).toBeVisible();
     await expect(dialog.getByRole('button', { name: /^Middle passage ·/ })).toBeVisible();
     if (kind === 'video') {
+      await dialog
+        .getByRole('navigation', { name: 'Source guidance tools' })
+        .getByRole('button', { name: 'Camera movement' })
+        .click();
       await dialog.getByText('Clip framing', { exact: true }).click();
       await expect(dialog.getByRole('spinbutton', { name: 'Crop left (%)' })).toHaveValue('10');
       await expect(dialog.getByRole('button', { name: 'Rotate picture' })).toHaveText('90° clockwise');
     }
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     if (kind === 'video') {
+      await card.getByText('Source options', { exact: true }).click();
       await card.getByRole('button', { name: 'Create clip from stills' }).click();
       const sequence = page.getByRole('dialog', { name: 'Create clip from stills' });
       await sequence.getByRole('button', { name: 'Draw a frame' }).click();

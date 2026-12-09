@@ -5,6 +5,8 @@ import { ModiffFieldShell, ModiffInput, ModiffCheckbox, StudioButton } from '../
 import type { Recipe } from './types';
 import { sampleContour } from './sourceContour';
 import type { Point } from './types';
+import { ShotOverlay } from './VideoShotPlan';
+import { PerformerOverlay } from './VideoPerformer';
 export type Rect = [number, number, number, number];
 export type VideoRegion = ImportedRegion & {
   id: string;
@@ -12,6 +14,7 @@ export type VideoRegion = ImportedRegion & {
   role: 'edit' | 'protect';
   interpolate: boolean;
   followMotion?: boolean;
+  direction?: 'forward' | 'backward' | 'both';
   grow?: number;
   feather?: number;
   keys: { time: number; rect: Rect | null; contour?: number[] }[];
@@ -31,20 +34,26 @@ function rectAt(region: VideoRegion, time: number): number[] | null {
 }
 export function VideoRegions({
   children,
+  pictureAspect,
   recipe,
   change,
   time,
   pause,
   seek,
   motionAvailable,
+  tracking = false,
+  activeTool = '',
 }: {
   children: ReactNode;
+  pictureAspect: number;
   recipe: Recipe;
   change: (v: Recipe) => void;
   time: number;
   pause: () => void;
   seek: (n: number) => void;
   motionAvailable: boolean;
+  tracking?: boolean;
+  activeTool?: string;
 }) {
   const [drawing, setDrawing] = useState(false),
     [selected, setSelected] = useState('');
@@ -54,6 +63,8 @@ export function VideoRegions({
     start = useRef<[number, number] | null>(null);
   const regions = recipe.videoRegions ?? [],
     region = regions.find((r) => r.id === selected) ?? regions.find((r) => r.role === 'edit') ?? regions[0];
+  const showRegions = !activeTool || activeTool === 'track';
+  const showAnchors = !activeTool || activeTool === 'keyframes';
   const put = (next: VideoRegion) =>
     change({ ...recipe, videoRegions: regions.map((r) => (r.id === next.id ? next : r)) });
   const anchor = (rect: Rect | null, contour?: number[]) => {
@@ -106,14 +117,20 @@ export function VideoRegions({
   return (
     <>
       <div className="flex justify-center bg-modiff-bg">
-        <div className="relative inline-block max-w-full">
+        <div
+          className="relative w-full max-w-(--source-video-display-width)"
+          ref={(frame) => {
+            frame?.style.setProperty('--source-video-display-width', 42 * pictureAspect + 'vh');
+          }}
+        >
           {children}
           <svg
             viewBox="0 0 1000 1000"
             preserveAspectRatio="none"
             aria-label="Clip region overlay"
             className={
-              'absolute inset-0 h-full w-full ' + (drawing ? 'touch-none cursor-crosshair' : 'pointer-events-none')
+              'absolute inset-0 h-full w-full ' +
+              (drawing && showRegions ? 'touch-none cursor-crosshair' : 'pointer-events-none')
             }
             onPointerDown={(e) => {
               if (!drawing || !e.isPrimary || e.button !== 0) return;
@@ -152,12 +169,13 @@ export function VideoRegions({
               setDrawing(false);
             }}
           >
-            {regions.map((r) => {
-              const key = r.keys.find((k) => Math.abs(k.time - time) < 0.0001);
-              const current = r.followMotion ? (key?.contour ?? key?.rect) : rectAt(r, time);
-              return current ? shape(current, r.name, r.role === 'protect') : null;
-            })}
-            {draft && shape(draft, 'New anchor', false)}
+            {showRegions &&
+              regions.map((r) => {
+                const key = r.keys.find((k) => Math.abs(k.time - time) < 0.0001);
+                const current = r.followMotion ? (key?.contour ?? key?.rect) : rectAt(r, time);
+                return current ? shape(current, r.name, r.role === 'protect') : null;
+              })}
+            {showRegions && draft && shape(draft, 'New anchor', false)}
             {recipe.framing && (
               <rect
                 aria-label="Retained crop"
@@ -172,38 +190,49 @@ export function VideoRegions({
               />
             )}
           </svg>
+          <ShotOverlay activeTool={activeTool} recipe={recipe} change={change} time={time} />
+          {activeTool === 'performance' && <PerformerOverlay recipe={recipe} change={change} time={time} />}
         </div>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <StudioButton
-          onClick={() => {
-            const id = crypto.randomUUID();
-            setSelected(id);
-            pause();
-            setDrawing(true);
-            change({
-              ...recipe,
-              videoRegions: [
-                ...regions,
-                { id, name: 'Object ' + (regions.length + 1), role: 'edit', keys: [], interpolate: true },
-              ],
-            });
-          }}
-        >
-          Add object region
-        </StudioButton>
-        {region && (
+      {showRegions && (
+        <div className="flex flex-wrap gap-2">
           <StudioButton
             onClick={() => {
+              const id = crypto.randomUUID();
+              setSelected(id);
               pause();
-              setDrawing(!drawing);
+              setDrawing(true);
+              change({
+                ...recipe,
+                videoRegions: [
+                  ...regions,
+                  {
+                    id,
+                    name: 'Object ' + (regions.length + 1),
+                    role: 'edit',
+                    keys: [],
+                    interpolate: true,
+                    ...(tracking && motionAvailable ? { followMotion: true, interpolate: false } : {}),
+                  },
+                ],
+              });
             }}
           >
-            {drawing ? 'Cancel drawing' : 'Draw correction here'}
+            {tracking && motionAvailable ? 'Mark an object to track' : 'Add object region'}
           </StudioButton>
-        )}
-      </div>
-      {region && (
+          {region && (
+            <StudioButton
+              onClick={() => {
+                pause();
+                setDrawing(!drawing);
+              }}
+            >
+              {drawing ? 'Cancel drawing' : 'Draw correction here'}
+            </StudioButton>
+          )}
+        </div>
+      )}
+      {showRegions && region && (
         <div className="grid gap-2 rounded-modiff-panel border border-modiff-border p-2 sm:grid-cols-2">
           <Choice label="Object" value={region.id} values={regions.map((r) => [r.id, r.name])} change={setSelected} />
           <ImportedMask kind="video" region={region} change={(mask) => put({ ...region, ...mask })} />
@@ -238,6 +267,18 @@ export function VideoRegions({
             ]}
             change={(v) => put({ ...region, interpolate: v === 'interpolate', followMotion: v === 'motion' })}
           />
+          {region.followMotion && (
+            <Choice
+              label="Track direction"
+              value={region.direction ?? 'forward'}
+              values={[
+                ['forward', 'Forward from anchors'],
+                ['backward', 'Backward from anchors'],
+                ['both', 'Both directions'],
+              ]}
+              change={(direction) => put({ ...region, direction: direction as VideoRegion['direction'] })}
+            />
+          )}
           {region.followMotion && (
             <p className="text-sm text-modiff-subtle-text sm:col-span-2">
               Draw an anchor inside the selected range. Choose Preview edit to inspect the moving mask and any gaps.
@@ -288,16 +329,20 @@ export function VideoRegions({
         </div>
       )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <ModiffCheckbox
-          label="Output opening and closing frames"
-          checked={!!recipe.anchors}
-          onCheckedChange={(anchors) => change({ ...recipe, anchors })}
-        />
-        <ModiffCheckbox
-          label="Output outline video"
-          checked={!!recipe.videoOutline}
-          onCheckedChange={(videoOutline) => change({ ...recipe, videoOutline })}
-        />
+        {showAnchors && (
+          <ModiffCheckbox
+            label="Output opening and closing frames"
+            checked={!!recipe.anchors}
+            onCheckedChange={(anchors) => change({ ...recipe, anchors })}
+          />
+        )}
+        {showRegions && (
+          <ModiffCheckbox
+            label="Output outline video"
+            checked={!!recipe.videoOutline}
+            onCheckedChange={(videoOutline) => change({ ...recipe, videoOutline })}
+          />
+        )}
       </div>
     </>
   );

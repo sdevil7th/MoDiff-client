@@ -16,6 +16,9 @@ export type Stroke = {
 export type Region = import('./ImportedMask').ImportedRegion & {
   objectBox?: [Point, Point];
   objectMarks?: { point: Point; role: 'include' | 'exclude' }[];
+  prompt?: string;
+  negativePrompt?: string;
+  strength?: number;
   id: string;
   name: string;
   role: 'edit' | 'protect';
@@ -28,6 +31,27 @@ export function newEditRegion(count: number): Region {
 }
 export type RequestedOutput = 'mask' | 'guide' | 'first' | 'last';
 export type Recipe = {
+  editorTool?: string;
+  regionLayout?: boolean;
+  depth?: { file: string; low: number; high: number; invert: boolean };
+  poseSource?: string;
+  pose?: {
+    schema: 'coco18';
+    joints: [number, number, boolean][];
+    leftHand?: [number, number, boolean][];
+    rightHand?: [number, number, boolean][];
+    face?: [number, number, boolean][];
+  };
+  references?: { file: string; name: string }[];
+  controlStack?: {
+    file: string;
+    use?: 'guide' | 'depth' | 'pose';
+    name: string;
+    enabled: boolean;
+    strength: number;
+    start: number;
+    end: number;
+  }[];
   framing?: Partial<Record<'left' | 'right' | 'top' | 'bottom' | 'width' | 'height' | 'rotation', number>> & {
     fit?: 'contain' | 'cover';
   };
@@ -36,8 +60,16 @@ export type Recipe = {
   expand?: Partial<Record<'left' | 'right' | 'top' | 'bottom', number>>;
   guideSource?: string;
   soundLayers?: import('./AudioLayers').SoundLayer[];
+  audioGuidance?: import('./audioGuidanceTypes').AudioGuidanceRecipe;
   videoRegions?: import('./VideoRegions').VideoRegion[];
   videoOutline?: boolean;
+  videoReferenceTimes?: number[];
+  cameraKeys?: import('./VideoShotPlan').PlanPoint[];
+  subjectPath?: import('./VideoShotPlan').PlanPoint[];
+  subjectName?: string;
+  speechGuide?: import('./VideoShotPlan').DrivingSpeech;
+  performanceClips?: Partial<Record<'pose' | 'face', string>>;
+  performerKeys?: import('./VideoPerformer').PerformerKey[];
   anchors?: boolean;
   version: 1;
   kind: Kind;
@@ -113,6 +145,7 @@ export function prepareRequestedOutput(recipe: Recipe, output?: RequestedOutput)
 }
 export type EditorProps = { source: string | null; recipe: Recipe; change: (recipe: Recipe) => void };
 export type Revision = {
+  referenceSamples?: { requested: number; time: number; sourceTime: number }[];
   motionReview?: { name: string; time: number; sourceTime: number; reason: string }[];
   outputs?: Record<string, string>;
   source: string | null;

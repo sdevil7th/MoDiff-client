@@ -39,14 +39,17 @@ test('a sketch can replace or extend the shipped architecture source without cha
   expect(original.wires.length).toBeGreaterThan(0);
   await card.getByRole('button', { name: 'Edit image and guides' }).click();
   const editor = page.getByRole('dialog', { name: 'Edit image and guides' });
-  await editor.getByRole('button', { name: 'Create outline' }).click();
-  await expect(editor.getByAltText('Structure guide')).toBeVisible();
-  await editor.getByAltText('Structure guide').evaluate((img: HTMLImageElement) => img.decode());
+  await editor.getByRole('button', { name: 'Create an outline', exact: true }).click();
+  await expect(editor.getByRole('img', { name: 'Outline comparison' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('architecture-outline.png') });
   await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(await read()).toEqual(original);
   const sketch = page.getByRole('dialog', { name: 'Draw sketch' });
-  const draw = () => card.getByRole('button', { name: 'Draw sketch' }).click();
+  const draw = async () => {
+    const action = card.getByRole('button', { name: 'Draw sketch' });
+    if (!(await action.isVisible())) await card.getByText('Source options', { exact: true }).click();
+    await action.click();
+  };
   await draw();
   await expect(sketch.getByAltText('Source pixels')).toBeVisible();
   const sourcePixels = sketch.getByAltText('Source pixels');
@@ -90,8 +93,8 @@ test('a sketch can replace or extend the shipped architecture source without cha
   await expect(card.getByRole('button', { name: 'Edit image and guides · 1', exact: true })).toBeVisible();
   expect(await read()).toEqual(replaced);
   await card.getByRole('button', { name: 'Edit image and guides · 1', exact: true }).click();
-  await editor.getByRole('button', { name: 'Create outline' }).click();
-  await expect(editor.getByAltText('Structure guide')).toBeVisible();
+  await editor.getByRole('button', { name: 'Create an outline', exact: true }).click();
+  await expect(editor.getByRole('img', { name: 'Outline comparison' })).toBeVisible();
   await expect(editor.getByText(/each image needs a guide/i)).toBeVisible();
   await editor.getByRole('button', { name: 'Cancel', exact: true }).click();
   expect(await read()).toEqual(replaced);

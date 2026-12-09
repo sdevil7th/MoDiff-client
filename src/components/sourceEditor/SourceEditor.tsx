@@ -10,6 +10,10 @@ import { RecordAudio } from './RecordAudio';
 import { ReviewedClip } from './ReviewedClip';
 import { StillSequence } from './StillSequence';
 import { Choice } from './Fields';
+import { AudioGuidePreviews } from './AudioGuidance';
+import { sourceTools } from './sourceTools';
+import { useFlowStore } from '../../stores/useFlowStore';
+import { sourceDestinations, type SourceDestination } from './sourceDestinations';
 import {
   newRecipe,
   prepareRequestedOutput,
@@ -25,6 +29,8 @@ export default function SourceEditor({
   requestedOutput,
   sourceFiles,
   allowAdditionalImages,
+  owner,
+  receivingLabel,
   onClose,
   onApply,
 }: {
@@ -33,15 +39,37 @@ export default function SourceEditor({
   requestedOutput?: RequestedOutput;
   sourceFiles?: string[];
   allowAdditionalImages?: boolean;
+  owner?: string;
+  receivingLabel?: string;
   onClose: () => void;
-  onApply: (file: string, revision?: Revision, sketchIndex?: number) => void;
+  onApply: (file: string, revision?: Revision, sketchIndex?: number, destination?: SourceDestination) => void;
 }) {
   const [context] = useState(captureWorkflowOperationContext);
+  const [activeTool, selectTool] = useState<string>(() => {
+    if (kind === 'image') return requestedOutput === 'mask' ? 'mask' : file ? 'outline' : 'paint';
+    if (kind === 'video')
+      return !file ? 'stills' : requestedOutput === 'first' || requestedOutput === 'last' ? 'keyframes' : 'track';
+    return 'audio-stems';
+  });
   const sketchTargets = kind === 'image' && !file ? (sourceFiles ?? []) : [];
   const [sketchIndex, setSketchIndex] = useState<number | undefined>(() =>
     sketchTargets.length === 1 ? 0 : undefined,
   );
   const [source, setSource] = useState(file);
+  const [initialGraph] = useState(() => {
+    const { nodes, edges } = useFlowStore.getState();
+    return { nodes, edges };
+  });
+  const [destinationId, setDestinationId] = useState('');
+  function chooseTool(next: string) {
+    selectTool(next);
+    setDestinationId('');
+    const requested = next === 'mask' || next === 'regional-prompt' ? 'mask' : next === 'outline' ? 'guide' : undefined;
+    if (requested && kind === 'image') {
+      const prepared = prepareRequestedOutput(recipe, requested);
+      if (prepared !== recipe) change(prepared);
+    }
+  }
   const [recipe, setRecipe] = useState<Recipe>(() =>
     prepareRequestedOutput(
       {
@@ -52,6 +80,8 @@ export default function SourceEditor({
     ),
   );
   const [drawingFrame, setDrawingFrame] = useState(false);
+  const destinations = sourceDestinations(initialGraph, owner, activeTool, recipe);
+  const destination = destinations.find((candidate) => candidate.id === destinationId);
   const [sequencePreview, setSequencePreview] = useState<{ key: string; path: string } | null>(null);
   const sequenceKey = (r: Recipe) => JSON.stringify([r.fps, r.stills]);
   const [past, setPast] = useState<Recipe[]>([]),
@@ -79,6 +109,15 @@ export default function SourceEditor({
           defaults.width = 768;
           setRecipe(prepareRequestedOutput({ ...defaults, ...revision.recipe }, requestedOutput));
           setSource(revision.source);
+          if (!requestedOutput) {
+            const savedTool = revision.recipe.editorTool;
+            if (
+              savedTool &&
+              Object.values(sourceTools[kind]).some((group) => Object.prototype.hasOwnProperty.call(group, savedTool))
+            )
+              selectTool(savedTool);
+            else if (revision.recipe.stills) selectTool('stills');
+          }
           if (revision.recipe.stills && revision.source)
             setSequencePreview({ key: sequenceKey(revision.recipe), path: revision.source });
           setReady(true);
@@ -96,7 +135,18 @@ export default function SourceEditor({
   function commit(next: string, revision?: Revision) {
     if (cancel.current?.signal.aborted) return;
     assertWorkflowOperationContext(context, { includeForm: false });
-    onApply(next, revision, sketchIndex);
+    if (
+      destinationId &&
+      (!destination ||
+        destination.bindings.some((binding) => !revision?.outputs?.[binding.artifact]) ||
+        !sourceDestinations(useFlowStore.getState(), owner, activeTool, recipe).some(
+          (candidate) => candidate.id === destination.id,
+        ))
+    )
+      throw new Error(
+        'The selected connection or guide is unavailable. Check the source and destination before applying.',
+      );
+    onApply(next, revision, sketchIndex, destination);
     onClose();
   }
   async function apply(listen = false) {
@@ -112,7 +162,7 @@ export default function SourceEditor({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: cancel.current?.signal,
-        body: JSON.stringify({ source, recipe }),
+        body: JSON.stringify({ source, recipe: { ...recipe, editorTool: activeTool } }),
         timeoutMs: 330000,
       });
       if (!cancel.current?.signal.aborted) {
@@ -152,10 +202,27 @@ export default function SourceEditor({
       open
       title={title}
       onClose={onClose}
-      panelClassName="max-w-5xl"
+      panelClassName={kind === 'record' ? 'max-w-lg' : 'max-w-[80rem]'}
       testId="source-editor"
       footer={
         <>
+          {kind !== 'record' && (
+            <div className="mr-auto min-w-0 self-center text-sm text-modiff-subtle-text">
+              {destinations.length ? (
+                <Choice
+                  label="Apply to"
+                  value={destinationId}
+                  change={setDestinationId}
+                  values={[
+                    ['', 'Keep on this source'],
+                    ...destinations.map((d) => [d.id, d.label] as [string, string]),
+                  ]}
+                />
+              ) : (
+                receivingLabel || 'Apply saves an editable revision on this source.'
+              )}
+            </div>
+          )}
           <StudioButton onClick={onClose}>Cancel</StudioButton>
           {kind !== 'record' && (
             <>
@@ -202,12 +269,15 @@ export default function SourceEditor({
           {kind === 'video' ? (
             <ReviewedClip revision={audition.revision} />
           ) : (
-            <audio
-              aria-label="Edited result"
-              controls
-              className="w-full"
-              src={config.serverAddress + '/file?file=' + encodeURIComponent(audition.revision.file)}
-            />
+            <>
+              <audio
+                aria-label="Edited result"
+                controls
+                className="w-full"
+                src={config.serverAddress + '/file?file=' + encodeURIComponent(audition.revision.file)}
+              />
+              <AudioGuidePreviews revision={audition.revision} />
+            </>
           )}
           {audition.revision.levels?.map((l, i) => (
             <p key={i}>
@@ -221,74 +291,138 @@ export default function SourceEditor({
         </section>
       )}
       {ready && (
-        <fieldset disabled={busy} className="min-w-0">
-          {sketchTargets.length > 0 && (
-            <div className="mb-3 min-w-0">
-              {allowAdditionalImages ? (
+        <fieldset
+          disabled={busy}
+          className={kind === 'record' ? 'min-w-0' : 'grid min-w-0 gap-4 lg:grid-cols-[10.5rem_minmax(0,1fr)]'}
+        >
+          {kind !== 'record' && (
+            <nav aria-label="Source guidance tools" className="min-w-0 lg:border-r lg:border-modiff-border lg:pr-3">
+              <div className="lg:hidden">
                 <Choice
-                  label="Sketch destination"
-                  value={sketchIndex === undefined ? 'add' : String(sketchIndex)}
-                  values={[
-                    ...sketchTargets.map((name, index): [string, string] => [
-                      String(index),
-                      `Replace image ${index + 1} · ${name.split(/[/\\]/).pop()}`,
-                    ]),
-                    ['add', 'Add another image'],
-                  ]}
-                  change={(value) => setSketchIndex(value === 'add' ? undefined : Number(value))}
+                  label="Guidance tool"
+                  value={activeTool}
+                  values={Object.values(sourceTools[kind]).flatMap(
+                    (group) => Object.entries(group) as [string, string][],
+                  )}
+                  change={chooseTool}
                 />
-              ) : (
-                <p className="break-all text-sm text-modiff-subtle-text">Replaces {sketchTargets[0]}</p>
-              )}
-            </div>
+              </div>
+              <div className="hidden space-y-4 lg:block">
+                {Object.entries(sourceTools[kind]).map(([group, entries]) => (
+                  <div key={group}>
+                    <h3 className="mb-1 px-2 text-xs font-semibold uppercase tracking-wide text-modiff-subtle-text">
+                      {group}
+                    </h3>
+                    {(Object.entries(entries) as [string, string][]).map(([id, label]) => (
+                      <StudioButton
+                        align="left"
+                        fullWidth
+                        tone="ghost"
+                        key={id}
+                        type="button"
+                        aria-pressed={activeTool === id}
+                        className="px-2 py-1.5 aria-pressed:bg-modiff-panel aria-pressed:font-semibold aria-pressed:text-hf-yellow"
+                        onClick={() => chooseTool(id)}
+                      >
+                        {label}
+                      </StudioButton>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </nav>
           )}
-          {kind === 'record' ? (
-            <RecordAudio
-              keep={async (f) => {
-                const [path] = await uploadBackendFile(f, 'audio', cancel.current?.signal);
-                if (!path) throw new Error('No recording saved.');
-                commit(path);
-              }}
-            />
-          ) : kind === 'image' ? (
-            <ImageEditor
-              source={source}
-              recipe={recipe}
-              change={change}
-              initialTool={requestedOutput === 'mask' ? 'region' : requestedOutput === 'guide' ? 'guide' : undefined}
-              sourceImageCount={
-                sourceFiles &&
-                (sketchTargets.length && allowAdditionalImages && sketchIndex === undefined
-                  ? sourceFiles.length + 1
-                  : sourceFiles.length)
-              }
-            />
-          ) : recipe.stills ? (
-            <>
-              <StillSequence recipe={recipe} change={change} draw={() => setDrawingFrame(true)} />
-              {drawingFrame && (
-                <SourceEditor
-                  kind="image"
-                  file={null}
-                  onClose={() => setDrawingFrame(false)}
-                  onApply={(path) => {
-                    change({
-                      ...recipe,
-                      stills: [
-                        ...recipe.stills!,
-                        { file: path, frames: recipe.fps ?? 24, name: 'Sketch ' + (recipe.stills!.length + 1) },
-                      ],
-                    });
-                  }}
-                />
-              )}
-              {sequencePreview?.key === sequenceKey(recipe) && (
-                <TimedEditor source={sequencePreview.path} recipe={recipe} change={change} />
-              )}
-            </>
-          ) : (
-            <TimedEditor source={source} recipe={recipe} change={change} />
-          )}
+          <div className="min-w-0">
+            {sketchTargets.length > 0 && (
+              <div className="mb-3 min-w-0">
+                {allowAdditionalImages ? (
+                  <Choice
+                    label="Sketch destination"
+                    value={sketchIndex === undefined ? 'add' : String(sketchIndex)}
+                    values={[
+                      ...sketchTargets.map((name, index): [string, string] => [
+                        String(index),
+                        `Replace image ${index + 1} · ${name.split(/[/\\]/).pop()}`,
+                      ]),
+                      ['add', 'Add another image'],
+                    ]}
+                    change={(value) => setSketchIndex(value === 'add' ? undefined : Number(value))}
+                  />
+                ) : (
+                  <p className="break-all text-sm text-modiff-subtle-text">Replaces {sketchTargets[0]}</p>
+                )}
+              </div>
+            )}
+            {kind === 'record' ? (
+              <RecordAudio
+                keep={async (f) => {
+                  const [path] = await uploadBackendFile(f, 'audio', cancel.current?.signal);
+                  if (!path) throw new Error('No recording saved.');
+                  commit(path);
+                }}
+              />
+            ) : kind === 'image' ? (
+              <ImageEditor
+                onDepthWorkflowOpened={onClose}
+                activeTool={activeTool}
+                source={source}
+                recipe={recipe}
+                change={change}
+                initialTool={requestedOutput === 'mask' ? 'region' : requestedOutput === 'guide' ? 'guide' : undefined}
+                sourceImageCount={
+                  sourceFiles &&
+                  (sketchTargets.length && allowAdditionalImages && sketchIndex === undefined
+                    ? sourceFiles.length + 1
+                    : sourceFiles.length)
+                }
+              />
+            ) : kind === 'video' && (activeTool === 'stills' || (recipe.stills && !sequencePreview)) ? (
+              <>
+                {activeTool === 'stills' && !recipe.stills && source ? (
+                  <StudioButton onClick={() => change({ ...recipe, stills: [], fps: recipe.fps ?? 24 })}>
+                    Start a sequence from stills
+                  </StudioButton>
+                ) : (
+                  <StillSequence recipe={recipe} change={change} draw={() => setDrawingFrame(true)} />
+                )}
+                {drawingFrame && (
+                  <SourceEditor
+                    kind="image"
+                    file={null}
+                    onClose={() => setDrawingFrame(false)}
+                    onApply={(path) => {
+                      change({
+                        ...recipe,
+                        stills: [
+                          ...recipe.stills!,
+                          { file: path, frames: recipe.fps ?? 24, name: 'Sketch ' + (recipe.stills!.length + 1) },
+                        ],
+                      });
+                    }}
+                  />
+                )}
+                {sequencePreview?.key === sequenceKey(recipe) && (
+                  <TimedEditor
+                    owner={owner}
+                    destination={destination?.bindings[0]?.target}
+                    activeTool={activeTool}
+                    source={sequencePreview.path}
+                    recipe={recipe}
+                    change={change}
+                  />
+                )}
+              </>
+            ) : (
+              <TimedEditor
+                owner={owner}
+                destination={destination?.bindings[0]?.target}
+                activeTool={activeTool}
+                source={sequencePreview?.key === sequenceKey(recipe) ? sequencePreview.path : source}
+                recipe={recipe}
+                change={change}
+              />
+            )}
+          </div>
         </fieldset>
       )}
     </ModiffDialog>

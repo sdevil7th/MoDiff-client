@@ -5,13 +5,15 @@ import { useUpdateNodeInternals } from '@xyflow/react';
 
 import { FieldProps } from '../components/NodeContent';
 
-import { FolderOpen, X } from 'lucide-react';
+import { FolderOpen, Pencil, X } from 'lucide-react';
 import config from '../../app.config';
 import { isSourceFileField } from '../components/sourceEditor/sourceField';
+import { SourceCardPreview } from '../components/sourceEditor/SourceCardPreview';
 import { useSettingsStore } from '../stores/useSettingsStore';
+import { useFlowStore } from '../stores/useFlowStore';
 import InputField from './InputField';
 import { SourceVideoPlayer } from './SourceVideoPlayer';
-import { FieldFrame, FileDropFrame, StudioButton } from '../ui';
+import { FieldFrame, FileDropFrame, ModiffDisclosure, StudioButton } from '../ui';
 import { uploadBackendFile } from '../utils/backendUpload';
 import fieldAction from '../utils/fieldAction';
 import { GraphControlInput, GraphIconButton } from '../ui/GraphControls';
@@ -233,12 +235,17 @@ export default function FileBrowserField(props: FieldProps) {
                   }}
                 />
               ))
-            : fieldValue.map((file: string, index: number) => (
+            : currentValues.filter(Boolean).map((file: string, index: number) => (
                 <div
                   key={index}
-                  className="flex-grow break-all rounded-modiff-compact bg-modiff-bg px-2 py-1 text-sm text-modiff-subtle-text"
+                  title={file}
+                  className="min-w-0 flex-grow truncate rounded-modiff-compact bg-modiff-bg px-2 py-1 text-sm text-modiff-subtle-text"
                 >
-                  {file}
+                  {sourceTools && file.startsWith('@data/source-edits/')
+                    ? 'Edited ' + (mediaKindForPath(file) ?? 'file')
+                    : sourceTools
+                      ? file.split(/[/\\]/).pop()
+                      : file}
                 </div>
               ))}
         </div>
@@ -301,55 +308,57 @@ export default function FileBrowserField(props: FieldProps) {
         {displayValue.length > 0 ? (
           displayValue.map(({ file, kind }, index) => (
             <div key={index} className="relative min-w-0">
-              {kind === 'image' ? (
-                <img
-                  // Reserve the same frame before and after the image loads.
-                  // A portrait or multi-image input must not grow into nearby stages.
-                  className="mx-auto block aspect-video w-[360px] max-w-full object-contain"
-                  src={imagePreviewUrl(file)}
-                  alt={file}
-                  onLoad={handleMediaLoad}
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).src = MEDIA_PLACEHOLDER_DATA_URL;
-                  }}
-                />
-              ) : kind === 'video' ? (
-                inlinePlayer(
-                  'video',
-                  file,
-                  <SourceVideoPlayer
-                    // Reserve the same bounded frame before and after metadata arrives.
-                    // Intrinsic video dimensions must not resize an already arranged node.
-                    className="pointer-events-auto mx-auto block aspect-video w-[360px] max-w-full object-contain"
-                    src={videoPreviewUrl(file)}
-                    selectedFile={file}
-                    controls
-                    onClick={(e) => {
-                      e.stopPropagation();
-                    }}
-                    onLoadedData={(e) => {
-                      (e.currentTarget as HTMLVideoElement).poster = '';
-                      handleMediaLoad();
-                    }}
+              <SourceCardPreview enabled={sourceTools && !isUrl(file)} file={file} kind={kind}>
+                {kind === 'image' ? (
+                  <img
+                    // Reserve the same frame before and after the image loads.
+                    // A portrait or multi-image input must not grow into nearby stages.
+                    className="mx-auto block aspect-video w-[360px] max-w-full object-contain"
+                    src={imagePreviewUrl(file)}
+                    alt={file}
+                    onLoad={handleMediaLoad}
                     onError={(e) => {
-                      (e.currentTarget as HTMLVideoElement).poster = MEDIA_PLACEHOLDER_DATA_URL;
+                      (e.currentTarget as HTMLImageElement).src = MEDIA_PLACEHOLDER_DATA_URL;
                     }}
-                  />,
-                )
-              ) : (
-                inlinePlayer(
-                  'audio',
-                  file,
-                  <audio
-                    className="pointer-events-auto mx-auto block w-full min-w-0 max-w-80"
-                    src={audioPreviewUrl(file)}
-                    controls
-                    preload="metadata"
-                    onClick={(event) => event.stopPropagation()}
-                    onLoadedMetadata={handleMediaLoad}
-                  />,
-                )
-              )}
+                  />
+                ) : kind === 'video' ? (
+                  inlinePlayer(
+                    'video',
+                    file,
+                    <SourceVideoPlayer
+                      // Reserve the same bounded frame before and after metadata arrives.
+                      // Intrinsic video dimensions must not resize an already arranged node.
+                      className="pointer-events-auto mx-auto block aspect-video w-[360px] max-w-full object-contain"
+                      src={videoPreviewUrl(file)}
+                      selectedFile={file}
+                      controls
+                      onClick={(e) => {
+                        e.stopPropagation();
+                      }}
+                      onLoadedData={(e) => {
+                        (e.currentTarget as HTMLVideoElement).poster = '';
+                        handleMediaLoad();
+                      }}
+                      onError={(e) => {
+                        (e.currentTarget as HTMLVideoElement).poster = MEDIA_PLACEHOLDER_DATA_URL;
+                      }}
+                    />,
+                  )
+                ) : (
+                  inlinePlayer(
+                    'audio',
+                    file,
+                    <audio
+                      className="pointer-events-auto mx-auto block w-full min-w-0 max-w-80"
+                      src={audioPreviewUrl(file)}
+                      controls
+                      preload="metadata"
+                      onClick={(event) => event.stopPropagation()}
+                      onLoadedMetadata={handleMediaLoad}
+                    />,
+                  )
+                )}
+              </SourceCardPreview>
               <GraphIconButton
                 label="Remove media"
                 onClick={(e) => {
@@ -367,52 +376,63 @@ export default function FileBrowserField(props: FieldProps) {
         )}
       </FileDropFrame>
       {sourceTools && (
-        <div className="flex w-full flex-wrap gap-1 pt-1">
+        <div className="flex w-full flex-wrap items-center gap-1.5 pt-2">
           {displayValue.map(({ file, kind }, index) => {
             if (isUrl(file)) return null;
             const title = kind === 'image' ? 'Edit image and guides' : kind === 'video' ? 'Edit clip' : 'Edit audio';
             return (
-              <StudioButton key={file} disabled={props.disabled} onClick={() => editSource(kind, file)}>
+              <StudioButton key={file} tone="primary" disabled={props.disabled} onClick={() => editSource(kind, file)}>
+                <Pencil size={14} aria-hidden />
                 {title}
                 {displayValue.length > 1 ? ' · ' + (index + 1) : ''}
               </StudioButton>
             );
           })}
-          {allowImages && (
-            <StudioButton disabled={props.disabled} onClick={() => editSource('image')}>
-              Draw sketch
-            </StudioButton>
-          )}
-          {allowAudio && (
-            <StudioButton disabled={props.disabled} onClick={() => editSource('record')}>
-              Record audio
-            </StudioButton>
-          )}
-          {allowVideos && (
-            <StudioButton disabled={props.disabled} onClick={() => editSource('video')}>
-              Create clip from stills
-            </StudioButton>
-          )}
-          <Suspense fallback={null}>
-            <SourceBackup
-              kinds={allowedMediaKinds}
-              files={currentValues}
-              disabled={props.disabled}
-              restore={(path, previous) => {
-                if (
-                  latestProps.current.disabled ||
-                  JSON.stringify(currentValuesRef.current) !== JSON.stringify(previous)
-                )
-                  throw new Error('The source changed. Open the backup again on the current source.');
-                const next =
-                  multiple && mediaKindForPath(path) === 'image'
-                    ? [...new Set([...previous.filter(Boolean), path])]
-                    : [path];
-                props.updateStore(props.fieldKey, next);
-                updateNodeInternals(props.nodeId);
-              }}
-            />
-          </Suspense>
+          <ModiffDisclosure
+            key={displayValue.length ? 'has-media' : 'empty'}
+            label="Source options"
+            defaultOpen={displayValue.length === 0}
+            unmount={false}
+            className="min-w-0 text-sm text-modiff-subtle-text"
+          >
+            <div className="flex flex-wrap items-center gap-1.5 py-1">
+              {allowImages && (
+                <StudioButton disabled={props.disabled} onClick={() => editSource('image')}>
+                  Draw sketch
+                </StudioButton>
+              )}
+              {allowAudio && (
+                <StudioButton disabled={props.disabled} onClick={() => editSource('record')}>
+                  Record audio
+                </StudioButton>
+              )}
+              {allowVideos && (
+                <StudioButton disabled={props.disabled} onClick={() => editSource('video')}>
+                  Create clip from stills
+                </StudioButton>
+              )}
+              <Suspense fallback={null}>
+                <SourceBackup
+                  kinds={allowedMediaKinds}
+                  files={currentValues}
+                  disabled={props.disabled}
+                  restore={(path, previous) => {
+                    if (
+                      latestProps.current.disabled ||
+                      JSON.stringify(currentValuesRef.current) !== JSON.stringify(previous)
+                    )
+                      throw new Error('The source changed. Open the backup again on the current source.');
+                    const next =
+                      multiple && mediaKindForPath(path) === 'image'
+                        ? [...new Set([...previous.filter(Boolean), path])]
+                        : [path];
+                    props.updateStore(props.fieldKey, next);
+                    updateNodeInternals(props.nodeId);
+                  }}
+                />
+              </Suspense>
+            </div>
+          </ModiffDisclosure>
         </div>
       )}
       {edit && (
@@ -420,11 +440,12 @@ export default function FileBrowserField(props: FieldProps) {
           <SourceEditor
             key={JSON.stringify([props.nodeId, props.fieldKey, edit.kind, edit.file])}
             kind={edit.kind}
+            owner={props.nodeId}
             file={edit.file}
             sourceFiles={currentValues.filter(Boolean)}
             allowAdditionalImages={multiple}
             onClose={() => setEdit(null)}
-            onApply={(path, _revision, sketchIndex) => {
+            onApply={(path, _revision, sketchIndex, destination) => {
               if (latestProps.current.disabled || edit.snapshot !== JSON.stringify(currentValuesRef.current))
                 throw new Error('The source changed. Reopen the editor to apply an edit.');
               const selected = currentValuesRef.current.filter(Boolean);
@@ -432,7 +453,40 @@ export default function FileBrowserField(props: FieldProps) {
               if (edit.file) next = selected.map((value) => (value === edit.file ? path : value));
               else if (sketchIndex !== undefined) next = selected.map((value, i) => (i === sketchIndex ? path : value));
               else if (multiple && edit.kind === 'image') next = [...selected, path];
-              props.updateStore(props.fieldKey, next);
+              const state = useFlowStore.getState();
+              if (destination) {
+                state.withHistory('Apply source and connections', () => {
+                  try {
+                    props.updateStore(props.fieldKey, next);
+                    for (const binding of destination.bindings) {
+                      const connection = {
+                        source: props.nodeId,
+                        sourceHandle: binding.output,
+                        target: binding.target,
+                        targetHandle: binding.input,
+                      };
+                      if (binding.wire) {
+                        if (binding.wire.sourceHandle !== binding.output) state.onReconnect(binding.wire, connection);
+                      } else state.onConnect(connection);
+                      if (
+                        !useFlowStore
+                          .getState()
+                          .edges.some(
+                            (e) =>
+                              e.source === connection.source &&
+                              e.sourceHandle === connection.sourceHandle &&
+                              e.target === connection.target &&
+                              e.targetHandle === connection.targetHandle,
+                          )
+                      )
+                        throw new Error('The destination could not accept this guide.');
+                    }
+                  } catch (error) {
+                    useFlowStore.setState({ nodes: state.nodes, edges: state.edges });
+                    throw error;
+                  }
+                });
+              } else props.updateStore(props.fieldKey, next);
               updateNodeInternals(props.nodeId);
             }}
           />
