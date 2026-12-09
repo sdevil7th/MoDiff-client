@@ -4555,13 +4555,12 @@ export const STUDIO_AUTO_MODEL_REQUIREMENTS = {
   DDPMPipeline: {
     modelType: 'DDPMPipeline',
     supportedModes: ['unconditional_image'],
-    autoStatus: 'manual_only',
-    minimum: 'CPU with the pinned snapshot.',
+    autoStatus: 'auto_ready',
+    minimum: 'Auto requires Apple Silicon with 16 GiB of unified memory and the pinned checkpoint.',
     recommended: 'Use the reviewed float32 profile.',
     qualityDefaults: '32x32, 1000 steps, batch 1.',
     artifacts: [DDPM_CIFAR10_REPO],
-    notes: 'Bounded local execution passed.',
-    manualOnlyReason: 'Remote output and Gallery qualification pending.',
+    notes: 'Samples an image without a text prompt. Auto uses resident float32 on Metal.',
   },
   DDIMPipeline: {
     modelType: 'DDIMPipeline',

@@ -99,14 +99,44 @@ function countRecipeStatus(recipes) {
   };
 }
 
+// The approved Old Town Cat template uses SSD group offload. Only its
+// unmeasured fully resident alternative is outside this release's claims.
+function isDeferredPlacement(recipe) {
+  return (
+    recipe.modelType === 'MiniMaxH3ImageModularPipeline' &&
+    recipe.dtype === 'bfloat16' &&
+    recipe.quantizationMode === 'none' &&
+    recipe.offloadMode === 'none' &&
+    recipe.templates?.length === 1 &&
+    recipe.templates[0] === 'minimax_h3_image_old_town_cat'
+  );
+}
+
+export function releaseResourceRecipesQualified(report) {
+  if (report?.status === 'complete') return true;
+  if (report?.status !== 'incomplete' || !Array.isArray(report.recipes)) return false;
+  const { required, qualified, missing } = report.coverage ?? {};
+  const pending = report.recipes.filter((row) => row.status !== 'qualified');
+  return (
+    required === report.recipes.length &&
+    qualified === required - 1 &&
+    missing === 1 &&
+    pending.length === 1 &&
+    pending[0].status === 'missing' &&
+    pending[0].releaseLane === 'deferred' &&
+    isDeferredPlacement(pending[0])
+  );
+}
+
 export function classifyResourceRecipeReleaseLanes(recipes, releaseEligibleTemplateIds) {
   const eligibleIds =
     releaseEligibleTemplateIds instanceof Set ? releaseEligibleTemplateIds : new Set(releaseEligibleTemplateIds ?? []);
   const classified = recipes.map((recipe) => ({
     ...recipe,
-    releaseLane: (recipe.templates ?? []).some((templateId) => eligibleIds.has(templateId))
-      ? 'release_eligible'
-      : 'deferred',
+    releaseLane:
+      !isDeferredPlacement(recipe) && (recipe.templates ?? []).some((templateId) => eligibleIds.has(templateId))
+        ? 'release_eligible'
+        : 'deferred',
   }));
   return {
     recipes: classified,

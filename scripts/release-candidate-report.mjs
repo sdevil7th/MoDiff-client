@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { evaluateSupportedProfileCoverage } from './release-qualification-policy.mjs';
+import { evaluateSupportedProfileCoverage, releaseResourceRecipesQualified } from './release-qualification-policy.mjs';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const CLIENT_ROOT = resolve(SCRIPT_DIR, '..');
@@ -148,7 +148,7 @@ const gates = {
   workflowsEligible: incompleteWorkflows.length === 0,
   qualificationReceiptsComplete:
     contract.coverage?.completeQualificationReceiptCount === contract.coverage?.templateCount,
-  resourceRecipesQualified: resourceQualification?.status === 'complete',
+  resourceRecipesQualified: releaseResourceRecipesQualified(resourceQualification),
   supportedProfileDeclared: hardwareCoverage.hasSupportedProfile,
   supportedProfilesPhysicallyQualified: hardwareCoverage.allSupportedProfilesQualified,
 };

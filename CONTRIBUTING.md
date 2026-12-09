@@ -546,6 +546,12 @@ execution with that prompt or file and needs a reviewed recipe to bind it for
 release. Native-resolution DDIM, DDPM, and Consistency samples are technical
 canaries under the project's model review policy.
 
+The Windows and Linux release includes the saved Old Town Cat recipe with
+MiniMax H3 Image in BF16 using SSD group offload. Its separate fully resident
+BF16 configuration is deferred. The resource report retains that configuration
+as missing. If any other required configuration lacks evidence, the candidate
+remains blocked. A fully resident claim will require its own measured run.
+
 The SD1.5 Inpaint path accepts a separate native PNG descriptor with original
 source and mask uploads. The reader verifies that the two distinct Load nodes
 produced the recorded RGB source and grayscale mask and that those exact pixels
