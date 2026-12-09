@@ -86,7 +86,11 @@ export function applyRunCorrelationHints(
       viewport: liveGraph.viewport,
     } as unknown as JsonObject);
   const workflowSnapshot = options.formSnapshot
-    ? ({ ...baseWorkflowSnapshot, studioForm: options.formSnapshot } as unknown as JsonObject)
+    ? ({
+        ...baseWorkflowSnapshot,
+        studioForm: options.formSnapshot,
+        selectedMode: options.formSnapshot.mode,
+      } as unknown as JsonObject)
     : baseWorkflowSnapshot;
 
   return {

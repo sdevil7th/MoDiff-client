@@ -58,6 +58,8 @@ import {
   adoptManagedWorkflowGraph,
   inferStudioFormFromWorkflow,
   restoreReviewedDirectImageModelType,
+  fixedImageWorkflowForm,
+  fixedImageSnapshotForm,
 } from '../studio/workflowInference';
 import { createLatestRequestGate, formatRequestError, requestBlob } from '../utils/requestJson';
 import { createPageCheckpointStorage } from '../utils/checkpointStorage';
@@ -354,7 +356,7 @@ function preservePinnedAutoFormValues(
   return preserved as StudioFormState;
 }
 
-function currentGraphSnapshot(): StudioGraphSnapshot {
+function currentGraphSnapshot() {
   const flow = useFlowStore.getState().toObject();
   return cloneJson({
     nodes: retainedBlockNodes(flow.nodes, useStudioStore.getState().activeWorkflowTabId),
@@ -376,13 +378,14 @@ function currentWorkflowSnapshot(
   >,
 ): WorkflowTabSnapshot {
   const graph = currentGraphSnapshot();
+  const form = fixedImageWorkflowForm(graph.nodes, graph.edges, state.form) ?? state.form;
   return {
     nodes: graph.nodes,
     edges: graph.edges,
     viewport: graph.viewport,
-    studioForm: cloneJson(state.form),
+    studioForm: cloneJson(form),
     studioGraphBinding: state.graphBinding ? cloneJson(state.graphBinding) : null,
-    selectedMode: state.selectedMode,
+    selectedMode: form !== state.form ? form.mode : state.selectedMode,
     activeTemplateId: state.activeTemplateId,
     sourceOutputId: state.sourceOutputId,
     pinnedGraphInputIds: cloneJson(state.pinnedGraphInputIds),
@@ -621,8 +624,7 @@ function normalizeWorkflowSnapshot(
           modelType: activeTemplate.modelType,
         }
       : rawPersistedGraphBinding;
-  const shouldRecoverManagedIdentity =
-    allowCanonicalAdoption &&
+  const canInferTaskIdentity =
     !activeTemplateId &&
     // A V2 Block is a self-contained, workflow-owned exact graph authority.
     // Legacy template inference must never reinterpret, rebuild, or remove
@@ -630,11 +632,12 @@ function normalizeWorkflowSnapshot(
     // like one managed task graph.
     !ordinaryOperationGraph &&
     (!persistedGraphBinding || isInferredRecoveryBinding(persistedGraphBinding));
+  const shouldRecoverManagedIdentity = allowCanonicalAdoption && canInferTaskIdentity;
   // Whole-task exports carry presentation roles, but no execution-spec
   // receipt. Keep those exact ordinary nodes as the workflow authority rather
   // than inventing a managed binding which the current contract must reject.
   const ordinaryTaskImport =
-    shouldRecoverManagedIdentity &&
+    canInferTaskIdentity &&
     nodes.some(
       (node) =>
         ([
@@ -683,9 +686,10 @@ function normalizeWorkflowSnapshot(
   const inferOrdinaryForm = ordinaryTaskImport && (intent === 'import' || !hasPersistedForm);
   const inferredOrSavedForm = adoptedGraph || inferOrdinaryForm ? inferredManagedForm : persistedStudioForm;
   const studioForm =
-    activeTemplateId || persistedGraphBinding || adoptedGraph
+    fixedImageWorkflowForm(nodes, edges, inferredOrSavedForm) ??
+    (activeTemplateId || persistedGraphBinding || adoptedGraph
       ? inferredOrSavedForm
-      : restoreReviewedDirectImageModelType(nodes, edges, inferredOrSavedForm);
+      : restoreReviewedDirectImageModelType(nodes, edges, inferredOrSavedForm));
   const normalizedNodes = adoptedGraph?.nodes ?? nodes;
   const executionNormalizedNodes =
     ordinaryTaskImport || ordinaryOperationGraph
@@ -928,7 +932,8 @@ function normalizePersistedStudioState(
   const liveIdentityMatchesActiveDocument =
     !activeBinding || (liveForm.mode === activeBinding.mode && liveForm.modelType === activeBinding.modelType);
   const form =
-    recoveredManagedIdentity || !liveIdentityMatchesActiveDocument ? cloneJson(activeSnapshot!.studioForm) : liveForm;
+    fixedImageSnapshotForm(activeSnapshot, liveForm) ??
+    (recoveredManagedIdentity || !liveIdentityMatchesActiveDocument ? cloneJson(activeSnapshot!.studioForm) : liveForm);
   const persistedTemplateId = legacySnapshotOmittedTemplateIdentity
     ? activeSnapshot?.activeTemplateId
     : Object.prototype.hasOwnProperty.call(persistedState, 'activeTemplateId')

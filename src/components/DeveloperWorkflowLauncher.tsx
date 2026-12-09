@@ -1,3 +1,4 @@
+import { fixedImageWorkflowForm } from '../studio/workflowInference';
 import { ArrowUpRight } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useFlowStore } from '../stores/useFlowStore';
@@ -108,6 +109,10 @@ export default function DeveloperWorkflowLauncher({ embedded = false }: { embedd
       }
       useStudioStore.getState().detachManagedGraph();
       prepareWorkflowForManualInsertion();
+      const canvas = useFlowStore.getState();
+      const studio = useStudioStore.getState();
+      const fixedForm = fixedImageWorkflowForm(canvas.nodes, canvas.edges, studio.form);
+      if (fixedForm) studio.updateForm(fixedForm);
       const id = useStudioStore.getState().activeWorkflowTabId;
       if (id) {
         const { settleExampleWorkflowCanvas } = await import('../studio/exampleWorkflow');

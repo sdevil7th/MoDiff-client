@@ -1021,3 +1021,58 @@ for (const scenario of [
     }
   });
 }
+
+test('saved fixed-size image graphs recover the connected checkpoint size and survive a second save', async () => {
+  const { fixedImageWorkflowForm } = await server.ssrLoadModule('/src/studio/workflowInference.ts');
+  const backend = process.env.MODIFF_BACKEND_DIR || path.join(ROOT, '..', 'MoDiff');
+  const read = (route) => JSON.parse(readFileSync(path.join(backend, 'data/graphs/studio', route + '.json'), 'utf8'));
+  for (const [route, modelType, size] of [
+    ['ddpm-pipeline/unconditional-image', 'DDPMPipeline', 32],
+    ['ddim-pipeline/unconditional-image', 'DDIMPipeline', 32],
+    ['consistency-model-pipeline/unconditional-image', 'ConsistencyModelPipeline', 64],
+    ['hugging-face-any-to-any-model/text-to-image', 'HuggingFaceAnyToAnyModel', 384],
+  ]) {
+    const graph = read(route);
+    const staleForm = { ...defaultForm, width: 1024, height: 1024 };
+    const form = fixedImageWorkflowForm(graph.nodes, graph.edges, staleForm);
+    assert.equal(form?.modelType, modelType, route);
+    assert.deepEqual([form.width, form.height], [size, size]);
+    assert.equal(fixedImageWorkflowForm(graph.nodes, [], staleForm), undefined);
+    const id = studio.getState().createWorkflowTab(route, { ...graph, studioForm: staleForm }, 'manual');
+    studio.getState().saveActiveWorkflowTab(false);
+    const saved = studio.getState().workflowTabs.find((t) => t.id === id).snapshot;
+    const reopened = studio.getState().createWorkflowTab(route, structuredClone(saved), 'manual');
+    const second = studio.getState().workflowTabs.find((t) => t.id === reopened).snapshot;
+    assert.deepEqual(
+      [second.studioForm.modelType, second.studioForm.width, second.studioForm.height],
+      [modelType, size, size],
+    );
+    assert.deepEqual(second.edges, saved.edges);
+    assert.deepEqual(second.nodes, saved.nodes);
+    const manualId = 'library-' + modelType;
+    studio.getState().mergeBackendWorkflow({
+      id: manualId,
+      title: route,
+      source: 'manual',
+      createdAt: 1,
+      updatedAt: 2,
+      revision: 1,
+      snapshot: structuredClone(saved),
+    });
+    const library = studio.getState().workflowTabs.find((tab) => tab.id === manualId).snapshot;
+    assert.deepEqual(library.nodes, saved.nodes, 'Keep each node’s device when reopening My workflows');
+    const exported = packages.buildWorkflowPackage({ graph, form: staleForm });
+    assert.deepEqual(
+      [exported.metadata.studio.modelType, exported.metadata.studio.width, exported.metadata.studio.height],
+      [modelType, size, size],
+    );
+
+    const loader = graph.nodes.find((n) => n.data.params.model_id);
+    loader.data.params.revision.value = '0'.repeat(40);
+    assert.equal(fixedImageWorkflowForm(graph.nodes, graph.edges, staleForm), undefined);
+  }
+  for (const route of ['stable-diffusion-pipeline/text-to-image', 'hugging-face-any-to-any-model/text-generation']) {
+    const graph = read(route);
+    assert.equal(fixedImageWorkflowForm(graph.nodes, graph.edges, defaultForm), undefined);
+  }
+});

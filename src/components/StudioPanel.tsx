@@ -236,6 +236,14 @@ export default function StudioPanel() {
   const isVideoMode = VIDEO_STUDIO_MODES.includes(form.mode);
   const isAudioMode = AUDIO_STUDIO_MODES.includes(form.mode);
   const isUnconditionalMode = form.mode === 'unconditional_image';
+  const fixedImageProfile =
+    isUnconditionalMode || (form.modelType === 'HuggingFaceAnyToAnyModel' && form.mode === 'text_to_image')
+      ? STUDIO_MODEL_PROFILES[form.modelType]
+      : undefined;
+  const nativeSize =
+    fixedImageProfile && (!form.modelRepo || form.modelRepo === fixedImageProfile.defaultRepo)
+      ? fixedImageProfile.defaultSize
+      : undefined;
   const isPerceptionMode = form.mode === 'depth_estimation';
   const isSpeechMode = SPEECH_STUDIO_MODES.includes(form.mode);
   const speechTimestampContract = isSpeechMode
@@ -1109,7 +1117,7 @@ export default function StudioPanel() {
                     ? 'Video frame'
                     : isThreeDMode
                       ? 'Rendered orbit frame'
-                      : isUnconditionalMode
+                      : fixedImageProfile
                         ? 'Native sample size'
                         : isPerceptionMode
                           ? 'Prediction map'
@@ -1118,9 +1126,11 @@ export default function StudioPanel() {
                             : 'Image size'
                 }
               />
-              {isUnconditionalMode ? (
+              {fixedImageProfile ? (
                 <p className="text-xs text-modiff-subtle-text" data-testid="studio-unconditional-native-size">
-                  This checkpoint produces fixed {form.width}×{form.height} samples.
+                  {nativeSize
+                    ? `This checkpoint produces fixed ${nativeSize.width}\u00d7${nativeSize.height} samples.`
+                    : 'The selected checkpoint determines the sample size.'}
                 </p>
               ) : isPerceptionMode ? (
                 <div className="grid gap-2" data-testid="studio-perception-controls">

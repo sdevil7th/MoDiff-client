@@ -595,3 +595,12 @@ The source card places **Edit image and guides**, **Edit clip** or **Edit audio*
 Secondary guidance in video, the Storyboard shot-seed override, and the attention LoRA scale each have an enabling switch. Turning it off hides the unused editor and preserves its saved value. A connected value or switch stays visible. **Duration (seconds)** on Compose Video and Export Video with Audio is the length of the output clip.
 
 A video Guidance card whose only operations configure guidance uses the same Enabled switch, settings and Help as image guidance. Turning guidance off keeps its saved values. A separately wired sampler and decoder use their operation names on video graphs.
+
+### Fixed-size image checkpoints
+
+Saving, exporting and reopening a workflow read the native sample dimensions
+from its connected, pinned loader and image sampler. DDPM and DDIM CIFAR-10
+use 32 × 32, Consistency ImageNet uses 64 × 64, and the Janus-Pro 1B image
+operation uses 384 × 384. Janus text and caption operations have no generated
+image size. A reopened source document retains its individual node devices.
+The downloaded image and any downstream resize can have different dimensions.

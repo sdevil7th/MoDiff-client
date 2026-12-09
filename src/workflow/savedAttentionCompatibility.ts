@@ -5,9 +5,16 @@ import { savedAttentionDefaultUpdate } from '../studio/savedStudioSpecCompatibil
 import type { StudioGraphBinding } from '../studio/types';
 import type { CustomNodeType } from '../stores/useFlowStore';
 
+import {
+  CONSISTENCY_IMAGENET64_REPO,
+  CONSISTENCY_IMAGENET64_REVISION,
+  DDPM_CIFAR10_REPO,
+  DDPM_CIFAR10_REVISION,
+} from '../studio/modelProfiles';
+
 const LEGACY_UNCONDITIONAL_MODELS = new Map([
-  ['DDPMPipeline', ['google/ddpm-cifar10-32', '267b167dc01f0e4e61923ea244e8b988f84deb80']],
-  ['ConsistencyModelPipeline', ['openai/diffusers-cd_imagenet64_l2', '5f462e4403fc37b72ec6004e806c71805db22387']],
+  ['DDPMPipeline', [DDPM_CIFAR10_REPO, DDPM_CIFAR10_REVISION]],
+  ['ConsistencyModelPipeline', [CONSISTENCY_IMAGENET64_REPO, CONSISTENCY_IMAGENET64_REVISION]],
 ]);
 
 function hasLegacyUnconditionalPin(params: unknown) {

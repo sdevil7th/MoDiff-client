@@ -40,6 +40,7 @@ import { canonicalBlockStringifyV2 } from './blockSchemaV2';
 import { useHuggingFaceNodeLibraryStore } from '../stores/useHuggingFaceNodeLibraryStore';
 import { registeredBlockV2Route } from './registeredBlockV2Routes';
 import { applyRegisteredBlockExpertRuntimeHintsV2, registeredBlockExpertRuntimeHintsV2 } from './blockRuntimeHintsV2';
+import { fixedImageWorkflowForm } from './workflowInference';
 import { useNodesStore } from '../stores/useNodeStore';
 
 type StudioContextOptions = {
@@ -261,7 +262,11 @@ export async function coordinateGraphRun({
     ? undefined
     : userBlockRunFormForFlowV2(flow.nodes, requestedTarget?.data.blockInstanceV2 ? requestedTarget.id : undefined)
         ?.form;
-  const exactRunForm = clusterRunForm ?? blockRunForm ?? userBlockRunForm;
+  const exactRunForm =
+    clusterRunForm ??
+    blockRunForm ??
+    userBlockRunForm ??
+    (!executionScope ? fixedImageWorkflowForm(flow.nodes, flow.edges, useStudioStore.getState().form) : undefined);
   const runForm = exactRunForm ?? useStudioStore.getState().form;
   const routeAdmissions = blockRunProjection
     ? (useHuggingFaceNodeLibraryStore.getState().library?.definitions ?? []).flatMap((definition) =>

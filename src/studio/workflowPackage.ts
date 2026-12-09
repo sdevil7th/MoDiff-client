@@ -1,3 +1,4 @@
+import { fixedImageSnapshotForm } from './workflowFormInspection';
 import type {
   StudioFormState,
   StudioGraphBinding,
@@ -103,7 +104,9 @@ export function buildWorkflowPackage({
   packageType?: ModiffWorkflowPackage['manifest']['packageType'];
 }): ModiffWorkflowPackage {
   const exportedAt = new Date().toISOString();
-  const formMetadata = latestOutput?.formSnapshot ?? form;
+  const previousForm = latestOutput?.formSnapshot ?? form;
+  const fixedForm = fixedImageSnapshotForm(graph, previousForm);
+  const formMetadata = fixedForm ?? previousForm;
   const modelType =
     packageType === 'modiff-workflow-share'
       ? workflowModelType
@@ -146,7 +149,7 @@ export function buildWorkflowPackage({
       exportedAt,
       studio: safeCloneJson({
         ...formMetadata,
-        modelType: modelType ?? formMetadata.modelType,
+        modelType: fixedForm?.modelType ?? modelType ?? formMetadata.modelType,
       }) as ModiffWorkflowPackage['metadata']['studio'],
       preview: latestOutput?.url ?? null,
     },
@@ -155,7 +158,9 @@ export function buildWorkflowPackage({
     latestOutput: latestOutput ? (safeCloneJson(latestOutput) as StudioOutput) : null,
     restore: latestOutput
       ? {
-          formSnapshot: safeCloneJson(latestOutput.formSnapshot) as StudioFormState,
+          formSnapshot: safeCloneJson(
+            fixedImageSnapshotForm(latestOutput.graphSnapshot, latestOutput.formSnapshot) ?? latestOutput.formSnapshot,
+          ) as StudioFormState,
           graphSnapshot: latestOutput.graphSnapshot
             ? (safeCloneJson(latestOutput.graphSnapshot) as StudioGraphSnapshot)
             : undefined,
@@ -199,10 +204,11 @@ export function parseWorkflowPackage(value: unknown): ParsedWorkflowPackage | nu
   const restore = getNestedRecord(value, 'restore');
   const fallbackGraph = isRecord(value.graph) ? value.graph : undefined;
 
-  const form = output?.formSnapshot ?? coerceStudioFormState(restore.formSnapshot ?? metadata.studio);
+  const savedForm = output?.formSnapshot ?? coerceStudioFormState(restore.formSnapshot ?? metadata.studio);
   const graphSnapshot = output?.graphSnapshot ??
     coerceStudioGraphSnapshot(restore.graphSnapshot) ??
     coerceStudioGraphSnapshot(fallbackGraph) ?? { nodes: [], edges: [], viewport: undefined };
+  const form = fixedImageSnapshotForm(graphSnapshot, savedForm) ?? savedForm;
   const graphBinding = output?.graphBindingSnapshot ?? coerceStudioGraphBinding(restore.graphBindingSnapshot);
   const activeTemplateId =
     output?.templateId ??
@@ -216,7 +222,7 @@ export function parseWorkflowPackage(value: unknown): ParsedWorkflowPackage | nu
     viewport: graphSnapshot.viewport,
     studioForm: form,
     studioGraphBinding: graphBinding,
-    selectedMode: output?.mode ?? form.mode,
+    selectedMode: form !== savedForm ? form.mode : (output?.mode ?? form.mode),
     activeTemplateId,
     sourceOutputId: output?.sourceOutputId ?? output?.parentId ?? null,
   };

@@ -155,6 +155,8 @@ export const WAV2VEC2_BASE_960H_FILES = [
   'vocab.json',
 ] as const;
 export const DDPM_CIFAR10_REPO = 'google/ddpm-cifar10-32';
+export const DDPM_CIFAR10_REVISION = '267b167dc01f0e4e61923ea244e8b988f84deb80';
+export const CONSISTENCY_IMAGENET64_REVISION = '5f462e4403fc37b72ec6004e806c71805db22387';
 export const CONSISTENCY_IMAGENET64_REPO = 'openai/diffusers-cd_imagenet64_l2';
 export const BUILTIN_AUDIO_OPERATION_REPO = 'builtin://modiff/audio-operations/v1';
 export const BUILTIN_DATA_OPERATION_REPO = 'builtin://modiff/data-operations/v1';
