@@ -6,6 +6,56 @@ import type { Locator, Page } from '@playwright/test';
 
 test.setTimeout(300000);
 
+for (const [extension, fixture, action] of [
+  ['png', 'color=c=blue:size=96x64', 'Edit image and guides'],
+  ['mp4', 'testsrc2=size=96x64:rate=12:duration=1', 'Edit clip'],
+  ['wav', 'sine=frequency=440:sample_rate=16000:duration=1', 'Edit audio'],
+] as const) {
+  test(`the ${extension} source edit action is reachable above its preview at 1280×720`, async ({ page }, info) => {
+    test.skip(process.env.MODIFF_NODE_UX_ISOLATED !== '1', 'Uploads a small diagnostic file');
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const py =
+      process.env.MODIFF_BACKEND_PYTHON ??
+      path.resolve('../MoDiff', process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python');
+    const ffmpeg = execFileSync(py, ['-c', 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())'], {
+      encoding: 'utf8',
+    }).trim();
+    const source = info.outputPath(`card-source.${extension}`);
+    const options = extension === 'png' ? ['-frames:v', '1'] : extension === 'mp4' ? ['-c:v', 'libx264'] : [];
+    execFileSync(ffmpeg, ['-v', 'error', '-f', 'lavfi', '-i', fixture, ...options, '-y', source]);
+    const launcher = page.getByTestId('task-launcher');
+    await page.addLocatorHandler(launcher, () => launcher.getByRole('button', { name: 'Close', exact: true }).click());
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Node library', exact: true }).click();
+    await page.getByTestId('stage-add-media-input').click();
+    const card = page.locator('.react-flow__node').filter({ hasText: 'Media Input' }).first();
+    const input = card.locator('input[type=file]').first();
+    await expect(input).toBeEnabled();
+    await input.setInputFiles(source);
+    const edit = card.getByRole('button', { name: action, exact: true });
+    const sourceOptions = card.getByRole('button', { name: 'Source options', exact: true });
+    const preview = card.getByRole('button', { name: 'Upload files', exact: true });
+    await expect(edit).toBeVisible();
+    await expect
+      .poll(async () => {
+        const bounds = await Promise.all([edit, sourceOptions, preview].map((item) => item.boundingBox()));
+        const [primary, options, area] = bounds;
+        return !!(
+          primary &&
+          options &&
+          area &&
+          Math.max(primary.y + primary.height, options.y + options.height) <= area.y
+        );
+      })
+      .toBe(true);
+    await edit.click();
+    const dialog = page.getByRole('dialog', { name: action });
+    await expect(dialog.getByRole('navigation', { name: 'Source guidance tools' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  });
+}
+
 test('opening a receiving socket prepares its own draft and preserves authored layers', async ({ page }) => {
   await page.goto('/');
   const actual = await page.evaluate(async () => {

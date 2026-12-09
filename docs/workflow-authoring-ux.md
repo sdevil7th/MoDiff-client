@@ -582,7 +582,7 @@ A new Export, Preview, Upscale, or Control Map card can start with **From connec
 
 Choose **Detect local media** in Media Input for a local image, recording, or clip. A clip with sound starts in video mode. **Use the audio track** exposes its soundtrack. **Original clip** preserves timing and embedded sound, while **Video frames** supplies decoded pictures for processing. A Video Preview can play the original or create a temporary playback file from frames.
 
-Use **Edit image and guides**, **Edit clip** or **Edit audio** on the source card. Pick a tool beside the preview. The same tools appear when a saved template opens and when a source is added to a new workflow. With a narrow editor, use **Guidance tool** above the preview.
+The source card places **Edit image and guides**, **Edit clip** or **Edit audio** beside **Source options**, directly below the file selector and above the preview. Use **Fit workflow in view** if the card extends outside the canvas. Pick a tool beside the preview. The same tools appear when a saved template opens and when a source is added to a new workflow. With a narrow editor, use **Guidance tool** above the preview.
 
 | Source | Example                                                                                                                                                                                                                                                                                        |
 | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

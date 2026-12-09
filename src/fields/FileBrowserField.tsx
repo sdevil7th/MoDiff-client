@@ -283,6 +283,66 @@ export default function FileBrowserField(props: FieldProps) {
         multiple={multiple && allowImages}
       />
 
+      {sourceTools && (
+        <div className="flex w-full flex-wrap items-center gap-1.5 py-2">
+          {displayValue.map(({ file, kind }, index) => {
+            if (isUrl(file)) return null;
+            const title = kind === 'image' ? 'Edit image and guides' : kind === 'video' ? 'Edit clip' : 'Edit audio';
+            return (
+              <StudioButton key={file} tone="primary" disabled={props.disabled} onClick={() => editSource(kind, file)}>
+                <Pencil size={14} aria-hidden />
+                {title}
+                {displayValue.length > 1 ? ' · ' + (index + 1) : ''}
+              </StudioButton>
+            );
+          })}
+          <ModiffDisclosure
+            key={displayValue.length ? 'has-media' : 'empty'}
+            label="Source options"
+            defaultOpen={displayValue.length === 0}
+            unmount={false}
+            className="min-w-0 text-sm text-modiff-subtle-text"
+          >
+            <div className="flex flex-wrap items-center gap-1.5 py-1">
+              {allowImages && (
+                <StudioButton disabled={props.disabled} onClick={() => editSource('image')}>
+                  Draw sketch
+                </StudioButton>
+              )}
+              {allowAudio && (
+                <StudioButton disabled={props.disabled} onClick={() => editSource('record')}>
+                  Record audio
+                </StudioButton>
+              )}
+              {allowVideos && (
+                <StudioButton disabled={props.disabled} onClick={() => editSource('video')}>
+                  Create clip from stills
+                </StudioButton>
+              )}
+              <Suspense fallback={null}>
+                <SourceBackup
+                  kinds={allowedMediaKinds}
+                  files={currentValues}
+                  disabled={props.disabled}
+                  restore={(path, previous) => {
+                    if (
+                      latestProps.current.disabled ||
+                      JSON.stringify(currentValuesRef.current) !== JSON.stringify(previous)
+                    )
+                      throw new Error('The source changed. Open the backup again on the current source.');
+                    const next =
+                      multiple && mediaKindForPath(path) === 'image'
+                        ? [...new Set([...previous.filter(Boolean), path])]
+                        : [path];
+                    props.updateStore(props.fieldKey, next);
+                    updateNodeInternals(props.nodeId);
+                  }}
+                />
+              </Suspense>
+            </div>
+          </ModiffDisclosure>
+        </div>
+      )}
       {/** File drop area */}
       <FileDropFrame
         activationLabel="Upload files"
@@ -375,66 +435,6 @@ export default function FileBrowserField(props: FieldProps) {
           <div className="text-sm text-modiff-subtle-text">Drop files here to upload</div>
         )}
       </FileDropFrame>
-      {sourceTools && (
-        <div className="flex w-full flex-wrap items-center gap-1.5 pt-2">
-          {displayValue.map(({ file, kind }, index) => {
-            if (isUrl(file)) return null;
-            const title = kind === 'image' ? 'Edit image and guides' : kind === 'video' ? 'Edit clip' : 'Edit audio';
-            return (
-              <StudioButton key={file} tone="primary" disabled={props.disabled} onClick={() => editSource(kind, file)}>
-                <Pencil size={14} aria-hidden />
-                {title}
-                {displayValue.length > 1 ? ' · ' + (index + 1) : ''}
-              </StudioButton>
-            );
-          })}
-          <ModiffDisclosure
-            key={displayValue.length ? 'has-media' : 'empty'}
-            label="Source options"
-            defaultOpen={displayValue.length === 0}
-            unmount={false}
-            className="min-w-0 text-sm text-modiff-subtle-text"
-          >
-            <div className="flex flex-wrap items-center gap-1.5 py-1">
-              {allowImages && (
-                <StudioButton disabled={props.disabled} onClick={() => editSource('image')}>
-                  Draw sketch
-                </StudioButton>
-              )}
-              {allowAudio && (
-                <StudioButton disabled={props.disabled} onClick={() => editSource('record')}>
-                  Record audio
-                </StudioButton>
-              )}
-              {allowVideos && (
-                <StudioButton disabled={props.disabled} onClick={() => editSource('video')}>
-                  Create clip from stills
-                </StudioButton>
-              )}
-              <Suspense fallback={null}>
-                <SourceBackup
-                  kinds={allowedMediaKinds}
-                  files={currentValues}
-                  disabled={props.disabled}
-                  restore={(path, previous) => {
-                    if (
-                      latestProps.current.disabled ||
-                      JSON.stringify(currentValuesRef.current) !== JSON.stringify(previous)
-                    )
-                      throw new Error('The source changed. Open the backup again on the current source.');
-                    const next =
-                      multiple && mediaKindForPath(path) === 'image'
-                        ? [...new Set([...previous.filter(Boolean), path])]
-                        : [path];
-                    props.updateStore(props.fieldKey, next);
-                    updateNodeInternals(props.nodeId);
-                  }}
-                />
-              </Suspense>
-            </div>
-          </ModiffDisclosure>
-        </div>
-      )}
       {edit && (
         <Suspense fallback={<span role="status">Opening editor…</span>}>
           <SourceEditor
