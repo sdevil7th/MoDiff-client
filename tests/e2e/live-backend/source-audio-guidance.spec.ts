@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 for (const origin of ['saved workflow', 'fresh starter']) {
@@ -136,7 +137,43 @@ for (const origin of ['saved workflow', 'fresh starter']) {
     await tool('Sound to picture');
     await upload('Link picture clip', picture);
     await expect(dialog.getByLabel('Sound ends in picture (s)')).toHaveValue('2');
+    // A failed or in-flight file choice must never apply the fallback recording.
+    const apply = btn('Apply to source');
+    const preview = btn('Preview edit');
+    await page.route(
+      '**/file',
+      (route) => route.fulfill({ status: 503, json: { error: 'Diagnostic upload interruption' } }),
+      { times: 1 },
+    );
     await upload('Import sound take', layer);
+    await expect(btn('Keep current draft')).toBeVisible();
+    await expect(apply).toBeDisabled();
+    await expect(preview).toBeDisabled();
+    await btn('Keep current draft').click();
+    await expect(preview).toBeEnabled();
+    const holdUpload = async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((done) => {
+        release = done;
+      });
+      await page.route(
+        '**/file',
+        async (route) => {
+          await gate;
+          await route.continue().catch(() => {});
+        },
+        { times: 1 },
+      );
+      return release;
+    };
+    const release = await holdUpload();
+    await upload('Import sound take', layer);
+    await expect(preview).toBeDisabled();
+    await expect(apply).toBeDisabled();
+    release();
+    await expect(
+      dialog.locator('[data-audio-tool="audio-foley"]').getByText('sound-layer.wav', { exact: true }),
+    ).toBeVisible();
     const saved = page.waitForResponse(
       (r) => r.url().includes('/media/source-edit') && r.request().method() === 'POST',
     );
@@ -150,12 +187,27 @@ for (const origin of ['saved workflow', 'fresh starter']) {
     expect(revision.audioGuides.melody_notes[0].pitch).toBe(60);
     expect(revision.audioGuides.repaint_ranges[0].instruction).toBe('Soften this diagnostic tone');
     expect(revision.recipe.cues[0].time).toBe(0);
+    const importedHash = createHash('sha256').update(readFileSync(layer)).digest('hex');
+    expect(revision.recipe.audioGuidance.foley.file).toBe('@data/source-originals/' + importedHash + '.wav');
     await expect(dialog.getByText('Picture with timed sound layer', { exact: true })).toBeVisible();
     await btn('Apply to source').click();
     await expect(dialog).toHaveCount(0);
     await card.getByRole('button', { name: 'Edit audio' }).click();
     await tool('Repair speech');
     await expect(dialog.getByLabel('Phrase', { exact: true })).toHaveValue('Test phrase');
+    await tool('Sound to picture');
+    const cancelUpload = await holdUpload();
+    await upload('Import sound take', source);
+    await expect(apply).toBeDisabled();
+    await (origin === 'saved workflow' ? btn('Cancel') : btn('Close')).click();
+    cancelUpload();
+    await expect(dialog).toHaveCount(0);
+    await card.getByRole('button', { name: 'Edit audio' }).click();
+    await tool('Sound to picture');
+    await expect(
+      dialog.locator('[data-audio-tool="audio-foley"]').getByText('sound-layer.wav', { exact: true }),
+    ).toBeVisible();
+    await tool('Repair speech');
     await dialog.getByLabel('Phrase', { exact: true }).fill('Discarded');
     await btn('Cancel').click();
     await card.getByRole('button', { name: 'Edit audio' }).click();

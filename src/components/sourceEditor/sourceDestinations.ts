@@ -1,9 +1,26 @@
 import type { FlowStore } from '../../stores/useFlowStore';
 import { blockV2ConnectionScopeIsAllowed } from '../../studio/nodeConnectorResolution';
-import { sourceControlKinds } from '../../studio/modelProfiles';
+import {
+  FLUX_DEPTH_REPO,
+  FLUX_CANNY_REPO,
+  SD15_CONTROLNET_CANNY_REPO,
+  SDXL_CONTROLNET_CANNY_REPO,
+  SDXL_T2I_ADAPTER_CANNY_REPO,
+  HUNYUAN_DIT_CONTROLNET_CANNY_REPO,
+} from '../../studio/modelProfiles';
 import { connectionTypesAreCompatible } from '../../theme/connectionTypeCompatibility';
 import { nodeConnectionSemanticsAreCompatible } from '../../workflow/nodeConnectionMatching';
 import type { Recipe } from './types';
+
+/** Source guidance semantics for the reviewed single-control checkpoints. */
+const sourceControlKinds: ReadonlyMap<string, 'outline' | 'depth'> = new Map([
+  [FLUX_DEPTH_REPO, 'depth'],
+  [FLUX_CANNY_REPO, 'outline'],
+  [SD15_CONTROLNET_CANNY_REPO, 'outline'],
+  [SDXL_CONTROLNET_CANNY_REPO, 'outline'],
+  [SDXL_T2I_ADAPTER_CANNY_REPO, 'outline'],
+  [HUNYUAN_DIT_CONTROLNET_CANNY_REPO, 'outline'],
+]);
 
 type Graph = Pick<FlowStore, 'nodes' | 'edges'>;
 type Binding = readonly [output: string, input: string, artifact: string];

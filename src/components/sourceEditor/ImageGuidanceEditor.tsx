@@ -3,6 +3,7 @@ import config from '../../../app.config';
 import { ModiffCheckbox, ModiffDisclosure, ModiffFieldShell, ModiffInput, StudioButton } from '../../ui';
 import { Choice, Numeric } from './Fields';
 import { ImportAsset } from './ImportAsset';
+import { useSourceImport } from './sourceImport';
 import { ImageComparison } from './ImageComparison';
 import { useImagePreview } from './imageGuidancePreview';
 import { edges, handEdges, initialCoordinates, jointNames, newLandmarks, readPose, type JointGroup } from './imagePose';
@@ -329,6 +330,9 @@ export function DepthEditor({
 
 export function PoseEditor({ recipe, source, change }: EditorProps) {
   const { picture, error } = useImagePreview(source, recipe);
+  const fileImport = useSourceImport();
+  const latest = useRef({ recipe, change });
+  latest.current = { recipe, change };
   const [selected, setSelected] = useState(1);
   const [group, setGroup] = useState<JointGroup>('joints');
   const [importError, setImportError] = useState('');
@@ -458,20 +462,36 @@ export function PoseEditor({ recipe, source, change }: EditorProps) {
               const file = event.currentTarget.files?.[0];
               event.currentTarget.value = '';
               if (!file) return;
+              const request = fileImport.begin();
               try {
                 if (file.size > 65536) throw new Error('Pose JSON must fit within 64 KiB.');
                 const parsed = readPose(JSON.parse(await file.text()));
-                change({ ...recipe, pose: parsed, poseSource: undefined });
+                if (request.signal.aborted) return;
+                latest.current.change({ ...latest.current.recipe, pose: parsed, poseSource: undefined });
                 setImportError('');
                 setGroup('joints');
                 setSelected(1);
+                fileImport.finish(request);
               } catch (e) {
-                setImportError(e instanceof Error ? e.message : 'Could not open joint data.');
+                if (!request.signal.aborted)
+                  setImportError(e instanceof Error ? e.message : 'Could not open joint data.');
               }
             }}
           />
         </ModiffFieldShell>
-        {importError && <p role="alert">{importError}</p>}
+        {importError && (
+          <>
+            <p role="alert">{importError}</p>
+            <StudioButton
+              onClick={() => {
+                fileImport.clear();
+                setImportError('');
+              }}
+            >
+              Keep current pose
+            </StudioButton>
+          </>
+        )}
         {!pose ? (
           <StudioButton
             onClick={() =>

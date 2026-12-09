@@ -111,15 +111,6 @@ export const SD15_BASE_REPO = 'stable-diffusion-v1-5/stable-diffusion-v1-5';
 export const SD15_BASE_REVISION = '451f4fe16113bff5a5d2269ed5ad43b0592e9a14';
 export const SD15_CONTROLNET_CANNY_REPO = 'lllyasviel/control_v11p_sd15_canny';
 export const SD15_CONTROLNET_CANNY_REVISION = '115a470d547982438f70198e353a921996e2e819';
-/** Source guidance semantics for the reviewed single-control checkpoints. */
-export const sourceControlKinds: ReadonlyMap<string, 'outline' | 'depth'> = new Map([
-  [FLUX_DEPTH_REPO, 'depth'],
-  [FLUX_CANNY_REPO, 'outline'],
-  [SD15_CONTROLNET_CANNY_REPO, 'outline'],
-  [SDXL_CONTROLNET_CANNY_REPO, 'outline'],
-  [SDXL_T2I_ADAPTER_CANNY_REPO, 'outline'],
-  [HUNYUAN_DIT_CONTROLNET_CANNY_REPO, 'outline'],
-]);
 export const PIXART_SIGMA_REPO = 'PixArt-alpha/PixArt-Sigma-XL-2-1024-MS';
 export const KANDINSKY3_REPO = 'kandinsky-community/kandinsky-3';
 export const LONGCAT_IMAGE_REPO = 'meituan-longcat/LongCat-Image';

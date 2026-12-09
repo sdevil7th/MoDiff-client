@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { StudioButton, ModiffInput } from '../../ui';
 import { uploadBackendFile } from '../../utils/backendUpload';
 import { mediaAcceptString } from '../../studio/mediaImport';
+import { useSourceImport } from './sourceImport';
 
 export function ImportAsset({
   kind,
@@ -12,13 +13,12 @@ export function ImportAsset({
   label: string;
   select: (file: string, name: string) => void;
 }) {
-  const picker = useRef<HTMLInputElement>(null),
-    pending = useRef<AbortController | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const operation = useSourceImport();
   const latest = useRef(select);
   latest.current = select;
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
-  useEffect(() => () => pending.current?.abort(), []);
   return (
     <>
       <ModiffInput
@@ -30,13 +30,15 @@ export function ImportAsset({
           const file = e.currentTarget.files?.[0];
           e.currentTarget.value = '';
           if (!file) return;
-          const ctl = new AbortController();
-          pending.current = ctl;
+          const ctl = operation.begin();
           setBusy(true);
           setError('');
           void uploadBackendFile(file, kind === 'image' ? 'images' : kind === 'video' ? 'videos' : 'audio', ctl.signal)
             .then(([path]) => {
-              if (path && !ctl.signal.aborted) latest.current(path, file.name);
+              if (ctl.signal.aborted) return;
+              if (!path) throw new Error('The file could not be imported.');
+              latest.current(path, file.name);
+              operation.finish(ctl);
             })
             .catch((e) => {
               if (!ctl.signal.aborted) setError(e.message);
@@ -49,7 +51,19 @@ export function ImportAsset({
       <StudioButton disabled={busy} onClick={() => picker.current?.click()}>
         {busy ? 'Importing…' : label}
       </StudioButton>
-      {error && <span role="alert">{error}</span>}
+      {error && (
+        <>
+          <span role="alert">{error}</span>
+          <StudioButton
+            onClick={() => {
+              operation.clear();
+              setError('');
+            }}
+          >
+            Keep current draft
+          </StudioButton>
+        </>
+      )}
     </>
   );
 }

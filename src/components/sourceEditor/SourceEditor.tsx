@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import config from '../../../app.config';
 import { ModiffDialog, StudioButton } from '../../ui';
 import { requestJson } from '../../utils/requestJson';
@@ -12,6 +12,7 @@ import { StillSequence } from './StillSequence';
 import { Choice } from './Fields';
 import { AudioGuidePreviews } from './AudioGuidance';
 import { sourceTools } from './sourceTools';
+import { SourceImportContext } from './sourceImport';
 import { useFlowStore } from '../../stores/useFlowStore';
 import { sourceDestinations, type SourceDestination } from './sourceDestinations';
 import {
@@ -90,6 +91,13 @@ export default function SourceEditor({
     [busy, setBusy] = useState(false),
     [ready, setReady] = useState(false);
   const cancel = useRef<AbortController | null>(null);
+  const pendingImports = useRef(new Set<symbol>());
+  const [importCount, setImportCount] = useState(0);
+  const markImport = useCallback((key: symbol, blocked: boolean) => {
+    if (blocked) pendingImports.current.add(key);
+    else pendingImports.current.delete(key);
+    setImportCount(pendingImports.current.size);
+  }, []);
   const [audition, setAudition] = useState<{ recipe: Recipe; revision: Revision } | null>(null);
   useEffect(() => {
     const c = new AbortController();
@@ -150,6 +158,7 @@ export default function SourceEditor({
     onClose();
   }
   async function apply(listen = false) {
+    if (pendingImports.current.size) return;
     setBusy(true);
     setError('');
     try {
@@ -197,7 +206,7 @@ export default function SourceEditor({
     if (!allowAdditionalImages) applyLabel = 'Replace source';
     else applyLabel = sketchIndex === undefined ? 'Add sketch' : 'Replace image';
   }
-  return (
+  const dialog = (
     <ModiffDialog
       open
       title={title}
@@ -208,7 +217,9 @@ export default function SourceEditor({
         <>
           {kind !== 'record' && (
             <div className="mr-auto min-w-0 self-center text-sm text-modiff-subtle-text">
-              {destinations.length ? (
+              {importCount > 0 ? (
+                <span role="status">Finish the file import before applying this edit.</span>
+              ) : destinations.length ? (
                 <Choice
                   label="Apply to"
                   value={destinationId}
@@ -227,7 +238,7 @@ export default function SourceEditor({
           {kind !== 'record' && (
             <>
               <StudioButton
-                disabled={busy || !past.length}
+                disabled={busy || importCount > 0 || !past.length}
                 onClick={() => {
                   setFuture([recipe, ...future]);
                   setRecipe(past[past.length - 1]!);
@@ -237,7 +248,7 @@ export default function SourceEditor({
                 Undo
               </StudioButton>
               <StudioButton
-                disabled={busy || !future.length}
+                disabled={busy || importCount > 0 || !future.length}
                 onClick={() => {
                   setPast([...past, recipe]);
                   setRecipe(future[0]!);
@@ -248,13 +259,17 @@ export default function SourceEditor({
               </StudioButton>
               {(kind === 'audio' || kind === 'video') && (
                 <StudioButton
-                  disabled={!ready || busy || emptySequence || audition?.recipe === recipe}
+                  disabled={!ready || busy || importCount > 0 || emptySequence || audition?.recipe === recipe}
                   onClick={() => void apply(true)}
                 >
                   Preview edit
                 </StudioButton>
               )}
-              <StudioButton tone="primary" disabled={!ready || busy || emptySequence} onClick={() => void apply()}>
+              <StudioButton
+                tone="primary"
+                disabled={!ready || busy || importCount > 0 || emptySequence}
+                onClick={() => void apply()}
+              >
                 {busy ? 'Applying…' : applyLabel}
               </StudioButton>
             </>
@@ -427,4 +442,5 @@ export default function SourceEditor({
       )}
     </ModiffDialog>
   );
+  return <SourceImportContext.Provider value={markImport}>{dialog}</SourceImportContext.Provider>;
 }
