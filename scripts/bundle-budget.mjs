@@ -500,6 +500,8 @@ const SOURCE_LICENSES = new URL('../public/THIRD_PARTY_LICENSES.txt', import.met
 // in the largest startup chunk, total startup and deferred code. The existing
 // limits cover the measured 588052/770086/381105 bytes.
 const MAX_STARTUP_CHUNK_GZIP_BYTES =
+  // Fixed-image graph recovery at open and save measures 594738 to 595428 gzip bytes.
+  690 +
   // Display saved Metal device aliases: 594679 to 594738 gzip bytes.
   59 +
   // Keep a pending source-file lookup out of saved workflows. Measured 594646 to 594679 bytes.
@@ -548,7 +550,7 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
   7624 +
   // The retained Glasshouse Keeper recipe and motion bindings add 720 bytes (562669 to 563389).
   720 +
-  // The approved native video and 2× upscale catalog measures 562669 bytes.
+  // The approved native video and 2Ã— upscale catalog measures 562669 bytes.
   7523 +
   // Guided and ordered-reference recipes with loader revision binding measure 555146 bytes.
   3298 +
@@ -867,6 +869,8 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
+  // The same four startup chunks total 777465 gzip bytes, up from 776775.
+  690 +
   // The same four startup chunks total 776775 gzip bytes, up from 776716.
   59 +
   // Same four startup files with the source lookup fix, measured 776681 to 776716 bytes.
