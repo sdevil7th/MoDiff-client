@@ -56,7 +56,7 @@ npm ci --include=dev
 npm run dev
 ```
 
-With an installed sibling MoDiff checkout, `npm install` and `npm ci` also verify motion tracking and supply the backend’s locked OpenCV package if missing. The paired installer preserves the existing accelerator and NumPy. When serving a remote backend, set `MODIFF_CLIENT_ONLY=1` to skip local Python setup. A fresh backend gets OpenCV from the uv command above.
+With an installed sibling MoDiff checkout, `npm install` and `npm ci` also verify motion tracking and supply the backend’s locked OpenCV package if missing. The paired installer also upgrades the older Gallery headless wheel and preserves the existing accelerator and NumPy. When serving a remote backend, set `MODIFF_CLIENT_ONLY=1` to skip local Python setup. A fresh backend gets OpenCV from the uv command above.
 
 The npm command installs the locked client and build dependencies, including
 when the shell sets `NODE_ENV=production`. Keep the backend running at
@@ -87,7 +87,7 @@ application source pair is:
 | MoDiff        | `1239d1cecd12a7318eb263ca17c34d4fc0445d14` |
 | MoDiff-client | `c561a01395044fd71c1918e95fb9e9709d8e7601` |
 
-CI backend contract: `4ea2d65f1c518409a6de872d021d0c9b1cbb363d`.
+CI backend contract: `f9236d15b8e41d18bd4c6d3ce7cdfa9a9548cab8`.
 
 Both CI jobs use this immutable backend revision. It includes the weight-loading
 controls for saved recipes and the model readiness and storage fields used by the
