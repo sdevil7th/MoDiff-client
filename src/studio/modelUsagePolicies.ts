@@ -76,6 +76,8 @@ const UNDECLARED_MOTION_RIGHTS_NOTICE =
 
 const QWEN_IMAGE_21_TURBO_REPO = 'Qwen/Qwen-Image-2.1-Turbo';
 const QWEN_IMAGE_21_TURBO_REVISION = 'fc13ba1986fcb905854dc8de2f52eee395f49b5b';
+const IDEOGRAM_46_REPO = 'ideogram-ai/Ideogram-4.6-dev';
+const IDEOGRAM_46_REVISION = '3293483fef40536b15b2edbb9696ecb870432493';
 
 const fluxDevPolicy = (
   repository: string,
@@ -137,6 +139,20 @@ function hunyuanVideo15Policy(
  * repository name, a license substring, a GPU type, or a template id.
  */
 export const MODEL_USAGE_POLICIES: Readonly<Record<string, ModelUsagePolicy>> = Object.freeze({
+  [IDEOGRAM_46_REPO]: {
+    id: 'ideogram-4.6-non-commercial:dev',
+    repository: IDEOGRAM_46_REPO,
+    useScope: 'license_review_required',
+    acknowledgementRequired: true,
+    shortSummary:
+      'Review the eligibility and revenue terms, hosting and output restrictions, content filtering, human oversight, and disclosure requirements before using these weights.',
+    termsUrl: `https://huggingface.co/${IDEOGRAM_46_REPO}/blob/${IDEOGRAM_46_REVISION}/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL`,
+    modelCardUrl: `https://huggingface.co/${IDEOGRAM_46_REPO}`,
+    access: 'huggingface_gated',
+    reviewedRevision: IDEOGRAM_46_REVISION,
+    policyVersion: '2026-12-10',
+    reviewedAt: '2026-12-10',
+  },
   [QWEN_IMAGE_21_TURBO_REPO]: {
     id: 'qwen-research-license:qwen-image-2.1-turbo',
     repository: QWEN_IMAGE_21_TURBO_REPO,

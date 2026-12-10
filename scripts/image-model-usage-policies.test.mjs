@@ -29,6 +29,20 @@ before(async () => {
 
 after(async () => server?.close());
 
+test('Ideogram 4.6 uses the exact BF16 checkpoint agreement', () => {
+  const repo = 'ideogram-ai/Ideogram-4.6-dev';
+  const model = artifactCatalog.models.find((entry) => entry.baseRepo === repo);
+  const [policy] = policies.acknowledgementRequiredForRepository(repo, model.baseRevision);
+  assert.equal(policy.reviewedRevision, model.baseRevision);
+  assert.equal(policy.modelCardUrl, `https://huggingface.co/${repo}`);
+  assert.equal(policy.access, 'huggingface_gated');
+  assert.equal(policies.repositoryRequiresHuggingFaceGate(repo), true);
+  assert.equal(
+    policy.termsUrl,
+    `https://huggingface.co/${repo}/blob/${model.baseRevision}/model_licenses/LICENSE-IDEOGRAM-4-6-NON-COMMERCIAL`,
+  );
+});
+
 test('Qwen Image 2.1 Turbo requires acknowledgement of its pinned public checkpoint', () => {
   const repository = 'Qwen/Qwen-Image-2.1-Turbo';
   const entry = artifactCatalog.models.find(({ modelType }) => modelType === 'QwenImage21TurboPipeline');

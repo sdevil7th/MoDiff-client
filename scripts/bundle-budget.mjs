@@ -500,6 +500,8 @@ const SOURCE_LICENSES = new URL('../public/THIRD_PARTY_LICENSES.txt', import.met
 // in the largest startup chunk, total startup and deferred code. The existing
 // limits cover the measured 588052/770086/381105 bytes.
 const MAX_STARTUP_CHUNK_GZIP_BYTES =
+  // The Ideogram gated-model agreement adds 209 measured gzip bytes to the existing policy table.
+  209 +
   // Fixed-image graph recovery at open and save measures 594738 to 595428 gzip bytes.
   690 +
   // Display saved Metal device aliases: 594679 to 594738 gzip bytes.
@@ -869,6 +871,8 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
+  // Ideogram checkpoint rights and access links bring total startup from 777465 to 777672 gzip bytes.
+  207 +
   // The same four startup chunks total 777465 gzip bytes, up from 776775.
   690 +
   // The same four startup chunks total 776775 gzip bytes, up from 776716.
