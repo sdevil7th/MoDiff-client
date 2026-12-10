@@ -89,7 +89,11 @@ for (const entry of ['saved example', 'fresh starter'] as const)
         el.pause();
         el.currentTime = target;
       }, t);
-      await expect.poll(() => player.evaluate((el: HTMLVideoElement) => el.currentTime)).toBeCloseTo(t, 2);
+      // Assigning currentTime can finish before the browser delivers timeupdate.
+      // Place the next anchor only once the editor's actual playhead has moved.
+      await expect
+        .poll(async () => Number(await dialog.getByLabel('Time (s)', { exact: true }).inputValue()))
+        .toBeCloseTo(t, 2);
     };
     await pick('Reference frames');
     await expect(dialog.getByRole('button', { name: 'Mark this frame' })).toBeEnabled({ timeout: 90000 });
@@ -98,7 +102,7 @@ for (const entry of ['saved example', 'fresh starter'] as const)
     await dialog.getByRole('button', { name: 'Mark this frame' }).click();
     await expect(dialog.getByRole('button', { name: /Frame 2 ·/ })).toBeVisible();
     await pick('Track a region');
-    const track = dialog.getByRole('button', { name: /Mark an object to track|Add object region/ });
+    const track = dialog.getByRole('button', { name: 'Mark an object to track', exact: true });
     await track.click();
     const mask = dialog.getByLabel('Clip region overlay');
     await mask.scrollIntoViewIfNeeded();
@@ -159,6 +163,9 @@ for (const entry of ['saved example', 'fresh starter'] as const)
     );
     expect(record.referenceSamples.map((s: { time: number }) => s.time)).toEqual([0, 1]);
     expect(record.recipe.cameraKeys).toHaveLength(2);
+    expect(record.recipe.videoRegions).toEqual(
+      expect.arrayContaining([expect.objectContaining({ followMotion: true })]),
+    );
     expect(record.recipe.subjectPath).toHaveLength(2);
     expect(record.recipe.speechGuide.file).toContain('@data/source-originals/');
     await expect(dialog).toHaveCount(0);

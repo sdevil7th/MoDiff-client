@@ -10,6 +10,7 @@
     "npm": ">=11.6.2 <12"
   },
   "scripts": {
+    "postinstall": "node scripts/install-paired-tracking.mjs",
     "dev": "vite",
     "build": "npm run theme:tokens:check && tsc -b && vite build",
     "bundle:check": "node scripts/bundle-budget.mjs && node --test scripts/shell-module-identity.test.mjs",
