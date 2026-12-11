@@ -16,6 +16,7 @@ export const recipeSwitches = {
   },
 };
 const secondaryGuidanceSwitches = { use_guidance_scale_2: ['guidance_scale_2'] };
+const restorationSettings = ['restoration_threshold', 'restoration_blur', 'restoration_feather', 'restoration_shading'];
 const shotSeedSwitches = { use_seed_override: ['seed_override'] };
 const attentionScaleSwitches = { enable_lora_scale: ['lora_scale'] };
 const secondaryGuidanceActions = new Set([
@@ -38,6 +39,8 @@ function mediaOptionSwitches(identity: string) {
     return {
       ...secondaryGuidanceSwitches,
       edit_size: { inactive: ['Match first image'], controls: ['width', 'height'] },
+      snapback: ['restoration_advanced', ...restorationSettings],
+      restoration_advanced: restorationSettings,
     };
   if (secondaryGuidanceActions.has(identity)) return secondaryGuidanceSwitches;
   if (identity === 'modules.VideoConditioning.ShotInputs') return shotSeedSwitches;
@@ -134,7 +137,7 @@ export function visibleGatedNodeControls(
   const visible: Record<string, NodeParams> = {};
   for (const [id, field] of Object.entries(displayed)) {
     const toggleId = parent.get(id);
-    if (toggleId) visible[toggleId] = displayed[toggleId]!;
+    if (toggleId && !hidden.has(toggleId)) visible[toggleId] = displayed[toggleId]!;
     if (!hidden.has(id)) visible[id] = field;
   }
   return visible;

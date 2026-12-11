@@ -7,6 +7,29 @@ import { createServer } from 'vite';
 
 let server, authoring, groups, guidance, shared, adapters, runtime;
 
+test('restoration only reveals tuning when both switches are on and keeps a supplied value visible', async () => {
+  const { nodeControlSwitches, visibleGatedNodeControls } = await server.ssrLoadModule(
+    '/src/workflow/gatedNodeControls.ts',
+  );
+  const fields = {
+    snapback: { type: 'bool', value: false },
+    restoration_advanced: { type: 'bool', value: true },
+    restoration_threshold: { type: 'float', value: 18 },
+    restoration_feather: { type: 'float', value: 35 },
+    restoration_blur: { type: 'float', value: 6 },
+    restoration_shading: { type: 'bool', value: false },
+  };
+  const switches = nodeControlSwitches('modules.DiffusersImage.Edit');
+  const visible = (wire) => Object.keys(visibleGatedNodeControls(switches, fields, fields, (k) => k === wire));
+  assert.deepEqual(visible(), ['snapback']);
+  assert.deepEqual(visible('restoration_threshold'), ['snapback', 'restoration_threshold']);
+  fields.snapback.value = true;
+  assert.deepEqual(visible(), Object.keys(fields));
+  fields.restoration_advanced.value = false;
+  assert.deepEqual(visible(), ['snapback', 'restoration_advanced']);
+  assert.equal(fields.restoration_threshold.value, 18);
+});
+
 test('source size hides only literal dimensions and preserves a connected input', async () => {
   const { nodeControlSwitches, visibleGatedNodeControls } = await server.ssrLoadModule(
     '/src/workflow/gatedNodeControls.ts',

@@ -500,6 +500,8 @@ const SOURCE_LICENSES = new URL('../public/THIRD_PARTY_LICENSES.txt', import.met
 // in the largest startup chunk, total startup and deferred code. The existing
 // limits cover the measured 588052/770086/381105 bytes.
 const MAX_STARTUP_CHUNK_GZIP_BYTES =
+  // Restoration field gating moves the existing shell from 595746 to 595802 gzip bytes.
+  56 +
   // Lazy prompt entry and match-size gating move the shell from 595637 to 595746 gzip bytes.
   109 +
   // The Ideogram gated-model agreement adds 209 measured gzip bytes to the existing policy table.
@@ -873,6 +875,8 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
+  // The same build moves total startup from 777781 to 777834 gzip bytes.
+  53 +
   // The same four startup assets move from 777672 to 777781 gzip bytes.
   109 +
   // Ideogram checkpoint rights and access links bring total startup from 777465 to 777672 gzip bytes.

@@ -281,7 +281,7 @@ export default function CaptionEditor({
         <CaptionDialog nodeId={nodeId} guide={guide} value={value} close={() => setEditing(false)} commit={commit} />
       )}
       {folded ? (
-        <p title={summary} className="line-clamp-3 break-words text-sm text-modiff-text">
+        <p title={summary} className="line-clamp-3 break-words text-sm text-modiff-text [contain:inline-size]">
           {summary}
         </p>
       ) : (
