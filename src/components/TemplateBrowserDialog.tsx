@@ -70,7 +70,14 @@ import {
   PLANNING_STUDIO_TEMPLATES,
   STUDIO_TEMPLATES,
 } from '../studio/templates';
-import { acknowledgementRequiredForTemplate } from '../studio/modelUsagePolicies';
+import { acknowledgementRequiredForRepository, acknowledgementRequiredForTemplate } from '../studio/modelUsagePolicies';
+import config from '../../app.config';
+import {
+  expertMatches,
+  openExpertTemplate,
+  parseExpertTemplates,
+  type ExpertTemplate,
+} from '../studio/expertTemplates';
 import { resolveStudioResourceForm } from '../studio/resourcePlanner';
 import { useModelUsageTermsGate } from '../studio/useModelUsageTerms';
 import {
@@ -118,6 +125,7 @@ const sortOptions: Array<{ value: TemplateBrowserFilter['sort']; label: string }
 ];
 
 const TEMPLATE_BATCH_SIZE = 12;
+const expertUrl = `${config.serverAddress}/expert_templates`;
 const STARTUP_INDEX_RETRY_MS = 1_500;
 
 function templateAutoForm(template: StudioTemplate) {
@@ -309,6 +317,25 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
   const localModels = useNodesStore((state) => state.localModels);
   const modelCacheDiagnostics = useNodesStore((state) => state.modelCacheDiagnostics);
   const runtimeStatus = useNodesStore((state) => state.runtimeStatus);
+  const descriptors = useNodesStore((state) => state.workflowModelDescriptors);
+  const [expert, setExpert] = useState<ExpertTemplate[]>([]);
+  useEffect(() => {
+    setExpert([]);
+    if (!open || !descriptors.some((d) => d.evaluationOnly)) return;
+    const controller = new AbortController();
+    void requestJson(expertUrl, {
+      signal: controller.signal,
+      parse: (value) => parseExpertTemplates(value, descriptors),
+    })
+      .then((rows) => {
+        if (!controller.signal.aborted) setExpert(rows);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          enqueueSnackbar('Could not load private Expert templates.', { variant: 'warning' });
+      });
+    return () => controller.abort();
+  }, [open, descriptors]);
   const studioModelCapabilities = useNodesStore((state) => state.studioModelCapabilities);
   const optionalRuntimeCatalog = useNodesStore((state) => state.optionalRuntimeCatalog);
   const nodesRegistry = useNodesStore((state) => state.nodesRegistry);
@@ -638,10 +665,17 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
     : filteredCandidates;
   const optionsFor = (changes: Partial<TemplateBrowserFilter>) =>
     filterStudioTemplates(categorySource, form, { ...effectiveFilter, ...changes }).filter(matchesReadiness);
+  const expertFor = (changes: Partial<TemplateBrowserFilter>) =>
+    readyOnly ? [] : expert.filter((item) => expertMatches(item, { ...effectiveFilter, ...changes }));
+  const expertCards = shortlist ? [] : expertFor({});
   const modelOptions = templateModelOptions(optionsFor({ modelType: 'all' }));
-  const modeOptions = Array.from(new Set(optionsFor({ mode: 'all' }).map((item) => item.mode))).sort((a, b) =>
-    STUDIO_MODE_LABELS[a].localeCompare(STUDIO_MODE_LABELS[b]),
-  );
+  for (const item of expertFor({ modelType: 'all' })) {
+    const value = `label:${item.label}` as const;
+    if (!modelOptions.some((m) => m.value === value)) modelOptions.push({ value, label: item.label });
+  }
+  const modeOptions = Array.from(
+    new Set([...optionsFor({ mode: 'all' }), ...expertFor({ mode: 'all' })].map((item) => item.mode)),
+  ).sort((a, b) => STUDIO_MODE_LABELS[a].localeCompare(STUDIO_MODE_LABELS[b]));
   const selectedTemplate = useMemo(
     () => BROWSER_CATALOG_TEMPLATES.find((template) => template.id === selectedTemplateId) ?? null,
     [selectedTemplateId],
@@ -653,23 +687,34 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
           if (category.id === 'recommended') {
             return [category.id, recommended.length];
           }
-          if (category.id === 'experimental') {
-            return [category.id, experimentalTemplateCount];
-          }
-          return [
-            category.id,
-            filterStudioTemplates(STUDIO_TEMPLATES, form, {
-              ...effectiveFilter,
+          const additional = expert.filter((item) =>
+            expertMatches(item, {
               category: category.id,
               query: '',
               modelType: 'all',
               mode: 'all',
               difficulty: 'all',
-            }).length,
+              sort: 'recommended',
+            }),
+          ).length;
+          if (category.id === 'experimental') {
+            return [category.id, experimentalTemplateCount + additional];
+          }
+          return [
+            category.id,
+            additional +
+              filterStudioTemplates(STUDIO_TEMPLATES, form, {
+                ...effectiveFilter,
+                category: category.id,
+                query: '',
+                modelType: 'all',
+                mode: 'all',
+                difficulty: 'all',
+              }).length,
           ];
         }),
       ),
-    [effectiveFilter, experimentalTemplateCount, form, recommended.length],
+    [effectiveFilter, experimentalTemplateCount, expert, form, recommended.length],
   );
   const visibleCategories = useMemo(
     () =>
@@ -772,6 +817,20 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
   };
 
   const pendingTermsPolicies = modelUsageTerms.pending?.policies ?? [];
+  const openExpert = async (item: ExpertTemplate) => {
+    setIsApplying(true);
+    try {
+      if (await openExpertTemplate(item, expertUrl, runtimeStatus?.runtimeEnvironment?.defaultDevice)) {
+        setOpen(false);
+        setRightPanelOpen(true);
+        setRightPanelTab('studio');
+      }
+    } catch (error) {
+      enqueueSnackbar(String(error), { variant: 'error' });
+    } finally {
+      setIsApplying(false);
+    }
+  };
 
   const installRepo = async (repoId: string, repair = false, selection?: { revision?: string; files?: string[] }) => {
     setInstallingRepo(repoId);
@@ -883,10 +942,16 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
                         });
                         if (
                           next.modelType !== 'all' &&
-                          !templateModelOptions(choices).some((option) => option.value === next.modelType)
+                          !templateModelOptions(choices).some((option) => option.value === next.modelType) &&
+                          !expertFor({ category: category.id, query: '', mode: 'all', difficulty: 'all' }).length
                         )
                           next.modelType = 'all';
-                        if (next.mode && next.mode !== 'all' && !choices.some((item) => item.mode === next.mode))
+                        if (
+                          next.mode &&
+                          next.mode !== 'all' &&
+                          !choices.some((item) => item.mode === next.mode) &&
+                          !expertFor({ category: category.id, query: '', modelType: 'all', difficulty: 'all' }).length
+                        )
                           next.mode = 'all';
                         if (next.difficulty !== 'all' && !choices.some((item) => item.difficulty === next.difficulty))
                           next.difficulty = 'all';
@@ -1018,6 +1083,53 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
                 data-testid="template-browser-gallery-scroll"
               >
                 <div className="grid items-stretch gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))]">
+                  {expertCards.map((item) => {
+                    const policies = acknowledgementRequiredForRepository(item.repo, item.revision);
+                    return (
+                      <article
+                        key={item.id}
+                        data-testid={`expert-template-${item.id}`}
+                        className="flex min-w-0 flex-col overflow-hidden rounded-modiff-compact border border-modiff-border bg-modiff-bg"
+                      >
+                        <div className="grid aspect-video place-items-center bg-modiff-panel text-modiff-subtle-text">
+                          {item.preview ? (
+                            <img
+                              src={`${config.serverAddress}/file?file=${encodeURIComponent(item.preview)}`}
+                              alt={item.title}
+                              className="aspect-video w-full object-contain"
+                              loading="lazy"
+                            />
+                          ) : (
+                            <div className="flex items-center gap-2 text-sm">
+                              <Image size={20} />
+                              Private preview
+                            </div>
+                          )}
+                        </div>
+                        <div className="flex flex-1 flex-col gap-2 p-4 text-sm">
+                          <h2 className="font-bold text-modiff-text">{item.title}</h2>
+                          <p className="text-modiff-subtle-text">
+                            {item.label} · {STUDIO_MODE_LABELS[item.mode]}
+                          </p>
+                          <p className="text-modiff-text">{item.description}</p>
+                          <p className="mb-2 text-xs text-modiff-subtle-text">
+                            Private · Custom memory
+                            {item.mode === 'edit_image' &&
+                              (item.source ? ' · Source included' : ' · Choose a source image')}
+                          </p>
+                          <ModiffButton
+                            className="mt-auto w-full"
+                            disabled={isApplying}
+                            aria-label={`Open ${item.title}`}
+                            onClick={() => modelUsageTerms.request('create', policies, () => openExpert(item))}
+                          >
+                            <FolderOpen size={16} />
+                            {modelUsageTerms.needsReview(policies) ? 'Review terms' : 'Open workflow'}
+                          </ModiffButton>
+                        </div>
+                      </article>
+                    );
+                  })}
                   {visibleTemplates.map((template) => (
                     <TemplateBrowserCard
                       key={template.id}
@@ -1053,7 +1165,7 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
                       }}
                     />
                   ))}
-                  {templates.length === 0 && (
+                  {templates.length === 0 && !expertCards.length && (
                     <div className="col-span-full rounded-modiff-compact border border-modiff-border bg-modiff-bg p-4 text-sm text-modiff-subtle-text">
                       {readyOnly
                         ? 'No matching templates are ready on this machine.'
@@ -1092,7 +1204,8 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
                   />
                 ) : null}
                 <span className="sr-only" role="status" aria-live="polite">
-                  {visibleTemplates.length} of {templates.length} templates loaded
+                  {visibleTemplates.length + expertCards.length} of {templates.length + expertCards.length} templates
+                  loaded
                 </span>
               </div>
 

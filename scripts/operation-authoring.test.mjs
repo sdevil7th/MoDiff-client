@@ -2356,6 +2356,7 @@ test('evaluation authoring is an explicit private Expert namespace and cannot pr
         label: 'Future image',
         executionProfiles: [],
         defaultRepo: 'owner/future',
+        supportsLora: false,
         autoEligible: false,
         templateEligible: false,
         galleryEligible: false,
@@ -2388,6 +2389,7 @@ test('evaluation authoring is an explicit private Expert namespace and cannot pr
   assert.equal(parsed.descriptors.length, 1);
   assert.equal(parsed.descriptors[0].evaluationOnly, true);
   assert.equal(parsed.descriptors[0].profileId, 'future-evaluation');
+  assert.equal(parsed.descriptors[0].supportsLora, false);
   assert.deepEqual(choices.parseWorkflowModelDescriptors(payload, publicSupport), []);
   const rows = choices.workflowChoices(parsed.support, [], [], [], null, parsed.descriptors);
   assert.equal(rows.length, 1);

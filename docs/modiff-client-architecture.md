@@ -240,6 +240,16 @@ The parser rejects any collision with an existing public pipeline profile, and
 selection and Apply both require Custom memory. Ordinary runtime discovery omits
 the namespace and retains the existing choices.
 
+The template browser can offer private examples for an installed evaluation
+profile. The client requests `/expert_templates` only after discovering an
+evaluation descriptor. A card must match one private profile and repository.
+The backend rechecks the selected runtime and bundled file on open. Local
+previews and optional source bindings require the exact file in the managed
+work directory. Missing files leave the source editable. Opening uses the
+normal model terms check and graph importer in a new Custom memory tab.
+This path grants no Gallery rights, public template eligibility, or Auto
+qualification. A saved workflow keeps its own device, input and memory policy.
+
 Compatible evaluation models remain visible while Automatic memory is selected,
 with a Custom-memory requirement. Searching by model or repository ignores
 spacing and punctuation. An explicit button changes the current workflow to

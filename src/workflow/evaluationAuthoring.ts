@@ -150,6 +150,8 @@ export function parseEvaluationAuthoring(
       repo: profile.repo,
       evaluationOnly: true,
       modelType: profile.model,
+      // A known unsupported adapter is different from an unresolved model.
+      ...(model.supportsLora === false && !adapterAuthoringProfile ? { supportsLora: false } : {}),
       ...(adapterAuthoringProfile ? { adapterAuthoringProfile } : {}),
       ...(recipes.has(profile.id) ? { authoringRecipes: recipes.get(profile.id) } : {}),
       ...(rawRecipes.has(profile.id) ? { rawPromptAuthoringRecipes: rawRecipes.get(profile.id) } : {}),

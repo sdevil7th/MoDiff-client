@@ -7,6 +7,53 @@ import { createServer } from 'vite';
 
 let server, authoring, groups, guidance, shared, adapters, runtime;
 
+test('private image cards require an installed matching profile and filter by title, model and task', async () => {
+  const { expertTab } = await server.ssrLoadModule('/src/studio/expertTemplates.ts');
+  const previous = { nodes: [], edges: [], studioForm: { resourceMode: 'auto' } };
+  const opened = expertTab(previous);
+  assert.equal(opened.studioForm.resourceMode, 'expert');
+  assert.equal(previous.studioForm.resourceMode, 'auto');
+  assert.equal(opened.nodes, previous.nodes);
+  const { parseExpertTemplates, expertMatches } = await server.ssrLoadModule('/src/studio/expertTemplates.ts');
+  const profile = { profileId: 'test:image', repo: 'test/image', label: 'Example Artist', evaluationOnly: true };
+  const card = {
+    id: 'alpine-sunrise',
+    title: 'Alpine Sunrise 4K',
+    mode: 'edit_image',
+    profileId: profile.profileId,
+    repo: profile.repo,
+    revision: 'a'.repeat(40),
+    preview: 'inputs/expert-templates/alpine-sunrise.png',
+    source: null,
+    description: 'Repaint the hull.',
+  };
+  const parse = (value) => parseExpertTemplates(value, [profile]);
+  const [item] = parse([card]);
+  const filter = { category: 'edit', modelType: 'all', difficulty: 'all', query: '4k artist' };
+  assert.ok(expertMatches(item, filter));
+  assert.ok(expertMatches(item, { ...filter, category: 'recommended', query: 'hull' }));
+  assert.ok(expertMatches(item, { ...filter, category: 'all', modelType: 'label:Example Artist' }));
+  for (const change of [
+    { category: 'image' },
+    { difficulty: 'starter' },
+    { mode: 'text_to_image' },
+    { modelType: 'label:Other' },
+    { query: 'portrait' },
+  ])
+    assert.equal(expertMatches(item, { ...filter, ...change }), false);
+  assert.throws(() => parseExpertTemplates([card], [{ ...profile, evaluationOnly: false }]));
+  assert.throws(() => parse([card, card]));
+  for (const change of [
+    { id: '../file' },
+    { repo: 'unmatched' },
+    { source: 'https://example.com/image.png' },
+    { preview: 'inputs/expert-templates/../example.png' },
+    { revision: 'main' },
+    { mode: 'unknown' },
+  ])
+    assert.throws(() => parse([{ ...card, ...change }]));
+});
+
 test('restoration only reveals tuning when both switches are on and keeps a supplied value visible', async () => {
   const { nodeControlSwitches, visibleGatedNodeControls } = await server.ssrLoadModule(
     '/src/workflow/gatedNodeControls.ts',

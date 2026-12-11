@@ -500,6 +500,8 @@ const SOURCE_LICENSES = new URL('../public/THIRD_PARTY_LICENSES.txt', import.met
 // in the largest startup chunk, total startup and deferred code. The existing
 // limits cover the measured 588052/770086/381105 bytes.
 const MAX_STARTUP_CHUNK_GZIP_BYTES =
+  // Shared imports for private template opening move the shell from 595802 to 595872 gzip bytes.
+  70 +
   // Restoration field gating moves the existing shell from 595746 to 595802 gzip bytes.
   56 +
   // Lazy prompt entry and match-size gating move the shell from 595637 to 595746 gzip bytes.
@@ -875,6 +877,8 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
+  // The same four startup assets move from 777834 to 777906 gzip bytes.
+  72 +
   // The same build moves total startup from 777781 to 777834 gzip bytes.
   53 +
   // The same four startup assets move from 777672 to 777781 gzip bytes.
@@ -1306,6 +1310,9 @@ const MAX_DEFERRED_CHUNK_GZIP_BYTES = 64 * 1024;
 // 357,530 to 361,671 bytes, including the shared workflow-file picker.
 // The template feature, panel layouts and conditional controls are loaded with their existing surfaces. 361671 to 367446 gzip bytes.
 const MAX_DEFERRED_GZIP_BYTES =
+  // Private template search, cards and workflow import move 427510 to 428843 gzip bytes.
+  // Model media and graph JSON stay outside the JavaScript bundle.
+  1333 +
   // Scene/edit forms, validation and box placement load together on demand.
   // Total deferred gzip moves from 423890 to 427601 bytes. Keep the 64 KiB per-chunk cap.
   3711 +
