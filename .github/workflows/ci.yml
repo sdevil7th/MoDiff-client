@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: sdevil7th/MoDiff
-          ref: 4c17a80a4b5eaabf65f61b8437e8ff9fb5ff3022
+          ref: 0395a27c1e428798406da5e49a559dcb8b49c467
           path: MoDiff
           persist-credentials: false
       - name: Verify the pinned backend supports native setup
@@ -96,7 +96,7 @@ jobs:
         with:
           repository: sdevil7th/MoDiff
           # Match the immutable backend revision in the Client quality job.
-          ref: 4c17a80a4b5eaabf65f61b8437e8ff9fb5ff3022
+          ref: 0395a27c1e428798406da5e49a559dcb8b49c467
           path: MoDiff
           persist-credentials: false
       - name: Verify the pinned backend supports native setup
