@@ -500,6 +500,8 @@ const SOURCE_LICENSES = new URL('../public/THIRD_PARTY_LICENSES.txt', import.met
 // in the largest startup chunk, total startup and deferred code. The existing
 // limits cover the measured 588052/770086/381105 bytes.
 const MAX_STARTUP_CHUNK_GZIP_BYTES =
+  // Lazy prompt entry and match-size gating move the shell from 595637 to 595746 gzip bytes.
+  109 +
   // The Ideogram gated-model agreement adds 209 measured gzip bytes to the existing policy table.
   209 +
   // Fixed-image graph recovery at open and save measures 594738 to 595428 gzip bytes.
@@ -871,6 +873,8 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
+  // The same four startup assets move from 777672 to 777781 gzip bytes.
+  109 +
   // Ideogram checkpoint rights and access links bring total startup from 777465 to 777672 gzip bytes.
   207 +
   // The same four startup chunks total 777465 gzip bytes, up from 776775.
@@ -1298,6 +1302,9 @@ const MAX_DEFERRED_CHUNK_GZIP_BYTES = 64 * 1024;
 // 357,530 to 361,671 bytes, including the shared workflow-file picker.
 // The template feature, panel layouts and conditional controls are loaded with their existing surfaces. 361671 to 367446 gzip bytes.
 const MAX_DEFERRED_GZIP_BYTES =
+  // Scene/edit forms, validation and box placement load together on demand.
+  // Total deferred gzip moves from 423890 to 427601 bytes. Keep the 64 KiB per-chunk cap.
+  3711 +
   // The 23 source tools, previews and import cancellation move 400967 to 423645
   // compressed bytes. Every individual deferred chunk still fits in 64 KiB.
   22678 +

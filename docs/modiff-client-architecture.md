@@ -21,6 +21,21 @@ updates that the selected model signals to downstream nodes. Reapplying a
 received signal during Undo or reload preserves the Redo history.
 This document describes the current frontend structure, ownership boundaries, data flow, persistence, and extension points. Update it in the same change when a subsystem moves or a public contract changes.
 
+## Guided image prompts
+
+The prompt textarea reads a bounded, declarative `fieldOptions.captionGuide`
+from the selected operation. Keep the node generic. The backend declares
+task choices, visibility rules and serialization order. The client renders
+placement boxes, colour pickers, lettering and change or preservation lists.
+The workflow still stores the exact prompt string. Applying a draft commits
+one field update. Cancel, unsupported JSON and intervening changes must leave
+the original intact. Keep raw text available for advanced captions.
+
+Exercise plain prompts, every supported menu entry, reverse-direction box
+drags, numeric coordinates, source order, model switching and save/reopen.
+For matching source dimensions, preserve inactive custom sizes and wired
+ports. Keep private evaluation examples outside public template eligibility.
+
 ## System Boundary
 
 MoDiff Client is a browser application. It does not execute model pipelines itself.

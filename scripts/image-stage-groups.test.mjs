@@ -6,6 +6,67 @@ import { after, before, test } from 'node:test';
 import { createServer } from 'vite';
 
 let server, authoring, groups, guidance, shared, adapters, runtime;
+
+test('source size hides only literal dimensions and preserves a connected input', async () => {
+  const { nodeControlSwitches, visibleGatedNodeControls } = await server.ssrLoadModule(
+    '/src/workflow/gatedNodeControls.ts',
+  );
+  const switches = nodeControlSwitches('modules.DiffusersImage.Edit');
+  const fields = {
+    width: { value: 3840 },
+    height: { value: 2160 },
+    edit_size: { type: 'string', value: 'Match first image' },
+    snapback: { type: 'bool', value: true },
+  };
+  const visible = (connected) =>
+    Object.keys(visibleGatedNodeControls(switches, fields, fields, (key) => connected === key));
+  assert.deepEqual(visible(), ['edit_size', 'snapback']);
+  assert.deepEqual(visible('width'), ['edit_size', 'width', 'snapback']);
+  fields.edit_size.value = 'Custom';
+  assert.deepEqual(visible(), ['edit_size', 'width', 'height', 'snapback']);
+  assert.equal(fields.width.value, 3840);
+});
+
+test('guided prompts preserve native order, reject unknown properties and preserve plain instructions', async () => {
+  const { readGuide, openCaption, saveCaption } = await server.ssrLoadModule('/src/fields/captionGuide.ts');
+  const text = { key: 'summary', label: 'Summary', kind: 'text' };
+  const guide = readGuide({
+    title: 'Direct the edit',
+    fields: [
+      {
+        key: 'instruction',
+        label: 'Edit',
+        kind: 'group',
+        fields: [
+          text,
+          {
+            key: 'changes',
+            label: 'Change',
+            kind: 'list',
+            fields: [
+              { key: 'type', kind: 'choice', label: 'Task', choices: { object: 'Object', text: 'Text' } },
+              { key: 'box', label: 'Placement', kind: 'box', optional: true },
+              { key: 'letters', kind: 'text', label: 'Words', when: { type: 'text' } },
+              text,
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(readGuide({ title: 'Invalid', fields: [{ ...text, key: '__proto__' }] }), null);
+  assert.equal(readGuide({ title: 'Invalid', fields: [text, text] }), null);
+  const draft = openCaption(guide, 'Change the boat');
+  assert.equal(draft.instruction.summary, 'Change the boat');
+  draft.instruction.changes.push({ summary: 'Blue', type: 'text', letters: 'SUN', box: [50, 25, 900, 800] });
+  const raw = saveCaption(guide, draft);
+  assert.deepEqual(Object.keys(JSON.parse(raw).instruction.changes[0]), ['type', 'box', 'letters', 'summary']);
+  assert.equal(saveCaption(guide, openCaption(guide, raw)), raw);
+  assert.throws(() => openCaption(guide, '{"unexpected":1}'));
+  assert.throws(() => openCaption(guide, raw.replace('900', '5')));
+  draft.instruction.changes[0].type = 'object';
+  assert.ok(!saveCaption(guide, draft).includes('SUN'));
+});
 before(async () => {
   const storage = new Map();
   globalThis.localStorage = {

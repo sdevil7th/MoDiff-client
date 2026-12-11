@@ -34,6 +34,11 @@ const textGenerators = new Set(
 );
 
 function mediaOptionSwitches(identity: string) {
+  if (identity === 'modules.DiffusersImage.Edit')
+    return {
+      ...secondaryGuidanceSwitches,
+      edit_size: { inactive: ['Match first image'], controls: ['width', 'height'] },
+    };
   if (secondaryGuidanceActions.has(identity)) return secondaryGuidanceSwitches;
   if (identity === 'modules.VideoConditioning.ShotInputs') return shotSeedSwitches;
   if (identity === 'modules.Tensor.AttentionArguments') return attentionScaleSwitches;
