@@ -14295,6 +14295,18 @@ test('approved retained examples show structured text and technical image compar
   await depthCard.getByTestId('template-browser-use-marigold_depth_synthetic_ramp').click();
   const depthDetail = page.getByTestId('template-detail-marigold_depth_synthetic_ramp');
   await expect(depthDetail.getByText('Hover or drag to compare')).toBeVisible();
+  // The opaque Before pane previously painted over the left half of the hint.
+  await depthDetail.getByText('Hover or drag to compare').scrollIntoViewIfNeeded();
+  const visibleHint = await depthDetail.getByText('Hover or drag to compare').evaluate((hint) => {
+    const r = hint.getBoundingClientRect();
+    hint.style.pointerEvents = 'auto';
+    try {
+      return [0.15, 0.85].every((f) => document.elementFromPoint(r.x + r.width * f, r.y + r.height / 2) === hint);
+    } finally {
+      hint.style.removeProperty('pointer-events');
+    }
+  });
+  expect(visibleHint).toBe(true);
   await expect(depthDetail).toContainText('Depth accuracy remains unmeasured.');
   await depthDetail.getByRole('button', { name: 'Templates', exact: true }).click();
 

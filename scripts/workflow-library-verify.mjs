@@ -3,6 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { createServer } from 'vite';
+import { canonicalGraphIdentity } from './live-proof-provenance.mjs';
+import { selectReviewedExperimentalWorkflows } from './workflow-library-manifest-state.mjs';
 import { canonicalJsonHash } from './canonical-json.mjs';
 import { GENERATED_LAYOUT_ALGORITHM, graphLayoutSignature } from '../src/workflow/generatedWorkflowLayout.ts';
 import {
@@ -789,6 +791,37 @@ try {
   for (const workflow of selectedExperimental)
     verifyWorkflow(workflow, 'experimental', graphLayout, imageStageContracts);
 
+  // The generic entry and its named recipe may have different layout and
+  // presentation metadata. They must still submit the same ordered actions,
+  // connections, locked parameters and files. This is not a new run receipt.
+  const reviewed = selectReviewedExperimentalWorkflows(
+    selectedExperimental,
+    JSON.parse(readFileSync(join(ROOT, 'config/canonical-template-variants.v1.json'), 'utf8')),
+  );
+  const { buildApiGraphExport } = await layoutModuleServer.ssrLoadModule('/src/stores/flowGraphExport.ts');
+  function runIdentity(record) {
+    const raw = JSON.parse(readFileSync(join(BACKEND_ROOT, 'data', 'graphs', record.graphPath), 'utf8'));
+    const { nodes, edges } = canonicalExecutableWorkflowGraph(raw, expandCanonicalBlocks);
+    return canonicalGraphIdentity(
+      buildApiGraphExport({
+        nodes,
+        edges,
+        sid: '',
+        randomizeSeeds: false,
+        setParam: () => {
+          throw new Error('Export must not modify an example.');
+        },
+      }),
+    ).hash;
+  }
+  for (const entry of selectedExperimental.filter((row) => !row.variant)) {
+    const recipe = reviewed.find(
+      (row) =>
+        row.sourceTemplateId === entry.sourceTemplateId && row.modelType === entry.modelType && row.mode === entry.mode,
+    );
+    if (recipe && runIdentity(entry) !== runIdentity(recipe))
+      throw new Error(`${entry.id} differs from its reviewed recipe ${recipe.id} at Run.`);
+  }
   process.stdout.write(
     `Verified ${selectedSupported.length} supported and ${selectedExperimental.length} qualified experimental portable workflows with deterministic canonical layouts.\n`,
   );

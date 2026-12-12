@@ -2054,7 +2054,7 @@ function ComparisonMedia({
         onTouchEnd={() => setDragging(false)}
       />
       {detail ? (
-        <span className="pointer-events-none absolute left-1/2 top-2 -translate-x-1/2 rounded-full bg-modiff-bg/80 px-2 py-1 text-xs font-semibold text-modiff-text backdrop-blur">
+        <span className="pointer-events-none absolute left-1/2 top-10 z-10 -translate-x-1/2 whitespace-nowrap rounded-full bg-modiff-bg/80 px-2 py-1 text-xs font-semibold text-modiff-text backdrop-blur @sm:top-2">
           Hover or drag to compare
         </span>
       ) : null}

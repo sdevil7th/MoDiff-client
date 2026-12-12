@@ -7714,7 +7714,10 @@ test('Auto canvas renders the exact workflow graph instead of a projected facade
   ]);
   assert.match(workflowSource, /isUserBlockExpandedInstance\(\{ nodes, edges \}, node\.id\)/);
   assert.match(workflowSource, /huggingFaceClusterInstance\?\.presentation\.expanded === true/);
-  assert.match(workflowSource, /duration: 240 \}\)\.finally\(clearCurrentFocus\)/);
+  assert.match(
+    workflowSource,
+    /workflowFocusRequest\.templateSource\s*\? \{ padding: 0\.12, maxZoom: 1\.1, duration: 0 \}\s*: \{ padding: 0\.5, duration: 240 \}\),\s*\}\)\.finally\(clearCurrentFocus\)/,
+  );
   assert.match(workflowSource, /workflowFocusRequest === workflowFocusRequest\) setWorkflowFocusRequest\(null\)/);
   assert.match(workflowSource, /nodesDraggable[\s\S]*nodesConnectable[\s\S]*elementsSelectable/);
   assert.ok(runPreparation);

@@ -91,3 +91,17 @@ no Gallery previews and that the public asset list contains none of their exact
 output bytes under any filename. These checks also run on a clean checkout.
 This server-side evidence establishes execution and delivery. Browser interaction
 and hardware qualification use their own checks.
+
+## Portable examples and named recipes
+
+The 225 portable entries include 209 supported workflows and 16 experimental
+entries. The release contract counts the 209 supported workflows and 11 reviewed
+experimental recipes. The five other entries are generic launchers for those
+same FLUX.3, FLUX.3 Distilled and MiniMax H3 Image recipes.
+
+Run `npm run workflows:verify` with the paired backend to check that each
+launcher and its reviewed recipe submit the same ordered graph. The check
+uses the Run exporter with seed randomization disabled. A matching graph
+does not add a new approval or qualify a different machine. In particular,
+keep the original run hash when a saved seed was text, an input filename was
+collision-renamed, or an independent guider was scheduled in a different order.
