@@ -84,7 +84,7 @@ In **Setup → Workflow setup checklist → Extra feature packages**, choose
 then activate it and restart the worker. Search **Templates** for **Ideogram**.
 The two 4K recipes use Custom memory. Preview media stays local. The gated
 checkpoint requires separate access and a model download.
-[Setup, model requirements and five examples](https://github.com/sdevil7th/MoDiff/blob/51079829f2a90f81df6adcb26f6ce068dc062449/examples/image/ideogram-4.6/README.md)
+[Setup, model requirements and five examples](https://github.com/sdevil7th/MoDiff/blob/c79616f6aaf447a3e139ef1da92f5c7a7c79a659/examples/image/ideogram-4.6/README.md)
 
 ## Historical application source and CI
 
@@ -96,7 +96,7 @@ application source pair is:
 | MoDiff        | `1239d1cecd12a7318eb263ca17c34d4fc0445d14` |
 | MoDiff-client | `c561a01395044fd71c1918e95fb9e9709d8e7601` |
 
-CI backend contract: `51079829f2a90f81df6adcb26f6ce068dc062449`.
+CI backend contract: `c79616f6aaf447a3e139ef1da92f5c7a7c79a659`.
 
 Both CI jobs use this immutable backend revision. It includes the weight-loading
 controls for saved recipes and the model readiness and storage fields used by the
