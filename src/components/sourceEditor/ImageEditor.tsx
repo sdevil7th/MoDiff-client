@@ -17,6 +17,7 @@ import { ImportedMask } from './ImportedMask';
 import { newEditRegion, pixelColours, type EditorProps, type Point, type Region, type Stroke } from './types';
 
 type ImageEditorProps = EditorProps & {
+  depthKey?: string;
   onDepthWorkflowOpened?: () => void;
   activeTool?: string;
   initialTool?: 'region' | 'guide';

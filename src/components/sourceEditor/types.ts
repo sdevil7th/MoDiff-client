@@ -145,6 +145,7 @@ export function prepareRequestedOutput(recipe: Recipe, output?: RequestedOutput)
 }
 export type EditorProps = { source: string | null; recipe: Recipe; change: (recipe: Recipe) => void };
 export type Revision = {
+  renderedSha256?: string;
   referenceSamples?: { requested: number; time: number; sourceTime: number }[];
   motionReview?: { name: string; time: number; sourceTime: number; reason: string }[];
   outputs?: Record<string, string>;

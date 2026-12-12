@@ -22,6 +22,13 @@ import {
   replaceBlockEffectiveGraphV2,
 } from './blockRuntimeV2';
 
+// Keep the full planner text for diagnostics, not the short Run notification.
+export function autoRunIssue(issue: string) {
+  return issue.includes('No Auto recipe is declared for the exact model/task pair')
+    ? 'No Auto recipe for this model and task. Choose Custom to set up the run.'
+    : issue;
+}
+
 export type WorkflowAutoPlanV2 = {
   schemaVersion: 1;
   graphHash: string;
@@ -175,7 +182,8 @@ export async function prepareWorkflowAutoExecutionV2(
     plan = await fetchWorkflowAutoPlanV2(graph);
     if (!isCurrent())
       throw new Error('The workflow or mode changed while Auto was planning. Run again with the current graph.');
-    if (!plan.canAutoRun) throw new Error(`Auto cannot run this workflow: ${plan.issues.join(' ')}`);
+    if (!plan.canAutoRun)
+      throw new Error(`Auto cannot run this workflow: ${[...new Set(plan.issues.map(autoRunIssue))].join(' ')}`);
   } catch (error) {
     // Preparation has no task or captured run context. Keep the explanation in
     // the existing blocking dialog without inventing a failed model execution.

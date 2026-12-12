@@ -8,7 +8,8 @@ import { ImageComparison } from './ImageComparison';
 import { useImagePreview } from './imageGuidancePreview';
 import { edges, handEdges, initialCoordinates, jointNames, newLandmarks, readPose, type JointGroup } from './imagePose';
 import type { EditorProps, Recipe } from './types';
-import { captureWorkflowOperationContext } from '../../stores/useStudioStore';
+import { matchingDepth } from './depthResult';
+import { captureWorkflowOperationContext, useStudioStore } from '../../stores/useStudioStore';
 import type { fileBrowserParams } from '../../stores/useSettingsStore';
 import { openSourceDepthWorkflow } from './openSourceDepthWorkflow';
 
@@ -201,7 +202,10 @@ export function DepthEditor({
   source,
   change,
   onDepthWorkflowOpened,
-}: EditorProps & { onDepthWorkflowOpened?: () => void }) {
+  depthKey,
+}: EditorProps & { onDepthWorkflowOpened?: () => void; depthKey?: string }) {
+  const returnKey = depthKey ? JSON.stringify([captureWorkflowOperationContext().workflowTabId, depthKey]) : undefined;
+  const saved = useStudioStore((state) => (returnKey ? matchingDepth(returnKey, state.outputs) : undefined));
   const { picture, error } = useImagePreview(source, recipe);
   const depth = recipe.depth;
   const [picker, setPicker] = useState<Omit<fileBrowserParams, 'fieldKey' | 'nodeId'>>();
@@ -218,7 +222,7 @@ export function DepthEditor({
     setOpening(true);
     setWorkflowError('');
     try {
-      if (await openSourceDepthWorkflow(source, recipe, controller.signal)) onDepthWorkflowOpened?.();
+      if (await openSourceDepthWorkflow(source, recipe, controller.signal, returnKey)) onDepthWorkflowOpened?.();
     } catch (cause) {
       if (!controller.signal.aborted)
         setWorkflowError(cause instanceof Error ? cause.message : 'Could not open the depth workflow.');
@@ -248,6 +252,11 @@ export function DepthEditor({
         {error && <p role="alert">{error}</p>}
       </div>
       <div className="grid min-w-0 content-start gap-3">
+        {saved && saved !== depth?.file && (
+          <StudioButton tone="primary" onClick={() => choose(saved)}>
+            Use depth result
+          </StudioButton>
+        )}
         <ImportAsset label={depth ? 'Replace depth map' : 'Import depth map'} kind="image" select={choose} />
         <StudioButton
           onClick={() => {
@@ -274,8 +283,8 @@ export function DepthEditor({
         {confirm ? (
           <div className="grid gap-2 rounded-modiff-panel border border-modiff-border p-2">
             <p className="text-sm">
-              Open Predict Map in a new tab with an editable copy of this draft. Press Run there, then choose the saved
-              depth PNG here.
+              Open Predict Map in a new Custom tab with an editable copy. Press Run there.{' '}
+              {returnKey ? 'Come back to Depth map and select Use depth result.' : 'Choose the saved PNG here.'}
             </p>
             <StudioButton tone="primary" disabled={opening} onClick={() => void openWorkflow()}>
               {opening ? 'Opening…' : 'Open with editable copy'}

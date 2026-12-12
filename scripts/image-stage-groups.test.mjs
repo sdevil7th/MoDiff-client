@@ -8,6 +8,51 @@ import { createServer } from 'vite';
 import { runInNewContext } from 'node:vm';
 import { createHash } from 'node:crypto';
 
+test('Auto names a missing model and task recipe without internal graph IDs', async () => {
+  const { autoRunIssue } = await server.ssrLoadModule('/src/studio/workflowAutoExecutionV2.ts');
+  assert.equal(
+    autoRunIssue("block-v2-node:28:visual-123: No Auto recipe is declared for the exact model/task pair 'Model:task'."),
+    'No Auto recipe for this model and task. Choose Custom to set up the run.',
+  );
+  assert.equal(autoRunIssue('Insufficient memory'), 'Insufficient memory');
+});
+
+test('only a prediction from the matching edited source and Save node returns to Depth map', async () => {
+  const { rememberDepth, matchingDepth } = await server.ssrLoadModule('/src/components/sourceEditor/depthResult.ts');
+  const path = '@data/studio/outputs/run-output-123_item_00.png';
+  const job = { tab: 'target', output: 'out', reader: 'in', predictor: 'map', digest: 'a'.repeat(64) };
+  const reader = {
+    nodeId: 'in',
+    module: 'modules.Image',
+    action: 'Load',
+    fields: { source_hashes: { value: [job.digest] } },
+  };
+  const predict = { nodeId: 'map', module: 'modules.DiffusersImage', action: 'PredictMap' };
+  const proof = { nodeId: 'out', nodes: [reader, predict] };
+  const result = { nodeId: 'out', fieldKey: 'saved_images', backendMediaPath: path, resolvedExecutionInputs: proof };
+  rememberDepth('source', job);
+  assert.equal(matchingDepth('unrelated', [result]), undefined);
+  assert.equal(matchingDepth('source', [result]), path);
+  for (const change of [
+    { nodeId: 'other' },
+    { workflowTabId: 'other' },
+    { fieldKey: 'other' },
+    { backendMediaPath: '@data/studio/outputs/../private.png' },
+    { resolvedExecutionInputs: undefined },
+    { resolvedExecutionInputs: { ...proof, nodes: [reader] } },
+    {
+      resolvedExecutionInputs: {
+        ...proof,
+        nodes: [predict, { ...reader, fields: { source_hashes: { value: ['b'.repeat(64)] } } }],
+      },
+    },
+  ])
+    assert.equal(matchingDepth('source', [{ ...result, ...change }]), undefined);
+  assert.equal(matchingDepth('source', [{ ...result, resolvedExecutionInputs: undefined }, result]), undefined);
+  rememberDepth('source', { ...job, output: 'replacement' });
+  assert.equal(matchingDepth('source', [result]), undefined);
+});
+
 test('the installed model category follows scoped execution tasks even if its repository name suggests something else', async () => {
   const { modelTaskCategory } = await server.ssrLoadModule('/src/workflow/workflowTaskBrowser.ts');
   const descriptor = { pipeline: 'LocalPipeline', profileId: 'private.image', repo: 'example/video-audio' };

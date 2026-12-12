@@ -326,6 +326,22 @@ const baseConfig: UserConfig = {
               priority: 10,
             },
             {
+              // The search dialog and its typed match list share the same
+              // wire matcher. Load them together on demand.
+              name: 'node-search-tools',
+              test: /\/src\/(?:components\/(?:NodeSearchDialog|OperationDiscoveryFields|OperationCatalogPanel|NodeDiscoveryFilters)\.tsx|workflow\/nodeConnectionSearch\.ts)$/u,
+              includeDependenciesRecursively: false,
+              priority: 10,
+            },
+            {
+              // These controls share the model input field order and the
+              // same guidance implementation in the card and inspector.
+              name: 'conditioning-controls',
+              test: /\/src\/(?:components\/(?:EncodingNodeControls|GuidanceNodeControls)\.tsx|workflow\/guidanceNodeFields\.ts)$/u,
+              includeDependenciesRecursively: false,
+              priority: 10,
+            },
+            {
               // The model field imports its picker synchronously. Keep both in
               // the same on-demand request without pulling in the graph store.
               name: 'operation-model-picker',

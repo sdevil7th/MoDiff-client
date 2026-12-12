@@ -5,7 +5,8 @@ import path from 'node:path';
 for (const origin of ['fresh starter', 'saved Architecture template'] as const) {
   test('eight image tools edit and reopen a ' + origin, async ({ page, request }, testInfo) => {
     test.skip(process.env.MODIFF_NODE_UX_ISOLATED !== '1', 'Writes editable sources on an isolated worker');
-    test.setTimeout(300_000);
+    const runDepth = process.env.MODIFF_NODE_UX_RUN_DEPTH === '1' && origin === 'fresh starter';
+    test.setTimeout(runDepth ? 780_000 : 300_000);
     const backend = process.env.MODIFF_LIVE_BACKEND_URL ?? 'http://127.0.0.1:8088';
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
@@ -165,9 +166,15 @@ for (const origin of ['fresh starter', 'saved Architecture template'] as const) 
     await tool('Back');
     await expect(page.getByRole('tab', { name: /^Depth from source/ })).toHaveCount(before);
     await tool('Estimate with Predict Map');
+    const mode = () =>
+      page.evaluate(
+        async () => (await import('/src/stores/useStudioStore.ts')).useStudioStore.getState().form.resourceMode,
+      );
+    const originalMode = await mode();
     await tool('Open with editable copy');
     await expect(page.getByRole('tab', { name: /^Depth from source/, selected: true })).toBeVisible({ timeout: 15000 });
     await expect(dialog).toHaveCount(0);
+    expect(await mode()).toBe('expert');
     const handoff = await page.evaluate(async () => {
       const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
       const { nodes, edges } = useFlowStore.getState();
@@ -200,10 +207,46 @@ for (const origin of ['fresh starter', 'saved Architecture template'] as const) 
     });
     const depthRevision = await request.get(backend + '/media/source-edit', { params: { file: handoff.files[0] } });
     expect((await depthRevision.json()).revision.recipe.regions[0].prompt).toBe('Warm stone');
+    if (runDepth) {
+      // Opt-in only. The offline worker needs the pinned depth model in its cache.
+      const accepted = page.waitForResponse(
+        (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/graph',
+        { timeout: 90000 },
+      );
+      await page.getByTestId('studio-run').click({ timeout: 60000 });
+      const ticket = await (await accepted).json();
+      expect(ticket.task_id).toBeTruthy();
+      await expect
+        .poll(
+          async () => {
+            const response = await request.get(backend + '/runs/' + ticket.task_id);
+            const record = await response.json();
+            if (['failed', 'cancelled', 'error'].includes(record.task.status))
+              throw new Error('Depth prediction ' + record.task.status);
+            return record.task.status;
+          },
+          // A cold ROCm run includes compilation for both encoder and decoder.
+          { timeout: 600_000, intervals: [1000, 2000] },
+        )
+        .toBe('completed');
+    }
     await page.getByTestId(originalTab!).click();
+    expect(await mode()).toBe(originalMode);
     await open.click();
     await tool('Region prompts');
     await expect(dialog.getByLabel('Regional prompt', { exact: true })).toHaveValue('Warm stone');
+    if (runDepth) {
+      await tool('Depth map');
+      await expect(dialog.getByRole('button', { name: 'Use depth result' })).toBeVisible({ timeout: 30000 });
+      await tool('Use depth result');
+      await expect(dialog.getByRole('img', { name: 'Depth comparison' })).toBeVisible();
+      await page.screenshot({ path: testInfo.outputPath('depth-return.png') });
+      await tool('Apply to source');
+      await expect(dialog).toHaveCount(0);
+      await open.click();
+      await tool('Depth map');
+      await expect(dialog.getByRole('img', { name: 'Depth comparison' })).toBeVisible();
+    }
     await tool('Cancel');
   });
 }

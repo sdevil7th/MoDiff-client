@@ -389,6 +389,7 @@ export default function SourceEditor({
               />
             ) : kind === 'image' ? (
               <ImageEditor
+                depthKey={owner && file ? JSON.stringify([owner, file]) : undefined}
                 onDepthWorkflowOpened={onClose}
                 activeTool={activeTool}
                 source={source}
