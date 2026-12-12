@@ -52,8 +52,9 @@ The [five additional portable launchers](#portable-examples-and-named-recipes)
 submit the same graphs as named recipes. They do not count as five new
 executions. Private evaluation cards can appear on installations with an
 explicitly enabled runtime. They do not extend the release contract or Auto
-coverage. The Ideogram 4.6 evaluation profile adds First Light on the Lake 4K
-and Golden Hull 4K, so its Templates browser shows 219 entries. The standard
+coverage. Activating the optional Ideogram 4.6 provider through Setup or using
+the original verified developer environment adds First Light on the Lake 4K
+and Golden Hull 4K. Either installation shows 219 entries in Templates. The standard
 build shows 217. The 104 public showcases are a selection of approved media.
 
 Before distributing the paired candidate, run the full client check and browser

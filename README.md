@@ -77,6 +77,15 @@ control. Navigation preserves saved choices and starts no installation or run.
 An edited or switched workflow requires a fresh readiness check. See
 [Run recovery](https://github.com/sdevil7th/MoDiff/blob/fix-ui-ux-issues/docs/troubleshooting.md#run-is-blocked).
 
+### Optional Ideogram 4.6 workflows
+
+In **Setup → Workflow setup checklist → Extra feature packages**, choose
+**Show other runtimes**. Install **Official Diffusers Ideogram 4.6 source runtime**,
+then activate it and restart the worker. Search **Templates** for **Ideogram**.
+The two 4K recipes use Custom memory. Preview media stays local. The gated
+checkpoint requires separate access and a model download.
+[Setup, model requirements and five examples](https://github.com/sdevil7th/MoDiff/blob/51079829f2a90f81df6adcb26f6ce068dc062449/examples/image/ideogram-4.6/README.md)
+
 ## Historical application source and CI
 
 The Windows review on 1 November 2026 predates the current setup commands. Its
@@ -87,7 +96,7 @@ application source pair is:
 | MoDiff        | `1239d1cecd12a7318eb263ca17c34d4fc0445d14` |
 | MoDiff-client | `c561a01395044fd71c1918e95fb9e9709d8e7601` |
 
-CI backend contract: `42edbcde442f7046bd9fa5e5f3197cafd6a31604`.
+CI backend contract: `51079829f2a90f81df6adcb26f6ce068dc062449`.
 
 Both CI jobs use this immutable backend revision. It includes the weight-loading
 controls for saved recipes and the model readiness and storage fields used by the
