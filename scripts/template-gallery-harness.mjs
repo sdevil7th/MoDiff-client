@@ -1838,6 +1838,17 @@ export function beforePreviewContractErrors(decoded, contract = templateGalleryC
   return errors;
 }
 
+// Only the reviewed catalogue can opt in to native turntable delivery.
+export function catalogMediaErrors(decoded, template, mediaType, retainedPreview) {
+  return technicalMediaErrors(
+    decoded,
+    galleryExpectedOutput(template),
+    mediaType,
+    retainedPreview,
+    template.mode === 'text_to_3d',
+  );
+}
+
 export function technicalMediaErrors(
   decoded,
   expected = {},
@@ -2826,16 +2837,9 @@ export async function verifyGallery(
         errors.push(`${entry.templateId} manifest template input contract is stale for the current bundled defaults`);
       }
       errors.push(
-        ...(decoded
-          ? technicalMediaErrors(
-              decoded,
-              galleryExpectedOutput(template),
-              entry.mediaType ?? 'image',
-              retainedPreview,
-              template.mode === 'text_to_3d',
-            )
-          : []
-        ).map((error) => `${entry.templateId} technical media gate: ${error}`),
+        ...(decoded ? catalogMediaErrors(decoded, template, entry.mediaType ?? 'image', retainedPreview) : []).map(
+          (error) => `${entry.templateId} technical media gate: ${error}`,
+        ),
       );
       const sourceTiming = galleryExpectedOutput(template).sourceTiming;
       if (

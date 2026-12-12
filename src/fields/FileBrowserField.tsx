@@ -1,5 +1,6 @@
 // Derived from cubiq/Mellon-client and modified by the MoDiff project.
 
+import { recoverableDialog } from '../components/recoverableDialog';
 import { lazy, Suspense, useEffect, useState, useRef, type ReactNode } from 'react';
 import { useUpdateNodeInternals } from '@xyflow/react';
 
@@ -33,7 +34,12 @@ import {
   isWorkflowOperationCancelled,
 } from '../stores/useStudioStore';
 
-const SourceEditor = lazy(() => import('../components/sourceEditor/SourceEditor'));
+const SourceEditor = recoverableDialog(
+  'Source editor',
+  'sourceEditor/SourceEditor',
+  () => import('../components/sourceEditor/SourceEditor'),
+  (props) => props.onClose(),
+);
 const SourceBackup = lazy(() =>
   import('../components/sourceEditor/SourceBackup').then((m) => ({ default: m.SourceBackup })),
 );

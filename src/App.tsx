@@ -1,5 +1,6 @@
 // Derived from cubiq/Mellon-client and modified by the MoDiff project.
 
+import { recoverableDialog } from './components/recoverableDialog';
 import { useSettingsStore } from './stores/useSettingsStore';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
@@ -33,12 +34,45 @@ import { useWorkflowBackendSync } from './studio/useWorkflowBackendSync.ts';
 import { supervisorControlCanPoll, waitForSupervisorMetadata } from './utils/supervisorControl';
 
 const DeveloperWorkflowLauncher = lazy(() => import('./components/DeveloperWorkflowLauncher'));
-const GraphFixDialog = lazy(() => import('./components/GraphFixDialog.tsx'));
-const RunIssuesDialog = lazy(() => import('./components/RunIssuesDialog.tsx'));
-const TemplateBrowserDialog = lazy(() => import('./components/TemplateBrowserDialog.tsx'));
-const GalleryLibraryDialog = lazy(() => import('./components/GalleryLibraryDialog.tsx'));
-const MediaViewerDialog = lazy(() => import('./components/MediaViewerDialog.tsx'));
-const MediaExportDialog = lazy(() => import('./components/MediaExportDialog.tsx'));
+const GraphFixDialog = recoverableDialog(
+  'Fix workflow',
+  null,
+  () => import('./components/GraphFixDialog.tsx'),
+  () => useGraphFixStore.getState().closeDialog(),
+);
+const RunIssuesDialog = recoverableDialog(
+  'Run issues',
+  'RunIssuesDialog',
+  () => import('./components/RunIssuesDialog.tsx'),
+  () => {
+    useRunIssueStore.getState().closeIssues();
+    useRunIssueStore.getState().closeFailure();
+  },
+);
+const TemplateBrowserDialog = recoverableDialog(
+  'Templates',
+  null,
+  () => import('./components/TemplateBrowserDialog.tsx'),
+  () => useSettingsStore.getState().setTemplateBrowserOpen(false),
+);
+const GalleryLibraryDialog = recoverableDialog(
+  'Gallery',
+  'GalleryLibraryDialog',
+  () => import('./components/GalleryLibraryDialog.tsx'),
+  () => useSettingsStore.getState().setGalleryLibraryOpen(false),
+);
+const MediaViewerDialog = recoverableDialog(
+  'Viewer',
+  null,
+  () => import('./components/MediaViewerDialog.tsx'),
+  () => useSettingsStore.getState().setMediaViewerOpener(null),
+);
+const MediaExportDialog = recoverableDialog(
+  'Export',
+  null,
+  () => import('./components/MediaExportDialog.tsx'),
+  () => useSettingsStore.getState().setMediaExportOpener(null),
+);
 const WorkspacePanel = lazy(() => import('./components/WorkspacePanel.tsx'));
 const NodeList = lazy(() => import('./components/NodeList.tsx'));
 const GraphList = lazy(() => import('./components/GraphList.tsx'));

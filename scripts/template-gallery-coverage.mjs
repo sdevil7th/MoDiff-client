@@ -1,3 +1,5 @@
+import { privateDisposition } from './gallery-disposition.mjs';
+import { readPrivateGalleryReviews } from './template-asset-release-contract.mjs';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -6,9 +8,8 @@ import { fileURLToPath } from 'node:url';
 import {
   decodedMediaHash,
   decodedMediaHashMatches,
-  galleryExpectedOutput,
+  catalogMediaErrors,
   loadTemplateRuntime,
-  technicalMediaErrors,
 } from './template-gallery-harness.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -42,6 +43,17 @@ function publicMediaSha256(path) {
   return `sha256:bytes:${createHash('sha256').update(readFileSync(mediaPath)).digest('hex')}`;
 }
 
+// The package command verifies this contract from the retained evidence first.
+const read = (path) => JSON.parse(readFileSync(path, 'utf8'));
+const contract = read(
+  join(process.env.MODIFF_BACKEND_DIR || resolve(root, '../MoDiff'), 'data/release-contract.v1.json'),
+);
+const assets = read(join(root, 'config/template-assets.v1.json'));
+const source = read(join(root, 'src/studio/templateAssetSource.json'));
+const privateReviews = readPrivateGalleryReviews(root, source, assets, manifest);
+const nativeReviews = read(join(root, 'config/native-template-reviews.v1.json')).reviews;
+const unavailable = new Set(source.unavailableAssets ?? []);
+const publicHashes = new Set(assets.assets.filter((a) => !unavailable.has(a.path)).map((a) => a.sha256));
 const rows = [];
 for (const template of runtime.templates) {
   const checkedInMedia =
@@ -58,9 +70,9 @@ for (const template of runtime.templates) {
     if (outputPath) {
       try {
         const decoded = await decodedMediaHash(outputPath, 'video');
-        technicalErrors = technicalMediaErrors(
+        technicalErrors = catalogMediaErrors(
           decoded,
-          galleryExpectedOutput(template),
+          template,
           'video',
           nativePreview ? template.example.retainedVideoPreview : undefined,
         );
@@ -108,6 +120,9 @@ for (const template of runtime.templates) {
     qualificationNotes: template.example?.notes ?? null,
     mediaType: template.example?.mediaType ?? 'image',
     assetBacked,
+    privateEvidence: currentEvidence
+      ? null
+      : privateDisposition({ template, runtime, contract, privateReviews, nativeReviews, publicHashes }),
     motionPreview,
     checkedInMedia,
     evidenceChecks,
@@ -122,11 +137,14 @@ for (const template of runtime.templates) {
 const supportedRows = rows.filter((row) => row.qualificationStatus === 'supported');
 const blockedRows = rows.filter((row) => row.qualificationStatus === 'blocked');
 const userSuppliedRows = rows.filter((row) => row.qualificationStatus === 'user_supplied');
-const missing = supportedRows.filter((row) => !row.assetBacked);
+const missing = supportedRows.filter((row) => !row.assetBacked && !row.privateEvidence);
 const videoRows = supportedRows.filter((row) => row.mediaType === 'video');
 const missingMotionPreviews = videoRows.filter((row) => !row.motionPreview);
 const report = {
-  schemaVersion: 3,
+  schemaVersion: 4,
+  privateEvidence: supportedRows
+    .filter((row) => row.privateEvidence)
+    .map((row) => ({ id: row.templateId, kind: row.privateEvidence })),
   templates: rows.length,
   supportedTemplates: supportedRows.length,
   planningBlocked: blockedRows.length,

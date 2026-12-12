@@ -433,3 +433,20 @@ across the 99 deferred assets. The paired prior package measured 594149,
 of 344, 344 and 941 bytes. They retain 136, 147 and 5 bytes of headroom,
 respectively. The largest deferred asset is 42527 bytes against the existing
 65536-byte limit.
+
+## Release acceptance and private previews
+
+Use `npm run check:acceptance` with the paired backend, the frozen receipts and
+the verified Gallery materialized locally. GitHub's source-only check cannot
+replace this gate. Keep the evidence outside Git.
+
+- `npm run gallery:verify` validates reviewed historical entries against their
+  own frozen recipes. It still validates all current media. Use
+  `npm run gallery:verify:current` to diagnose drift against today's catalogue.
+- `npm run gallery:coverage:check` verifies the current release contract first.
+  It reports public files, private reviews, withheld previews and uncovered
+  recipes separately. A queued job, a stale receipt, or a missing public file
+  cannot fill a gap. Never publish a private receipt or its media to repair it.
+- For a retained 3D turntable, both validators require its native dimensions,
+  frame count, cadence and decoded hash. Ordinary video thresholds still apply
+  to all regular motion examples.

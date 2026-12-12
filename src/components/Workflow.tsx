@@ -1,3 +1,4 @@
+import { recoverableDialog } from './recoverableDialog';
 import { formatRequestError } from '../utils/requestJson';
 import { revealWorkspaceForGraphEditing } from '../studio/workspaceVisibility';
 import { blockSelectionDropTargetV2, moveBlockSelectionPreparedV2 } from '../studio/blockSelectionMovesV2';
@@ -78,14 +79,54 @@ import {
   isOwnedHuggingFaceClusterExecutionNode,
 } from '../workflow/huggingFaceClusterDrag';
 
-const FileBrowserDialog = lazy(() => import('./FileBrowserDialog'));
-const ModelManagerDialog = lazy(() => import('./ModelManagerDialog'));
-const AlertDialog = lazy(() => import('./AlertDialog'));
-const SettingsDialog = lazy(() => import('./SettingsDialog'));
-const LightboxDialog = lazy(() => import('./LightboxDialog'));
-const NodeSearchDialog = lazy(() => import('./NodeSearchDialog'));
-const StageWireChoice = lazy(() => import('./StageWireChoice'));
-const MediaAttachmentDialog = lazy(() => import('./MediaAttachmentDialog'));
+const FileBrowserDialog = recoverableDialog(
+  'Files',
+  'FileBrowserDialog',
+  () => import('./FileBrowserDialog'),
+  (props) => props.onClose(),
+);
+const ModelManagerDialog = recoverableDialog(
+  'Models',
+  'ModelManagerDialog',
+  () => import('./ModelManagerDialog'),
+  (props) => props.onClose(),
+);
+const AlertDialog = recoverableDialog(
+  'Message',
+  'AlertDialog',
+  () => import('./AlertDialog'),
+  (props) => props.onClose(),
+);
+const SettingsDialog = recoverableDialog(
+  'Settings',
+  'SettingsDialog',
+  () => import('./SettingsDialog'),
+  (props) => props.onClose(),
+);
+const LightboxDialog = recoverableDialog(
+  'Preview',
+  null,
+  () => import('./LightboxDialog'),
+  (props) => props.onClose(),
+);
+const NodeSearchDialog = recoverableDialog(
+  'Node search',
+  'NodeSearchDialog',
+  () => import('./NodeSearchDialog'),
+  (props) => props.onClose(),
+);
+const StageWireChoice = recoverableDialog(
+  'Wire options',
+  'StageWireChoice',
+  () => import('./StageWireChoice'),
+  (props) => props.onClose(),
+);
+const MediaAttachmentDialog = recoverableDialog(
+  'Media',
+  'MediaAttachmentDialog',
+  () => import('./MediaAttachmentDialog'),
+  (props) => props.onClose(),
+);
 function onConnectionError(error: unknown) {
   enqueueSnackbar(error instanceof Error ? error.message : 'Could not connect these nodes.', {
     variant: 'error',
@@ -98,7 +139,12 @@ async function onEncodingConnect(
   const { connectEncodingNode } = await import('../workflow/connectEncodingNode');
   await connectEncodingNode(...args);
 }
-const CreateUserBlockDialog = lazy(() => import('./CreateUserBlockDialog'));
+const CreateUserBlockDialog = recoverableDialog(
+  'Create Block',
+  null,
+  () => import('./CreateUserBlockDialog'),
+  (props) => props.setPendingBlock(null),
+);
 const LegacyHuggingFaceClusterNode = lazy(() => import('./HuggingFaceClusterNode'));
 const GroupNode = lazy(() => import('./GroupNode'));
 const LoopNode = lazy(() => import('./LoopNode'));

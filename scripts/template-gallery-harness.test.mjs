@@ -33,6 +33,7 @@ import {
   redactPublicProvenance,
   selectTemplates,
   selectPrimaryRunFile,
+  catalogMediaErrors,
   technicalMediaErrors,
   validateBeforeMedia,
   validateQualityReview,
@@ -1105,6 +1106,8 @@ test('a reviewed native 3D turntable retains its exact small render', () => {
     codecName: 'h264',
     pixelFormat: 'yuv420p',
   };
+  assert.deepEqual(catalogMediaErrors(decoded, { mode: 'text_to_3d' }, 'video', preview), []);
+  assert.match(catalogMediaErrors(decoded, { mode: 'text_to_video' }, 'video', preview).join(' '), /at least 768x480/);
   assert.deepEqual(technicalMediaErrors(decoded, {}, 'video', preview, true), []);
   assert.match(technicalMediaErrors(decoded, {}, 'video', preview).join('\n'), /at least 768x480/);
   assert.match(

@@ -41936,3 +41936,28 @@ test('workspace drawers preserve canvas width and keyboard navigation works acro
   await expect(query).toHaveCount(0);
   await expect(page.getByTestId('workspace-tab-setup')).toHaveAttribute('aria-selected', 'true');
 });
+
+for (const [title, chunk, id] of [
+  ['Settings', 'SettingsDialog', 'settings-dialog'],
+  ['Models', 'ModelManagerDialog', 'model-manager-dialog'],
+] as const) {
+  test(`interrupted ${title} download keeps editor mounted and recovers`, async ({ page }) => {
+    await ensureFrontend();
+    await installMockRoutes(page);
+    const routePattern = `**/components/${chunk}.tsx*`;
+    await page.route(routePattern, (route) => route.abort('failed'));
+    await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
+    await dismissTaskLauncher(page);
+    const opener = page.getByRole('button', { name: title, exact: true }).first();
+    const handle = await opener.elementHandle();
+    await opener.click();
+    const recovery = page.getByRole('dialog', { name: `Could not open ${title}` });
+    await expect(recovery.getByRole('heading')).toBeVisible();
+    await expect(opener).toBeAttached();
+    await page.unroute(routePattern);
+    await recovery.getByRole('button', { name: 'Retry' }).click();
+    await expect(page.getByTestId(id)).toBeVisible();
+    await page.keyboard.press('Escape');
+    expect(await handle?.evaluate((e) => e.isConnected)).toBe(true);
+  });
+}
