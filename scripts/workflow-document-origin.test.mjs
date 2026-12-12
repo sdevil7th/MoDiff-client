@@ -252,6 +252,36 @@ for (const mode of [
       assert.deepEqual(studio.getState().form[field], form[field], field);
   });
 
+test('a restored media tab cannot replay the old player URL on its way off the canvas', () => {
+  for (const kind of ['image', 'audio', 'video']) {
+    const graph = ordinaryImageSnapshot('modules.ImageOperations', 'ProcessImage', 'expert');
+    const operation = graph.nodes.find((node) => node.id === 'operation');
+    operation.data.params.preview = {
+      type: 'url',
+      display: 'ui_' + kind,
+      value: ['/cache/expired/previous'],
+      artifacts: [{ url: '/cache/expired/previous' }],
+    };
+    const original = structuredClone(graph);
+    studio.getState().restoreWorkflowFromOutput({
+      id: 'retained-' + kind,
+      prompt: 'Retained preview',
+      displayType: kind,
+      nodeId: 'operation',
+      fieldKey: 'preview',
+      backendMediaPath: '@data/studio/outputs/retained-' + kind + '_item_00.bin',
+      graphSnapshot: graph,
+      formSnapshot: graph.studioForm,
+    });
+    const restored = tab(studio.getState().activeWorkflowTabId).snapshot;
+    const params = restored.nodes.find((node) => node.id === 'operation').data.params;
+    assert.equal(params.preview.value, null);
+    assert.equal(params.preview.artifacts, undefined);
+    assert.deepEqual(params.images, operation.data.params.images);
+    assert.deepEqual(graph, original);
+  }
+});
+
 function ordinaryImageSnapshot(module, action, resourceMode) {
   const node = (id, module, action, params) => ({
     id,

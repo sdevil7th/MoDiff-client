@@ -1622,6 +1622,24 @@ function isGeneratedPreviewParam(display: unknown) {
   return typeof display === 'string' && GENERATED_PREVIEW_DISPLAYS.has(display);
 }
 
+function restoredOutputNodes(output: StudioOutput) {
+  const nodes = output.graphSnapshot?.nodes ?? [];
+  if (!output.backendMediaPath && !output.backendImagePath && !output.mediaItems?.some((item) => item.backendPath))
+    return nodes;
+
+  // The retained result supplies this preview. A player can briefly see its
+  // raw field during a tab switch, so don't copy a previous worker's URL.
+  return nodes.map((node) => {
+    if (!isRecord(node) || node.id !== output.nodeId || !isRecord(node.data)) return node;
+    const { params } = node.data;
+    if (!isRecord(params)) return node;
+    const field = params[output.fieldKey];
+    if (!isRecord(field) || !isGeneratedPreviewParam(field.display) || field.display === 'ui_text') return node;
+    const preview = { ...field, value: null, artifacts: undefined };
+    return { ...node, data: { ...node.data, params: { ...params, [output.fieldKey]: preview } } };
+  });
+}
+
 export function studioPreviewSlotKey(nodeId: string, fieldKey: string, workflowTabId?: string | null) {
   return JSON.stringify([workflowTabId ?? 'legacy', nodeId, fieldKey]);
 }
@@ -2519,7 +2537,7 @@ export const useStudioStore = create<StudioState & StudioVolatileState & StudioA
           output.formSnapshot.mode === restoredForm.mode &&
           output.formSnapshot.modelType === restoredForm.modelType;
         const snapshot: WorkflowTabSnapshot = {
-          nodes: output.graphSnapshot?.nodes ?? [],
+          nodes: restoredOutputNodes(output),
           edges: output.graphSnapshot?.edges ?? [],
           viewport: output.graphSnapshot?.viewport ?? { x: 0, y: 0, zoom: 1 },
           studioForm: cloneJson(restoredForm),
