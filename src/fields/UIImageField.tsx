@@ -39,10 +39,7 @@ export default function UIImageField(props: FieldProps) {
   const currentPreview = useCurrentStudioPreview(previewSource.nodeId, previewSource.fieldKey);
   const [editing, setEditing] = useState(false);
   const workflowTabId = useStudioStore((state) => state.activeWorkflowTabId);
-  const restoredId = useStudioStore((state) => {
-    const tab = state.workflowTabs.find((item) => item.id === workflowTabId);
-    return tab?.source === 'gallery' ? tab.sourceLabel : undefined;
-  });
+  const restoredId = currentPreview.restoredId ?? undefined;
   const hasVersions = useStudioStore((state) =>
     Boolean(
       workflowTabId &&

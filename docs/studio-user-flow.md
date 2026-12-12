@@ -440,9 +440,12 @@ Imported media is uploaded through the backend when connected. If backend persis
 4. To try a different model, or when there is no single source reader, choose a compatible editor under **Edit in** and select **Open new edit**. The original tab stays open.
 5. Check the prompt and any required guides before choosing **Run**. Selecting a version or opening an edit does not start generation.
 
-After a server restart, a saved workflow can refer to an expired preview cache
-entry. If the canvas thumbnail is blank, open **Continue editing** to inspect
-the retained file before deciding whether to run again.
+After a server restart, **Restore workflow** shows the selected Gallery result
+from its retained file, even if the same workflow ran again later. Once the
+restored tab starts a new run for that field, its own run takes precedence.
+If the new run fails or is cancelled, open the earlier result in Gallery to
+view it again. Keep the retained files on the server for as long as you need
+the previews.
 
 ## Export And Restore
 

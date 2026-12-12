@@ -212,6 +212,59 @@ test('preview history never borrows an unscoped or another workflow output with 
   assert.equal(records.length, 3, 'Unscoped historical outputs remain available in the gallery.');
 });
 
+test('Gallery restore resolves the selected result, not a stale graph cache or the newest run', () => {
+  const older = {
+    ...output('older'),
+    workflowTabId: 'original',
+    displayType: 'image_collection',
+    value: ['/cache/overwritten'],
+    mediaItems: [0, 1].map((index) => ({
+      index,
+      url: '/file?file=older-' + index,
+      backendPath: '@data/studio/outputs/older-' + index,
+    })),
+  };
+  const newer = { ...older, id: 'newer', workflowTabId: 'workflow-a' };
+  const resolve = (slot, id = 'older', records = [newer, older]) =>
+    previewStateModule.resolvePreviewOutput(records, slot, id, 'node-1', 'image');
+  assert.equal(resolve(null), older);
+  assert.deepEqual(previewStateModule.previewValue(older), ['/file?file=older-0', '/file?file=older-1']);
+  assert.equal(resolve(null, 'older', []), null, 'withhold cache while history loads or after removal');
+  assert.equal(resolve(null, null), undefined, 'ordinary tabs keep their own field');
+  for (const other of [{ nodeId: 'different' }, { fieldKey: 'other' }]) {
+    assert.equal(resolve(null, 'older', [{ ...older, ...other }]), undefined);
+  }
+  assert.equal(resolve(previewSlot('newer')), newer);
+  assert.equal(resolve(previewSlot('older')), null, 'a live slot cannot borrow another tab’s output');
+  for (const status of ['pending', 'failed', 'cancelled', 'empty', 'completed_without_output']) {
+    assert.equal(resolve({ ...previewSlot('newer'), status }), null);
+  }
+});
+
+test('retained single media uses the file URL while text and JSON keep their actual values', () => {
+  for (const displayType of ['image', 'video', 'audio']) {
+    const record = {
+      ...output('saved'),
+      displayType,
+      url: '/file?file=saved',
+      backendMediaPath: '@data/studio/outputs/saved',
+      value: ['/cache/gone'],
+    };
+    assert.equal(previewStateModule.previewValue(record), record.url);
+    assert.equal(previewStateModule.previewValue({ ...record, mediaItems: [] }), record.url);
+    assert.deepEqual(previewStateModule.previewValue({ ...record, mediaItems: [{ url: '/file?file=item' }] }), [
+      '/file?file=item',
+    ]);
+  }
+  for (const displayType of ['text', 'json']) {
+    const value = displayType === 'text' ? 'a caption' : { caption: 'a caption' };
+    assert.equal(
+      previewStateModule.previewValue({ displayType, value, mediaItems: [{ url: '/file?file=export' }] }),
+      value,
+    );
+  }
+});
+
 test('a slower history response cannot replace a newer preview-state revision', async () => {
   const call = deferred();
   globalThis.fetch = () => call.promise;

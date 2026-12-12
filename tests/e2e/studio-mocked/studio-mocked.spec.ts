@@ -11732,6 +11732,66 @@ test('a broken optional runtime can explicitly reset to base when legacy activat
   await expect.poll(() => mockOptionalRuntimeMutationCalls).toBe(1);
 });
 
+test('Gallery restore uses the selected retained image before and after reload with a cold cache', async ({ page }) => {
+  await ensureFrontend();
+  await installMockRoutes(page);
+  const cacheRequests: string[] = [];
+  await page.route('**/cache/expired/**', (route) => {
+    cacheRequests.push(route.request().url());
+    return route.fulfill({ status: 404 });
+  });
+  const pixel = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aOCkAAAAASUVORK5CYII=',
+    'base64',
+  );
+  await page.route('**/file?*', (route) => route.fulfill({ body: pixel, contentType: 'image/png' }));
+  await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => Boolean(window.__MODIFF_E2E__));
+  await dismissTaskLauncher(page);
+  const records = await page.evaluate(async () => {
+    const app = window.__MODIFF_E2E__!;
+    app.setWebsocketConnection({ sid: 'restored', isConnected: true });
+    app.setGraphScenarioForTest('disconnected_image_output');
+    const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
+    const { useStudioStore } = await import('/src/stores/useStudioStore.ts');
+    const snapshot = useFlowStore.getState();
+    const nodes = structuredClone(snapshot.nodes);
+    const stale = '/cache/expired/previous';
+    const preview = nodes.find((node) => node.id === 'scenario-preview')!;
+    preview.data.params.selected_image.value = [stale];
+    app.seedStudioOutputsForTest(
+      ['newer', 'selected'].map((id, index) => {
+        const backendPath = '@data/studio/outputs/' + id + '_item_00.png';
+        const url = '/file?file=' + encodeURIComponent(backendPath);
+        return {
+          id,
+          url,
+          value: [stale],
+          nodeId: preview.id,
+          fieldKey: 'selected_image',
+          workflowTabId: 'original',
+          mediaItems: [{ index: 0, url, backendPath, displayType: 'image' }],
+          graphSnapshot: { nodes, edges: snapshot.edges, viewport: { x: 0, y: 0, zoom: 1 } },
+          createdAt: Date.now() - index * 1000,
+        };
+      }),
+    );
+    return useStudioStore.getState().outputs;
+  });
+  await page.route('**/studio_outputs**', (route) =>
+    route.fulfill({ json: { error: false, outputs: records, previewSlots: [], revision: 5 } }),
+  );
+  await page.getByTestId('topbar-gallery').click();
+  await page.getByTestId('gallery-restore-1').click();
+  const image = page.locator('[data-testid^="node-preview-image-scenario-preview"] img').first();
+  for (const reload of [false, true]) {
+    if (reload) await page.reload();
+    await expect(image).toHaveAttribute('src', /selected_item_00\.png/);
+    await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.naturalWidth)).toBe(1);
+  }
+  expect(cacheRequests).toEqual([]);
+});
+
 test('Continue editing checks the original and makes an undoable source change without running', async ({ page }) => {
   await ensureFrontend();
   await installMockRoutes(page);
