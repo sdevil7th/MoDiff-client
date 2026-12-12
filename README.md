@@ -87,7 +87,7 @@ application source pair is:
 | MoDiff        | `1239d1cecd12a7318eb263ca17c34d4fc0445d14` |
 | MoDiff-client | `c561a01395044fd71c1918e95fb9e9709d8e7601` |
 
-CI backend contract: `65cdf48eb60d92489891e15935f52369925592d8`.
+CI backend contract: `10ee2b9575a5fd3d1f03a78d7c7e50de783bf0e1`.
 
 Both CI jobs use this immutable backend revision. It includes the weight-loading
 controls for saved recipes and the model readiness and storage fields used by the
@@ -156,7 +156,7 @@ Use `run.sh` or `run.ps1` unless you are editing frontend source code.
 - Export a workflow package, an output package, or raw graph JSON where available.
 - Add backend-defined nodes and custom React fields without creating a separate execution system.
 
-In the editor, **Export â†’ Service package** exposes named scalar inputs and
+In the editor, **Export → Service package** exposes named scalar inputs and
 persisted preview outputs for the same lowered API graph. See the backend's
 [service guide](https://github.com/sdevil7th/MoDiff/blob/fix-ui-ux-issues/docs/service-prototyping.md)
 for the CLI, environment manifest and model-free example.
@@ -321,7 +321,7 @@ MiniMax's real stages, Audio Output and selected adapter ownership.
 
 ## Workspace And Memory
 
-**Memory â†’ Automatic** asks the backend planner for a known local recipe. The planner evaluates the selected model and task, installed artifacts, backend package versions, accelerator resources, system memory, and offload headroom. Auto enables Run only when the selected candidate reports sufficient compatibility evidence.
+**Memory → Automatic** asks the backend planner for a known local recipe. The planner evaluates the selected model and task, installed artifacts, backend package versions, accelerator resources, system memory, and offload headroom. Auto enables Run only when the selected candidate reports sufficient compatibility evidence.
 
 The backend planner is the compatibility authority. Template cards, Setup,
 Models, and Run readiness render the same structured assessment and do not
@@ -336,7 +336,7 @@ policy; choose Custom explicitly to use your configured settings.
 The Run menu's **Auto** item separately repeats execution after parameter changes;
 keep it off when you want a single generation.
 
-**Memory â†’ Custom** exposes artifact, dtype, quantization, offload, device, and lower-level graph controls. Custom memory is useful for development and explicitly experimental paths; it is not a promise that an arbitrary combination will fit the machine or execute successfully.
+**Memory → Custom** exposes artifact, dtype, quantization, offload, device, and lower-level graph controls. Custom memory is useful for development and explicitly experimental paths; it is not a promise that an arbitrary combination will fit the machine or execute successfully.
 
 Important model-support rules:
 
@@ -405,7 +405,7 @@ browsing them does not install or enable anything.
 A **Block** is an editable graph composition. Expand it to work on its nodes;
 **Saved Blocks** are reusable definitions. An upstream Python block can be an
 ordinary implementation node or a container represented by a graph Block.
-Use **Inspect node / Inspect Block â†’ Implementation** to see its source.
+Use **Inspect node / Inspect Block → Implementation** to see its source.
 Use **Configure Block interface** to expose inputs, outputs and editable controls.
 A nested Block's interface editor also selects its collapsed previews. These edits
 belong to the workflow instance; **Save block changes** is the explicit action for
@@ -421,7 +421,7 @@ For the current task browser, picker behavior and qualification limits, see
 
 ## Custom nodes
 
-**Nodes â†’ Add custom node** opens Local, Hugging Face and Git. Intentional Add/Load
+**Nodes → Add custom node** opens Local, Hugging Face and Git. Intentional Add/Load
 validates and enables trusted code in one action; revisions are pinned internally.
 Drop a structured Python node file on the canvas to import and insert it. Files
 and packages in backend `custom/` appear automatically without executing; use
@@ -432,7 +432,7 @@ declared data nodes and connected supported components; unmanaged custom models
 require Custom memory. See the backend custom-node guide for contracts and examples.
 
 Approved Modular blocks that omit model ports receive a **Models** input when
-their Python contract requires components. Connect **Load Models â†’ Pipeline
+their Python contract requires components. Connect **Load Models → Pipeline
 Components** to reuse compatible loaded weights. This does not download missing
 block-specific models. See the backendâ€™s [custom-node guide](https://github.com/sdevil7th/MoDiff/blob/fix-ui-ux-issues/docs/custom-nodes.md)
 for the VAE reconstruction example and component requirements.
@@ -637,8 +637,8 @@ retained output files on the same server. To resume from the Gallery, use
 **Restore workflow** and then **Continue editing** on the restored Preview.
 Export images you want to keep before clearing local history.
 
-To change a graph of generic nodes, select its loader and open **Inspect node â†’
-Parameters â†’ Change model / task**. Choose the replacement pipeline/task, then
+To change a graph of generic nodes, select its loader and open **Inspect node →
+Parameters → Change model / task**. Choose the replacement pipeline/task, then
 **Preview model / task change**. The same controls are available in the Studio
 inspector. Review retained settings and connections before applying. The Nodes
 library also retains its existing **Graph to change** entry point. Compatible prompt and parameter overrides survive;

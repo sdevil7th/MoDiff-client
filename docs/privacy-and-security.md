@@ -13,11 +13,29 @@ The current application is intended for one trusted user on a trusted workstatio
 
 Do not expose MoDiff to an untrusted network without authentication, TLS, authorization, request limits, origin controls, filesystem isolation, audit logging, and a reviewed reverse-proxy policy.
 
-For SSH development, keep both services on loopback and forward the client port
-through the authenticated tunnel instead of using `--host 0.0.0.0`:
+### Test the packaged app over SSH
+
+Keep the app and its supervisor on loopback. On the remote host, start MoDiff
+and check the two listening ports in its startup log. With the default ports,
+run this command locally after replacing `user@host` with your SSH destination.
 
 ```bash
-ssh -L 5173:127.0.0.1:5173 <user>@<host>
+ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:8088:127.0.0.1:8088 -L 127.0.0.1:8089:127.0.0.1:8089 user@host
+```
+
+Open `http://127.0.0.1:8088/` locally. Check the connection indicator and open
+**Queue**. Forwarding only the app can leave the canvas connected while the
+supervisor's queue and cancellation controls are unreachable. If the remote
+ports differ, replace the destination ports with the logged values. When
+remapping the default pair, keep the local supervisor port one above the
+local app port. Leave the SSH session running while testing.
+
+### Develop with Vite over SSH
+
+Keep both services on loopback and forward the client port through SSH.
+
+```bash
+ssh -NT -o ExitOnForwardFailure=yes -L 127.0.0.1:5173:127.0.0.1:5173 user@host
 ```
 
 Run `./run-dev.sh --no-browser` on the remote host, then open

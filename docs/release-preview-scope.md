@@ -43,12 +43,18 @@ installation remains blocked. AMD Instinct and Intel XPU remain previews.
 The fully resident MiniMax H3 Image test is deferred. Approved historical
 media and current native recipe evidence remain distinct proof levels.
 
-The release contract covers 220 workflows and 217 template receipts.
+On December 12, 2026, `npm run release:qualification:gate` verified a ready
+candidate with 220 qualified workflows and 217 complete template receipts.
+All 238 required resource configurations qualified. The separate fully
+GPU-resident MiniMax H3 Image configuration accounts for the difference
+between 238 required configurations and 239 tracked overall.
 The [five additional portable launchers](#portable-examples-and-named-recipes)
 submit the same graphs as named recipes. They do not count as five new
 executions. Private evaluation cards can appear on installations with an
 explicitly enabled runtime. They do not extend the release contract or Auto
-coverage.
+coverage. The Ideogram 4.6 evaluation profile adds First Light on the Lake 4K
+and Golden Hull 4K, so its Templates browser shows 219 entries. The standard
+build shows 217. The 104 public showcases are a selection of approved media.
 
 Before distributing the paired candidate, run the full client check and browser
 checks, asset release gate, backend gate, integrated HTTP/package checks and the

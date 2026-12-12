@@ -76,7 +76,7 @@ The view switch controls presentation; Resources controls planning. The Run menu
 
 - **Nodes** browses the live backend registry and adds nodes to the canvas.
 - **Templates** browses curated workflow recipes.
-- **Gallery** shows generated and imported media for the active workflow.
+- **Gallery** shows retained outputs and imported media. Use **Restore workflow** on a saved result to reopen its graph.
 - **Models** summarizes supported, installed, missing, and downloading artifacts.
 - **Workflows** browses backend workflow files.
 
@@ -431,6 +431,18 @@ Backend Studio history persists output metadata and managed media so Gallery can
 The main node preview remains the most recently completed output for that workflow and field across workflow-tab changes, browser-tab changes, and refresh. It moves into Previous only after the backend accepts another run that can produce that same preview field. Queueing work never cancels the active run. If the accepted run fails, is cancelled, or completes without an output, the prior record remains in history and is not silently promoted back to current.
 
 Imported media is uploaded through the backend when connected. If backend persistence fails, the browser can use a temporary object-URL fallback for that session. Importing a workflow package accepts MoDiff JSON or a PNG with compatible embedded workflow metadata.
+
+### Continue editing a saved image
+
+1. In **Gallery**, choose **Restore workflow** on the result you want to edit. Opening the same template independently starts a separate history.
+2. On the restored image Preview, choose **Continue editing**. In **Version history**, select the current result, an earlier version or a batch item. The image files must still be available on that server.
+3. Choose **Use as source** to replace the first image on the connected reader. Other references, masks and settings stay in place. Undo reverses the replacement.
+4. To try a different model, or when there is no single source reader, choose a compatible editor under **Edit in** and select **Open new edit**. The original tab stays open.
+5. Check the prompt and any required guides before choosing **Run**. Selecting a version or opening an edit does not start generation.
+
+After a server restart, a saved workflow can refer to an expired preview cache
+entry. If the canvas thumbnail is blank, open **Continue editing** to inspect
+the retained file before deciding whether to run again.
 
 ## Export And Restore
 
