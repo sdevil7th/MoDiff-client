@@ -22,8 +22,8 @@ Install Git, [uv](https://docs.astral.sh/uv/getting-started/installation/),
 Node.js `24.12.0`, and npm `11.6.2`. uv can provision Python 3.12.
 Use two terminals for the backend and the editable frontend.
 
-The interim Windows candidate uses the current `fix-ui-ux-issues` branch in both
-repositories. These updates are not released on `main`. If you already
+Use the current `fix-ui-ux-issues` branch in both repositories for the
+interim Windows candidate and the paired Linux and macOS builds. These updates are not released on `main`. If you already
 cloned the branch, update both checkouts before using these commands. Record
 `git rev-parse HEAD` in each checkout when reporting a setup or runtime issue.
 
@@ -87,7 +87,7 @@ application source pair is:
 | MoDiff        | `1239d1cecd12a7318eb263ca17c34d4fc0445d14` |
 | MoDiff-client | `c561a01395044fd71c1918e95fb9e9709d8e7601` |
 
-CI backend contract: `0395a27c1e428798406da5e49a559dcb8b49c467`.
+CI backend contract: `745fab70b3b760a0ecb9eb7aa6e708e46b1678ad`.
 
 Both CI jobs use this immutable backend revision. It includes the weight-loading
 controls for saved recipes and the model readiness and storage fields used by the

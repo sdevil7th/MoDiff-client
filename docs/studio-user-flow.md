@@ -524,3 +524,17 @@ controls. Use **Ctrl+K** (or **Command+K**), type a command and press Enter.
 The arrow keys move through available commands. Keyboard users can jump to
 the canvas from the first navigation link or resize a desktop panel by focusing
 its separator and pressing the left or right arrow.
+
+## Working on a small display
+
+Use **Focus source**, **Focus result** or **Fit workflow in view** on the
+canvas. These controls move the viewport without rearranging your graph.
+Model Setup exposes technical image settings in Advanced. A private template
+can be ready for Custom while Auto has no plan. Check the model revision,
+files, runtime, terms and required inputs before opening it. The Auto check
+shows a partial estimate only for resolved model owners. Expand **Plan
+diagnostics** to see the original backend message.
+
+If opening a dialog fails, use Retry or close the message. After a deployment,
+save your graph before reloading the page. A missing offline Gallery copy
+does not prevent online previews. Install the copy for offline assets.

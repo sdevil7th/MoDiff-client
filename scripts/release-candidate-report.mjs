@@ -60,9 +60,17 @@ const contractVerification = spawnSync(process.execPath, [join(SCRIPT_DIR, 'rele
   cwd: CLIENT_ROOT,
   env: { ...process.env, MODIFF_BACKEND_DIR: BACKEND_ROOT },
   encoding: 'utf8',
-  timeout: 120_000,
+  // A full read-only pass can take almost two minutes on Windows even
+  // without concurrent tests. Bound it independently of the UI test timeout.
+  timeout: 300_000,
   maxBuffer: 1024 * 1024,
 });
+if (contractVerification.error || contractVerification.signal) {
+  throw new Error(
+    'Release contract verification did not finish: ' +
+      (contractVerification.error?.message ?? contractVerification.signal),
+  );
+}
 const releaseContractCurrent =
   contractVerification.status === 0 && !contractVerification.error && !contractVerification.signal;
 const hardwareQualification = existsSync(HARDWARE_QUALIFICATION_PATH)

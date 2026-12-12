@@ -5,6 +5,26 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import { createServer } from 'vite';
 
+import { runInNewContext } from 'node:vm';
+import { createHash } from 'node:crypto';
+
+test('catalog compaction preserves strings, keys, nested arrays and object identity', async () => {
+  const { compactCatalog } = await server.ssrLoadModule('/scripts/compact-catalog.ts');
+  const values = Array.from(
+    { length: 800 },
+    (_, i) => createHash('sha256').update(String(i)).digest('hex') + ' "\n café',
+  );
+  const rows = Array.from({ length: 4 }, () =>
+    values.map((value) => ({ [values[0]]: value, aliases: [value] })),
+  ).flat();
+  const original = 'const _$0=1; const rows=' + JSON.stringify(rows) + '; rows';
+  const packed = compactCatalog(original);
+  assert.notEqual(packed, original);
+  const loaded = runInNewContext(packed);
+  assert.equal(JSON.stringify(loaded), JSON.stringify(rows));
+  assert.notEqual(loaded[0].aliases, loaded[800].aliases);
+});
+
 let server, authoring, groups, guidance, shared, adapters, runtime;
 
 test('private image cards require an installed matching profile and filter by title, model and task', async () => {
@@ -29,6 +49,19 @@ test('private image cards require an installed matching profile and filter by ti
   };
   const parse = (value) => parseExpertTemplates(value, [profile]);
   const [item] = parse([card]);
+  const { expertReadiness } = await server.ssrLoadModule('/src/studio/expertTemplates.ts');
+  assert.match(expertReadiness(item, false, [], [], null), /runtime/u);
+  const selected = {
+    ...profile,
+    inventory: {
+      executionStatus: 'expert_only',
+      nativeSelection: { repo: card.repo, revision: card.revision, downloadFiles: ['model.safetensors'] },
+    },
+  };
+  const [ready] = parseExpertTemplates([card], [selected]);
+  assert.throws(() => parseExpertTemplates([{ ...card, revision: 'b'.repeat(40) }], [selected]));
+  assert.equal(expertReadiness(ready, true, [], [], null), 'Review terms');
+  assert.equal(expertReadiness(ready, false, [], [], null), 'Set up model files');
   const filter = { category: 'edit', modelType: 'all', difficulty: 'all', query: '4k artist' };
   assert.ok(expertMatches(item, filter));
   assert.ok(expertMatches(item, { ...filter, category: 'recommended', query: 'hull' }));
@@ -1148,3 +1181,58 @@ for (const [name, change] of [
     const grouped = groups.groupNewOperationGraph(graph);
     assert.ok(grouped.nodes.some((node) => node.id === guider.id));
   });
+
+test('restoration uses the connected photo, never rewires a competing mask or a disabled receiver', async () => {
+  const { sourceDestinations, connectedTool } = await server.ssrLoadModule(
+    '/src/components/sourceEditor/sourceDestinations.ts',
+  );
+  const { editorSources } = await server.ssrLoadModule('/src/components/sourceEditor/sourceConnections.ts');
+  const source = {
+    id: 'source',
+    data: {
+      module: 'modules.Image',
+      action: 'Load',
+      label: 'Photo',
+      params: {
+        file: { value: 'test.png' },
+        edit_mask: { type: 'image', display: 'output', hidden: true },
+        image: { type: 'image', display: 'output' },
+      },
+    },
+  };
+  const target = {
+    id: 'edit',
+    data: {
+      module: 'modules.DiffusersImage',
+      action: 'Edit',
+      label: 'Edit',
+      params: {
+        image: { type: 'image', display: 'input' },
+        snapback: { value: true },
+        restoration_mask: { type: 'image', display: 'input' },
+      },
+    },
+  };
+  const graph = {
+    nodes: [source, target],
+    edges: [{ id: 'ref', source: 'source', sourceHandle: 'image', target: 'edit', targetHandle: 'image' }],
+  };
+  const options = () => sourceDestinations(graph, 'source', 'mask');
+  assert.equal(connectedTool(graph, 'source', 'image'), 'mask');
+  assert.equal(options()[0].bindings[0].input, 'restoration_mask');
+  assert.equal(editorSources(graph, 'edit', 'restoration_mask')[0].handle, 'edit_mask');
+  for (const state of [{ value: false }, { hidden: true, value: true }, { isConnected: true, value: true }]) {
+    target.data.params.snapback = state;
+    assert.deepEqual(options(), []);
+    assert.deepEqual(editorSources(graph, 'edit', 'restoration_mask'), []);
+  }
+  target.data.params.snapback = { value: true };
+  graph.edges.push({
+    id: 'another',
+    source: 'elsewhere',
+    sourceHandle: 'image',
+    target: 'edit',
+    targetHandle: 'restoration_mask',
+  });
+  assert.deepEqual(options(), []);
+});

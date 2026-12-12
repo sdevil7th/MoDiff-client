@@ -1,3 +1,4 @@
+import { parseWorkflowModelInventory } from './workflowModelInventory';
 import { parsePipelineSupport, type PipelineSupport } from './operationCatalog';
 import { boundedText, identifier, record, type OperationContract } from './operationContracts';
 import type { WorkflowModelDescriptor } from './workflowChoices';
@@ -145,6 +146,9 @@ export function parseEvaluationAuthoring(
     }
     return {
       profileId: profile.id,
+      // Contract-only profiles stay searchable but have no executable inventory.
+      inventory:
+        model.executionStatus === 'contract_only' ? undefined : parseWorkflowModelInventory(model, profile.repo),
       pipeline: profile.pipeline,
       label: boundedText(model.label, 512),
       repo: profile.repo,

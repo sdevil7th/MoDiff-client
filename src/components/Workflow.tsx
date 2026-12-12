@@ -1,3 +1,4 @@
+import { isMediaSource } from '../studio/templateSourceFocus';
 import { recoverableDialog } from './recoverableDialog';
 import { formatRequestError } from '../utils/requestJson';
 import { revealWorkspaceForGraphEditing } from '../studio/workspaceVisibility';
@@ -21,7 +22,7 @@ import {
 } from '@xyflow/react';
 import { useShallow } from 'zustand/react/shallow';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Network, Scan, ScanLine } from 'lucide-react';
+import { Network, Scan, ScanLine, ArrowLeftToLine, ArrowRightToLine } from 'lucide-react';
 
 import { useNodesStore, type NodeParams } from '../stores/useNodeStore';
 import { useFlowStore, type CustomNodeType } from '../stores/useFlowStore';
@@ -346,6 +347,9 @@ function Workflow({ toolsHost }: { toolsHost: HTMLElement | null }) {
       !outsideStage ||
       (!outsideStage.has(n.id) && !outsideStage.has(n.data.blockProjectionOwnerId ?? n.parentId ?? '')),
   );
+  const readable = exactVisibleNodes.filter((n) => !n.hidden && !n.parentId && !n.data.blockProjectionOwnerId);
+  const sourceFocus = readable.find(isMediaSource);
+  const resultFocus = [...readable].reverse().find((n) => /^(Preview|Export|Save)/u.test(n.data.action));
   const editingNodeIds = outsideStage ? new Set(exactVisibleNodes.map((n) => n.id)) : null;
   const canvasNodes = exactVisibleNodes.map((node) =>
     isFocusedStageNode(node.data.blockInstanceV2) && !isStageEditorOpen(node.data.blockInstanceV2)
@@ -651,7 +655,12 @@ function Workflow({ toolsHost }: { toolsHost: HTMLElement | null }) {
     } else if (workflowFocusRequest.stageEditor === 'enter') {
       void fitView({ nodes: [{ id: targetId }], padding: 0.5, duration: 0 });
     } else {
-      void fitView({ nodes: [{ id: targetId }], padding: 0.5, duration: 240 }).finally(clearCurrentFocus);
+      void fitView({
+        nodes: [{ id: targetId }],
+        ...(workflowFocusRequest.templateSource
+          ? { padding: 0.12, maxZoom: 1.1, duration: 0 }
+          : { padding: 0.5, duration: 240 }),
+      }).finally(clearCurrentFocus);
       return;
     }
     clearCurrentFocus();
@@ -1442,6 +1451,19 @@ function Workflow({ toolsHost }: { toolsHost: HTMLElement | null }) {
           </Panel>
         ) : null}
         <ModiffDock host={toolsHost}>
+          {[sourceFocus, resultFocus].map(
+            (node, index) =>
+              node && (
+                <ModiffIconButton
+                  key={index}
+                  label={index ? 'Focus result' : 'Focus source'}
+                  disabled={!nodesMeasured || canvasSuspended || !!layoutAction}
+                  onClick={() => void fitView({ nodes: [{ id: node.id }], padding: 0.12, maxZoom: 1.1, duration: 180 })}
+                >
+                  {index ? <ArrowRightToLine size={16} /> : <ArrowLeftToLine size={16} />}
+                </ModiffIconButton>
+              ),
+          )}
           <ModiffIconButton
             label="Fit workflow in view"
             aria-busy={layoutAction === 'fit'}

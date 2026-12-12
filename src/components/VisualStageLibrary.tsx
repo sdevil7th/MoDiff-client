@@ -139,7 +139,16 @@ export default function VisualStageLibrary({
                       c.mode.label === selected.mode.label &&
                       c.operation?.operationId === selected.operation?.operationId,
                   ) ?? match;
-                const detail = choice === match ? match.detail : choice.mode.label;
+                const detail =
+                  match.stage.id === 'model-setup' && /flash[ _-]?(?:attn|attention)/iu.test(searchQuery)
+                    ? 'Runtime settings → Attention · Check provider support for the selected model'
+                    : match.stage.id === 'media-input' && /track a region|motion tracking/iu.test(searchQuery)
+                      ? 'Load a video → Edit → Track a region'
+                      : match.stage.id === 'media-input' && /draw sketch/iu.test(searchQuery)
+                        ? 'Choose Draw sketch to start on a blank canvas'
+                        : choice === match
+                          ? match.detail
+                          : choice.mode.label;
                 const showDetail = detail.toLowerCase() !== match.stage.label.toLowerCase();
                 const isExpanded = expanded === match.stage.id;
                 const existing = searching

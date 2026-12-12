@@ -31,6 +31,9 @@ export function StillSequence({
         )}
         <Numeric label="Frames per second" min={1} max={60} value={fps} change={(n) => change({ ...recipe, fps: n })} />
       </div>
+      {!stills.length && (
+        <p>Add a still or draw the first frame. Each starts at one second. Change its duration below.</p>
+      )}
       {stills.map((s, i) => (
         <div key={i} className="flex flex-wrap items-end gap-2 rounded-modiff-panel border border-modiff-border p-2">
           <img

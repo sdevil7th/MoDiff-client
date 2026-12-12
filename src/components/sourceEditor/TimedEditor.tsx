@@ -529,8 +529,12 @@ export function TimedEditor({
             </StudioButton>
           </div>
         ))}
-        {end > recipe.start ? (
-          <p>{(end - recipe.start).toFixed(3)} s selected</p>
+        {!info ? (
+          <p role="status">Reading clip duration…</p>
+        ) : end > recipe.start ? (
+          <p>
+            {recipe.start.toFixed(3)}–{end.toFixed(3)} s · {(end - recipe.start).toFixed(3)} s selected
+          </p>
         ) : (
           <p role="alert">Set the out point after the in point.</p>
         )}

@@ -11,10 +11,10 @@ import { ReviewedClip } from './ReviewedClip';
 import { StillSequence } from './StillSequence';
 import { Choice } from './Fields';
 import { AudioGuidePreviews } from './AudioGuidance';
-import { sourceTools } from './sourceTools';
+import { sourceTools, toolResults } from './sourceTools';
 import { SourceImportContext } from './sourceImport';
 import { useFlowStore } from '../../stores/useFlowStore';
-import { sourceDestinations, type SourceDestination } from './sourceDestinations';
+import { connectedTool, sourceDestinations, type SourceDestination } from './sourceDestinations';
 import {
   newRecipe,
   prepareRequestedOutput,
@@ -47,6 +47,10 @@ export default function SourceEditor({
 }) {
   const [context] = useState(captureWorkflowOperationContext);
   const [activeTool, selectTool] = useState<string>(() => {
+    if (file && !requestedOutput) {
+      const tool = connectedTool(useFlowStore.getState(), owner, kind);
+      if (tool) return tool;
+    }
     if (kind === 'image') return requestedOutput === 'mask' ? 'mask' : file ? 'outline' : 'paint';
     if (kind === 'video')
       return !file ? 'stills' : requestedOutput === 'first' || requestedOutput === 'last' ? 'keyframes' : 'track';
@@ -77,11 +81,12 @@ export default function SourceEditor({
         ...newRecipe(kind === 'record' ? 'audio' : kind),
         ...(kind === 'video' && !file ? { stills: [], fps: 24 } : {}),
       },
-      requestedOutput,
+      requestedOutput ?? (activeTool === 'mask' ? 'mask' : undefined),
     ),
   );
   const [drawingFrame, setDrawingFrame] = useState(false);
   const destinations = sourceDestinations(initialGraph, owner, activeTool, recipe);
+  const canRestore = destinations.some((d) => d.bindings.some((b) => b.input === 'restoration_mask'));
   const destination = destinations.find((candidate) => candidate.id === destinationId);
   const [sequencePreview, setSequencePreview] = useState<{ key: string; path: string } | null>(null);
   const sequenceKey = (r: Recipe) => JSON.stringify([r.fps, r.stills]);
@@ -230,7 +235,7 @@ export default function SourceEditor({
                   ]}
                 />
               ) : (
-                receivingLabel || 'Apply saves an editable revision on this source.'
+                receivingLabel || toolResults[activeTool] || 'Apply saves an editable revision on this source.'
               )}
             </div>
           )}
@@ -312,6 +317,12 @@ export default function SourceEditor({
         >
           {kind !== 'record' && (
             <nav aria-label="Source guidance tools" className="min-w-0 lg:border-r lg:border-modiff-border lg:pr-3">
+              {canRestore && (
+                <p className="mb-2 text-sm">
+                  Keep edit mask · White keeps edited pixels. Black uses automatic detection after generation. This does
+                  not restrict where the model paints. Match the first image size.
+                </p>
+              )}
               <div className="lg:hidden">
                 <Choice
                   label="Guidance tool"
@@ -383,7 +394,13 @@ export default function SourceEditor({
                 source={source}
                 recipe={recipe}
                 change={change}
-                initialTool={requestedOutput === 'mask' ? 'region' : requestedOutput === 'guide' ? 'guide' : undefined}
+                initialTool={
+                  activeTool === 'mask' || requestedOutput === 'mask'
+                    ? 'region'
+                    : requestedOutput === 'guide'
+                      ? 'guide'
+                      : undefined
+                }
                 sourceImageCount={
                   sourceFiles &&
                   (sketchTargets.length && allowAdditionalImages && sketchIndex === undefined

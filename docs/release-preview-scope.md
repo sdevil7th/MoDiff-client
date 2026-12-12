@@ -34,10 +34,19 @@ describe the final edit only. This receipt does not qualify a hardware mode.
 
 The preview's evidence claims cover the selected accepted examples and their
 recorded configurations. They do not qualify every canonical developer workflow,
-declared memory/quantization variant or physical platform. CPU/NVIDIA qualification
-remains limited to the existing measured baselines; AMD observations are
-conditional and Apple MPS still needs physical qualification. Approved historical
+declared memory or quantization variant, or physical platform. CPU, NVIDIA CUDA
+and Apple MPS have physical evidence for specific profiles. The Mac mini can
+run the small DDPM Auto workflow on Metal. The 18 larger SDXL preflights need
+a Mac meeting the 32 GiB memory tier before execution can be claimed. Linux AMD
+ROCm remains conditional, including the tested Radeon 8060S. Windows AMD
+installation remains blocked. AMD Instinct and Intel XPU remain previews.
+The fully resident MiniMax H3 Image test is deferred. Approved historical
 media and current native recipe evidence remain distinct proof levels.
+
+The release contract covers 220 workflows and 217 template receipts. Five
+additional modular routes still require exact execution evidence. Private
+evaluation cards can appear on installations with an explicitly enabled
+runtime. They do not extend the release contract or Auto coverage.
 
 Before distributing the paired candidate, run the full client check and browser
 checks, asset release gate, backend gate, integrated HTTP/package checks and the

@@ -3,7 +3,7 @@ import { Gauge, RefreshCw } from 'lucide-react';
 import { useFlowStore } from '../stores/useFlowStore';
 import { createDurableNodesSelector } from '../stores/flowDurableReferences';
 import { useStudioStore } from '../stores/useStudioStore';
-import { ModiffButton, ModiffSelect } from '../ui';
+import { ModiffButton, ModiffSelect, ModiffDisclosure } from '../ui';
 import { assessWorkflowResourcesV2, buildWorkflowResourceRequestV2 } from '../studio/workflowResourceAssessmentV2';
 import { selectedAutoCandidate } from '../studio/autoResource';
 import { formatResourceBytes } from '../studio/runtimeResources';
@@ -84,6 +84,7 @@ export default function WorkflowResourcePanelV2() {
       if (!controller.signal.aborted) setBusy(false);
     }
   };
+  const missingPlan = autoPlan && !autoPlan.canAutoRun && !autoPlan.loaders.length;
   const visible = result?.request.key === key ? result : null;
   return (
     <section
@@ -121,7 +122,9 @@ export default function WorkflowResourcePanelV2() {
       {request ? (
         <>
           <p className="text-xs">
-            {request.nodeCount} executable nodes · {request.loaderCount} model loaders · {request.adapterCount} adapters
+            {request.nodeCount} executable node{request.nodeCount === 1 ? '' : 's'} · {request.loaderCount} model loader
+            {request.loaderCount === 1 ? '' : 's'} · {request.adapterCount} adapter
+            {request.adapterCount === 1 ? '' : 's'}
           </p>
           <p
             className="rounded-modiff-compact border border-modiff-border p-2 text-xs"
@@ -159,13 +162,16 @@ export default function WorkflowResourcePanelV2() {
                 ? 'Check computed inputs when Run starts'
                 : 'Ready for Auto execution'}
           </p>
-          <p>{autoPlan.message}</p>
-          <p>
-            {autoPlan.requiresPreparation ? 'Resolved so far: ' : 'Planned resources: '}
-            {autoPlan.loaders.length} model owners · RAM{' '}
-            {formatResourceBytes(autoPlan.requirements.systemRamBytes ?? null)} · GPU{' '}
-            {formatResourceBytes(autoPlan.requirements.vramBytes ?? null)}
-          </p>
+          {missingPlan ? (
+            <p>No estimate available. Check Model Setup and use Custom for this workflow.</p>
+          ) : (
+            <p>
+              {!autoPlan.canAutoRun || autoPlan.requiresPreparation ? 'Resolved so far · ' : 'Planned resources · '}
+              {autoPlan.loaders.length} model owners · RAM{' '}
+              {formatResourceBytes(autoPlan.requirements.systemRamBytes ?? null)} · GPU{' '}
+              {formatResourceBytes(autoPlan.requirements.vramBytes ?? null)}
+            </p>
+          )}
           {autoPlan.loaders.map((loader) => (
             <p key={loader.nodeId}>
               {loader.repository} · {loader.consumers.length} consumers
@@ -174,11 +180,14 @@ export default function WorkflowResourcePanelV2() {
           {autoPlan.patches.length ? (
             <p>Run will apply {autoPlan.patches.length} resource-setting changes to the visible workflow.</p>
           ) : null}
-          {autoPlan.issues.map((issue, index) => (
-            <p className="break-words text-modiff-subtle-text" key={index}>
-              {issue}
-            </p>
-          ))}
+          <ModiffDisclosure label="Plan diagnostics" unmount={false}>
+            <p className="break-words">{autoPlan.message}</p>
+            {autoPlan.issues.map((issue, index) => (
+              <p className="break-words text-modiff-subtle-text" key={index}>
+                {issue}
+              </p>
+            ))}
+          </ModiffDisclosure>
           <p>Run checks the current graph and available memory again. Custom preserves your explicit settings.</p>
         </div>
       ) : null}

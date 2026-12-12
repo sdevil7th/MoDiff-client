@@ -1,8 +1,10 @@
+import { workflowModelArtifactRows, workflowModelArtifactStatus } from '../workflow/workflowModelInventory';
 import type { WorkflowModelDescriptor } from '../workflow/workflowChoices';
 import type { TemplateBrowserFilter } from './templateBrowser';
 import { isRecord } from './outputContracts';
 import { matchesSearchKeywords } from '../utils/searchKeywords';
 import { STUDIO_MODE_LABELS } from './modelProfiles';
+import { focusNewTemplateSource } from './templateSourceFocus';
 import { useStudioStore } from '../stores/useStudioStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { requestJson } from '../utils/requestJson';
@@ -21,6 +23,7 @@ export type ExpertTemplate = {
   revision: string;
   preview: string | null;
   source: string | null;
+  descriptor: WorkflowModelDescriptor;
 };
 
 export function parseExpertTemplates(raw: unknown, profiles: readonly WorkflowModelDescriptor[]): ExpertTemplate[] {
@@ -52,6 +55,10 @@ export function parseExpertTemplates(raw: unknown, profiles: readonly WorkflowMo
       (mode !== 'text_to_image' && mode !== 'edit_image')
     )
       throw new Error('This template needs a matching Expert runtime.');
+    const descriptor = matches[0]!;
+    const pinned = descriptor.inventory?.nativeSelection;
+    if (pinned && (pinned.revision !== revision || pinned.repo !== repo))
+      throw new Error('The private template needs a different model revision.');
     seen.add(id);
     return {
       id,
@@ -59,12 +66,39 @@ export function parseExpertTemplates(raw: unknown, profiles: readonly WorkflowMo
       description,
       repo,
       revision,
-      label: matches[0]!.label,
+      descriptor,
+      label: descriptor.label,
       mode,
       preview: media(row.preview),
       source: media(row.source),
     };
   });
+}
+
+export function expertReadiness(
+  item: ExpertTemplate,
+  termsPending: boolean,
+  cache: unknown[],
+  local: unknown[],
+  diagnostics: Parameters<typeof workflowModelArtifactStatus>[4],
+) {
+  const { descriptor } = item;
+  const inventory = descriptor.inventory;
+  const row = workflowModelArtifactRows(descriptor).find(
+    (r) =>
+      r.selection?.repo === item.repo &&
+      r.selection?.revision === item.revision &&
+      r.weightFormat === 'native' &&
+      (!('modes' in r.selection) || (Array.isArray(r.selection.modes) && r.selection.modes.includes(item.mode))),
+  );
+  if (!row || !inventory?.executionStatus) return 'Check runtime and model revision';
+  const runtime = inventory.optionalRuntimeRequirement;
+  if (runtime?.requiredNow && runtime.state !== 'active') return 'Runtime required';
+  if (termsPending) return 'Review terms';
+  const { status } = workflowModelArtifactStatus(row, descriptor, cache, local, diagnostics);
+  if (!status.runnable) return status.repairRequired ? 'Repair model files' : 'Set up model files';
+  if (item.mode === 'edit_image' && !item.source) return 'Choose a source image';
+  return 'Ready in Custom';
 }
 
 export function expertMatches(item: ExpertTemplate, filter: TemplateBrowserFilter) {
@@ -92,7 +126,8 @@ export function expertTab(snapshot: WorkflowTabSnapshot): WorkflowTabSnapshot {
 /** Apply the current device only to a new template. Reopening a user's save never comes through here. */
 export async function openExpertTemplate(item: ExpertTemplate, url: string, device?: string) {
   const { openImportedWorkflow } = await import('../workflow/readWorkflowJson');
-  return openImportedWorkflow(
+  let tabId: string | undefined;
+  const opened = await openImportedWorkflow(
     async () => {
       const graph = await requestJson(`${url}?id=${encodeURIComponent(item.id)}`);
       if (!isRecord(graph) || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges) || graph.studioForm)
@@ -113,7 +148,10 @@ export async function openExpertTemplate(item: ExpertTemplate, url: string, devi
     useSettingsStore.getState().edgeType,
     (title, snapshot, source, label) => {
       if (!snapshot) throw new Error('Missing Expert workflow.');
-      return useStudioStore.getState().createWorkflowTab(title, expertTab(snapshot), source, label);
+      tabId = useStudioStore.getState().createWorkflowTab(title, expertTab(snapshot), source, label);
+      return tabId;
     },
   );
+  if (opened) focusNewTemplateSource(tabId);
+  return opened;
 }

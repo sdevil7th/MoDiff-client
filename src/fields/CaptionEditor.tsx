@@ -1,3 +1,4 @@
+import config from '../../app.config';
 import { type ReactNode, useMemo, useState } from 'react';
 import { BoxSurface } from '../ui/BoxSurface';
 import { useFlowStore } from '../stores/useFlowStore';
@@ -184,6 +185,24 @@ function CaptionDialog({
   close: () => void;
   commit: (text: string) => void;
 }) {
+  // Only display the current ordered file input. Processed upstream images
+  // may differ from their originals and must not be represented as originals.
+  const referenceKey = useFlowStore((state) => {
+    const wire = state.edges.find((e) => e.target === nodeId && e.targetHandle === 'image');
+    if (!wire || wire.sourceHandle !== 'image') return '';
+    const reader = state.nodes.find((n) => n.id === wire.source)?.data;
+    if (!reader || !['Load', 'ReadLocalMedia'].includes(reader.action)) return '';
+    const files = reader.params.file;
+    if (!files || files.isConnected) return '';
+    return JSON.stringify(
+      [files.value]
+        .flat()
+        .filter((v) => typeof v === 'string' && v)
+        .slice(0, 16),
+    );
+  });
+  const refs: string[] = referenceKey ? JSON.parse(referenceKey) : [];
+  const [originalReferences] = useState(referenceKey);
   const ratio = useFlowStore((state) => {
     const fields = state.nodes.find((n) => n.id === nodeId)?.data.params;
     const value = Number(fields?.width?.value) / Number(fields?.height?.value);
@@ -198,7 +217,11 @@ function CaptionDialog({
   });
   const [draft, setDraft] = useState(initial?.row);
   const [error, setError] = useState('');
-  const stale = initial && (initial.value !== value || JSON.stringify(initial.guide) !== JSON.stringify(guide));
+  const stale =
+    initial &&
+    (originalReferences !== referenceKey ||
+      initial.value !== value ||
+      JSON.stringify(initial.guide) !== JSON.stringify(guide));
   const apply = () => {
     if (!draft || stale) return;
     try {
@@ -227,6 +250,20 @@ function CaptionDialog({
         </>
       }
     >
+      {refs.length > 0 && (
+        <ol aria-label="Connected images" className="mb-3 flex gap-3 overflow-x-auto">
+          {refs.map((file, i) => (
+            <li className="shrink-0 text-xs" key={i}>
+              <img
+                className="mb-1 h-20 w-28 rounded-modiff-compact object-contain"
+                alt={'Image ' + (i + 1)}
+                src={config.serverAddress + '/preview?file=' + encodeURIComponent(file)}
+              />
+              Image {i + 1} · {i === 0 ? 'Base' : 'Reference'}
+            </li>
+          ))}
+        </ol>
+      )}
       {draft ? (
         <Fields
           ratio={ratio}

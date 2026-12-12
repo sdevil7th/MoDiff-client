@@ -250,8 +250,6 @@ const nodeInputNames: Record<string, Record<string, string>> = {
   },
   ...Object.fromEntries(
     [
-      'Generate',
-      'Edit',
       'Inpaint',
       'ControlGenerate',
       'ControlEdit',
@@ -264,6 +262,18 @@ const nodeInputNames: Record<string, Record<string, string>> = {
       'DecodeLatents',
     ].map((action) => [`DiffusersImage.${action}`, taskInputNames]),
   ),
+  'DiffusersImage.Generate': { ...taskInputNames, layout_sha256: 'layoutSha256' },
+  'DiffusersImage.Edit': {
+    ...taskInputNames,
+    edit_size: 'editSize',
+    snapback: 'snapback',
+    restoration_advanced: 'restorationAdvanced',
+    restoration_threshold: 'restorationThreshold',
+    restoration_blur: 'restorationBlur',
+    restoration_feather: 'restorationFeather',
+    restoration_shading: 'restorationShading',
+    restoration_mask_sha256: 'restorationMaskSha256',
+  },
   'HuggingFaceTransformers.PredictDepth': taskInputNames,
   'HuggingFaceTransformers.GenerateImageVideoText': {
     ...taskInputNames,

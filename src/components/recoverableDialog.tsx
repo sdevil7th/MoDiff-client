@@ -2,7 +2,8 @@ import { Component, lazy, type ComponentType } from 'react';
 import { ModiffButton, ModiffDialog } from '../ui';
 
 // An interrupted module request must never unmount the workflow or its draft.
-// Each attempt gets a fresh lazy wrapper. React otherwise caches the rejection.
+// A lazy type must survive Suspense discarding a first mount. A new type on
+// every mount keeps conditional dialogs in their loading fallback forever.
 export function recoverableDialog<Props extends object>(
   title: string,
   entry: string | null,
@@ -11,10 +12,10 @@ export function recoverableDialog<Props extends object>(
 ) {
   // Browsers cache a rejected dynamic import for the lifetime of the document.
   // Only retry known, standalone dialog entries from this build. Keep the
-  // version query and all shared dependencies identical. Never import an URL
+  // version query and all shared dependencies identical. Never import a URL
   // from an error message, a workflow or the server.
   let attempt = 0;
-  let recovered: ComponentType<Props> | undefined;
+  let current: ComponentType<Props> = lazy(load);
   const loadAgain = async () => {
     if (!entry) return load();
     const url = new URL(import.meta.url);
@@ -30,7 +31,7 @@ export function recoverableDialog<Props extends object>(
     state: { failed: boolean; retrying: boolean; Dialog: ComponentType<Props> } = {
       failed: false,
       retrying: false,
-      Dialog: recovered ?? lazy(load),
+      Dialog: current,
     };
 
     // Keep the recovery dialog visible while loading. Hiding it under Suspense
@@ -39,7 +40,7 @@ export function recoverableDialog<Props extends object>(
       this.setState({ retrying: true });
       try {
         const { default: Dialog } = await loadAgain();
-        recovered = Dialog;
+        current = Dialog;
         this.setState({ failed: false, retrying: false, Dialog });
       } catch {
         this.setState({ retrying: false });

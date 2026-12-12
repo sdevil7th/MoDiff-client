@@ -157,7 +157,10 @@ function compactProductionChunksPlugin(): Plugin {
             toplevel: true,
           });
           if (!result.code) throw new Error(`Terser produced no code for ${item.fileName}.`);
-          item.code = result.code;
+          item.code =
+            item.fileName === 'assets/studio-templates.js'
+              ? (await import('./scripts/compact-catalog')).compactCatalog(result.code)
+              : result.code;
         }),
       );
     },
@@ -314,6 +317,21 @@ const baseConfig: UserConfig = {
       output: {
         codeSplitting: {
           groups: [
+            {
+              // Load the region editor, its coordinate parser and reference
+              // checks together, still on demand.
+              name: 'layout-region-editor',
+              test: /\/src\/(?:fields\/LayoutConditioningField\.tsx|studio\/(?:layoutConditioning|layoutReferenceContext)\.ts)$/u,
+              includeDependenciesRecursively: false,
+              priority: 10,
+            },
+            {
+              // The attachment picker and drop controls share wire validation.
+              name: 'media-attachment-controls',
+              test: /\/src\/(?:components\/MediaAttachmentControls\.tsx|workflow\/mediaAttachment\.ts|studio\/mediaImport\.ts)$/u,
+              includeDependenciesRecursively: false,
+              priority: 10,
+            },
             {
               // Both browsers stay deferred and share the approved showcase catalog.
               name: 'browsers',

@@ -1,6 +1,7 @@
 import { resolveTemplateModelSelection, templateHasAudioPrimary } from './templateModelSelection';
 import { hasTemplateOperationRecipe } from './templateOperationSelections';
 import { useSettingsStore } from '../stores/useSettingsStore';
+import { focusNewTemplateSource } from './templateSourceFocus';
 import { useFlowStore } from '../stores/useFlowStore';
 import { useNodesStore } from '../stores/useNodeStore';
 import {
@@ -481,6 +482,7 @@ export async function createWorkflowFromTemplate(template: StudioTemplate): Prom
   useSettingsStore.getState().setRightPanelOpen(true);
   useSettingsStore.getState().setRightPanelTab('studio');
 
+  if (graphCreated) focusNewTemplateSource(workflowTabId);
   return { graphCreated, graphError, warnings };
 }
 

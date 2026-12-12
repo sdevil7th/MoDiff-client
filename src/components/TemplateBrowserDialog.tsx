@@ -74,6 +74,7 @@ import { acknowledgementRequiredForRepository, acknowledgementRequiredForTemplat
 import config from '../../app.config';
 import {
   expertMatches,
+  expertReadiness,
   openExpertTemplate,
   parseExpertTemplates,
   type ExpertTemplate,
@@ -666,7 +667,19 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
   const optionsFor = (changes: Partial<TemplateBrowserFilter>) =>
     filterStudioTemplates(categorySource, form, { ...effectiveFilter, ...changes }).filter(matchesReadiness);
   const expertFor = (changes: Partial<TemplateBrowserFilter>) =>
-    readyOnly ? [] : expert.filter((item) => expertMatches(item, { ...effectiveFilter, ...changes }));
+    expert.filter(
+      (item) =>
+        expertMatches(item, { ...effectiveFilter, ...changes }) &&
+        (!readyOnly || privateStatus(item) === 'Ready in Custom'),
+    );
+  const privateStatus = (item: ExpertTemplate) =>
+    expertReadiness(
+      item,
+      modelUsageTerms.needsReview(acknowledgementRequiredForRepository(item.repo, item.revision)),
+      hfCache,
+      localModels,
+      modelCacheDiagnostics,
+    );
   const expertCards = shortlist ? [] : expertFor({});
   const modelOptions = templateModelOptions(optionsFor({ modelType: 'all' }));
   for (const item of expertFor({ modelType: 'all' })) {
@@ -915,7 +928,8 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
           <aside className="min-h-0 overflow-x-auto border-b border-modiff-border bg-modiff-bg p-2 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-3">
             <div className="flex min-w-max gap-1 lg:grid lg:min-w-0" role="group" aria-label="Template categories">
               {visibleCategories.map((category) => {
-                const selected = filter.category === category.id;
+                const selected =
+                  (filter.category === 'recommended' && !shortlist ? 'all' : filter.category) === category.id;
                 return (
                   <ModiffButton
                     key={category.id}
@@ -1113,9 +1127,8 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
                           </p>
                           <p className="text-modiff-text">{item.description}</p>
                           <p className="mb-2 text-xs text-modiff-subtle-text">
-                            Private · Custom memory
-                            {item.mode === 'edit_image' &&
-                              (item.source ? ' · Source included' : ' · Choose a source image')}
+                            Private · {privateStatus(item)} · Auto unavailable
+                            {item.mode === 'edit_image' && item.source && ' · Source included'}
                           </p>
                           <ModiffButton
                             className="mt-auto w-full"
@@ -1330,7 +1343,8 @@ function TemplateBrowserCard({
       data-inspected={selected ? 'true' : 'false'}
       className={cx(
         'group relative flex h-full min-h-0 flex-col overflow-hidden rounded-modiff-panel border bg-modiff-bg shadow-modiff-node',
-        featured && 'col-span-full @[816px]:col-span-2 @[816px]:row-span-2 @[1600px]:col-span-3',
+        featured &&
+          'col-span-full @[816px]:col-span-2 @[816px]:row-span-2 @[1600px]:col-span-3 [@media(max-height:980px)]:@[600px]:!col-span-full [@media(max-height:980px)]:@[600px]:!row-span-1 [@media(max-height:980px)]:@[600px]:!flex-row',
         selected
           ? 'border-hf-yellow ring-1 ring-hf-yellow/40'
           : active
@@ -1342,7 +1356,7 @@ function TemplateBrowserCard({
         className={cx(
           'pointer-events-none relative z-10 overflow-hidden bg-modiff-panel',
           featured &&
-            'flex min-h-[clamp(15rem,76cqw,21rem)] flex-1 flex-col justify-center @[816px]:min-h-[clamp(19rem,39dvh,31rem)] [&>.aspect-video]:absolute [&>.aspect-video]:inset-0 [&>.aspect-video]:h-full [&>.aspect-video]:aspect-auto',
+            'flex [@media(max-height:980px)]:@[600px]:!min-h-56 [@media(max-height:980px)]:@[600px]:!flex-[1_1_55%] min-h-[clamp(15rem,76cqw,21rem)] flex-1 flex-col justify-center @[816px]:min-h-[clamp(19rem,39dvh,31rem)] [&>.aspect-video]:absolute [&>.aspect-video]:inset-0 [&>.aspect-video]:h-full [&>.aspect-video]:aspect-auto',
         )}
       >
         <ModiffButton
@@ -1374,7 +1388,7 @@ function TemplateBrowserCard({
       <div
         className={cx(
           'pointer-events-none relative z-10 flex min-h-0 flex-col gap-2 p-3',
-          featured ? 'shrink-0 gap-2.5 @md:px-5' : 'flex-1',
+          featured ? 'shrink-0 gap-2.5 @md:px-5 [@media(max-height:980px)]:@[600px]:w-[44%]' : 'flex-1',
         )}
       >
         <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-modiff-subtle-text">
@@ -1592,7 +1606,13 @@ function TemplateRecipeDetail({
             </div>
             <TemplateReadinessBadge readiness={readiness} />
           </div>
-          <p className="mt-3 text-sm leading-6 text-modiff-subtle-text">{template.userGoal}</p>
+          <p className="mt-3 text-sm leading-6 text-modiff-subtle-text">
+            {template.mode === 'control_image'
+              ? template.tags?.includes('canny')
+                ? 'Open a photo in Media Input, choose Create an outline, then connect the outline to Control image.'
+                : 'Connect the guide this model expects to Control image, then describe the result in the prompt.'
+              : template.userGoal}
+          </p>
         </div>
 
         <div className="grid">

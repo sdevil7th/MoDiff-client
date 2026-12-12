@@ -257,11 +257,11 @@ export function SelectionToolbar({
     left = Math.max(minLeft, Math.min(left, maxLeft));
     top = Math.max(minTop, Math.min(top, maxTop));
 
-    const overlapsCard = (x: number, y: number) => {
+    const overlapsCard = (x: number, y: number, verticalGap = TOOLBAR_MARGIN) => {
       // Include handles which sit just outside the node rectangle.
-      const start = screenToFlowPosition({ x: x - TOOLBAR_MARGIN, y: y - TOOLBAR_MARGIN }, { snapToGrid: false });
+      const start = screenToFlowPosition({ x: x - TOOLBAR_MARGIN, y: y - verticalGap }, { snapToGrid: false });
       const end = screenToFlowPosition(
-        { x: x + toolbarWidth + TOOLBAR_MARGIN, y: y + toolbarHeight + TOOLBAR_MARGIN },
+        { x: x + toolbarWidth + TOOLBAR_MARGIN, y: y + toolbarHeight + verticalGap },
         { snapToGrid: false },
       );
       return getIntersectingNodes({ ...start, width: end.x - start.x, height: end.y - start.y }).some(
@@ -288,11 +288,20 @@ export function SelectionToolbar({
         [minLeft, maxTop],
         [maxLeft, maxTop],
       ];
-      for (const [x, y] of positions) {
-        if (x < minLeft || x > maxLeft || y < minTop || y > maxTop || overlapsCard(x, y)) continue;
-        left = x;
-        top = y;
-        break;
+      const free = positions.find(
+        ([x, y]) => x >= minLeft && x <= maxLeft && y >= minTop && y <= maxTop && !overlapsCard(x, y),
+      );
+      if (free) {
+        [left, top] = free;
+      } else {
+        // A fitted stack may leave just enough room at an edge, without the
+        // usual vertical inset. Keep the side clearance around sockets.
+        for (const y of [canvasBounds.top + 1, canvasBounds.bottom - toolbarHeight - 1]) {
+          if (y >= canvasBounds.top && !overlapsCard(left, y, 0)) {
+            top = y;
+            break;
+          }
+        }
       }
     }
 

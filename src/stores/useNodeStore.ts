@@ -456,6 +456,7 @@ type NodesStore = {
   studioModelCapabilities: StudioModelProfile[];
   operationContracts: OperationContract[];
   pipelineSupport: PipelineSupport[];
+  sourceControlKinds: ReadonlyMap<string, string>;
   workflowModelDescriptors: WorkflowModelDescriptor[];
   resolveOperation: (operation: OperationContract, signal?: AbortSignal) => Promise<NodeData>;
   studioModelCapabilitiesAuthoritative: boolean;
@@ -1124,6 +1125,7 @@ export const useNodesStore = create<NodesStore>()((set, get) => ({
   studioModelCapabilities: [],
   operationContracts: [],
   pipelineSupport: [],
+  sourceControlKinds: new Map(),
   workflowModelDescriptors: [],
   studioModelCapabilitiesAuthoritative: false,
   studioExecutionSpecInvalid: false,
@@ -1562,6 +1564,11 @@ export const useNodesStore = create<NodesStore>()((set, get) => ({
               ...capabilities,
               operationContracts,
               pipelineSupport: evaluation.support,
+              sourceControlKinds: new Map(
+                Object.entries(payload.sourceControlKinds ?? {}).flatMap(([repo, kind]) =>
+                  kind === 'depth' || kind === 'outline' ? [[repo, kind] as const] : [],
+                ),
+              ),
               workflowModelDescriptors: [
                 ...parseWorkflowModelDescriptors(payload, pipelineSupport, capabilities.capabilities),
                 ...evaluation.descriptors,
@@ -1576,10 +1583,12 @@ export const useNodesStore = create<NodesStore>()((set, get) => ({
         taskTemplateContracts,
         operationContracts,
         pipelineSupport,
+        sourceControlKinds,
         workflowModelDescriptors,
       }) => ({
         operationContracts,
         pipelineSupport,
+        sourceControlKinds,
         workflowModelDescriptors,
         studioModelCapabilities: capabilities,
         studioModelCapabilitiesAuthoritative: authoritative,
@@ -1590,6 +1599,7 @@ export const useNodesStore = create<NodesStore>()((set, get) => ({
       (message) => ({
         operationContracts: [],
         pipelineSupport: [],
+        sourceControlKinds: new Map(),
         workflowModelDescriptors: [],
         ...(message.includes('Studio execution specification')
           ? {

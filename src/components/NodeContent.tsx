@@ -408,9 +408,14 @@ const NodeContent = memo(function NodeContent({
         resetAutoFieldOverride(nodeId, key);
       },
       surface:
-        (controlledStudioNode || data.fieldOptions?.controlTier === 'advanced') && !isPreviewFieldType(fieldType)
-          ? classification.surface
-          : ('main' as const),
+        !controlledStudioNode &&
+        identity.startsWith('modules.DiffusersImage.') &&
+        ['LoadPipeline', 'Generate', 'Edit', 'Inpaint'].includes(action) &&
+        ['revision', 'pipeline_class', 'mode', 'output_type'].includes(key)
+          ? ('advanced' as const)
+          : (controlledStudioNode || data.fieldOptions?.controlTier === 'advanced') && !isPreviewFieldType(fieldType)
+            ? classification.surface
+            : ('main' as const),
     };
     if (!hasInlineScalarControl(data)) return [field];
     const inlineDisplay = data.display || '';

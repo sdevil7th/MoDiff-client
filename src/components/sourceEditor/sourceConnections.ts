@@ -1,3 +1,4 @@
+import { restorationEnabled } from './sourceDestinations';
 import type { FlowStore } from '../../stores/useFlowStore';
 import { blockV2ConnectionScopeIsAllowed } from '../../studio/nodeConnectorResolution';
 import { connectionTypesAreCompatible } from '../../theme/connectionTypeCompatibility';
@@ -15,6 +16,7 @@ const derivedOutputs: Record<string, RequestedOutput> = {
 };
 const emptyRoles: Record<string, string> = {
   mask: 'edit_mask',
+  restoration_mask: 'edit_mask',
   mask_image: 'edit_mask',
   edit_mask: 'edit_mask',
   control_image: 'structure_guide',
@@ -35,7 +37,12 @@ export function editorSources(
   const handle = wired ? wired.sourceHandle : emptyRoles[input];
   if (!handle || !Object.prototype.hasOwnProperty.call(derivedOutputs, handle)) return [];
   const target = state.nodes.find((node) => node.id === destination);
-  if (!target) return [];
+  if (
+    !target ||
+    (input === 'restoration_mask' &&
+      (!restorationEnabled(target) || target.data.params[input]?.hidden || target.data.params[input]?.disabled))
+  )
+    return [];
   // For a missing mask or guide, follow the actual picture wire on this
   // destination. An unrelated source elsewhere on the canvas is ambiguous.
   const owners = new Set(

@@ -48,6 +48,27 @@ async function serveTemplateBrowserImageFixtures(page: Page) {
   }
 }
 
+test('featured template action fits above the fold on laptop screens', async ({ page }) => {
+  await serveTemplateBrowserImageFixtures(page);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await bootMockedTemplateBrowser(page);
+  const action = page.getByTestId('template-browser-create-card-lumina2_larch_on_glacial_pond');
+  await expect(action).toBeVisible();
+  for (const [width, height] of [
+    [1280, 720],
+    [1536, 864],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await expect
+      .poll(async () => {
+        const viewport = await page.getByTestId('template-browser-gallery-scroll').boundingBox();
+        const rect = await action.boundingBox();
+        return !!rect && !!viewport && rect.y >= viewport.y && rect.y + rect.height <= viewport.y + viewport.height;
+      })
+      .toBe(true);
+  }
+});
+
 test('recommended leads with a runnable landscape, spans tasks and respects the ready filter', async ({ page }) => {
   await serveTemplateBrowserImageFixtures(page);
   await bootMockedTemplateBrowser(page);
@@ -11199,7 +11220,7 @@ test('Template Gallery setup plans and installs only after explicit consent', as
   await page.evaluate(() => window.__MODIFF_E2E__!.openWorkspacePanelForTest('setup'));
 
   const card = page.getByTestId('template-gallery-setup-card');
-  await expect(card).toContainText('Not installed');
+  await expect(card).toContainText('Offline copy absent');
   await page.getByTestId('template-gallery-install').click();
   expect(mockTemplateGalleryInstallCalls).toBe(0);
   const dialog = page.getByRole('dialog');

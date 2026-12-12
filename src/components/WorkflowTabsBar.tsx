@@ -1,3 +1,4 @@
+import { STUDIO_TEMPLATES } from '../studio/templates';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
@@ -193,7 +194,12 @@ export default function WorkflowTabsBar({ toolsRef }: { toolsRef: (element: HTML
                     >
                       *
                     </span>
-                    <span>{tab.title}</span>
+                    <span title={tab.title}>
+                      {tab.source === 'template' &&
+                      STUDIO_TEMPLATES.some((t) => t.id === tab.snapshot.activeTemplateId && t.label === tab.title)
+                        ? tab.title.replace(/^.+? — [^:]+: /u, '')
+                        : tab.title}
+                    </span>
                   </span>
                 </ModiffTab>
                 <ModiffIconButton

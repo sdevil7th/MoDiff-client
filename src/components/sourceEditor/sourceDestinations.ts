@@ -1,26 +1,9 @@
 import type { FlowStore } from '../../stores/useFlowStore';
 import { blockV2ConnectionScopeIsAllowed } from '../../studio/nodeConnectorResolution';
-import {
-  FLUX_DEPTH_REPO,
-  FLUX_CANNY_REPO,
-  SD15_CONTROLNET_CANNY_REPO,
-  SDXL_CONTROLNET_CANNY_REPO,
-  SDXL_T2I_ADAPTER_CANNY_REPO,
-  HUNYUAN_DIT_CONTROLNET_CANNY_REPO,
-} from '../../studio/modelProfiles';
+import { useNodesStore } from '../../stores/useNodeStore';
 import { connectionTypesAreCompatible } from '../../theme/connectionTypeCompatibility';
 import { nodeConnectionSemanticsAreCompatible } from '../../workflow/nodeConnectionMatching';
 import type { Recipe } from './types';
-
-/** Source guidance semantics for the reviewed single-control checkpoints. */
-const sourceControlKinds: ReadonlyMap<string, 'outline' | 'depth'> = new Map([
-  [FLUX_DEPTH_REPO, 'depth'],
-  [FLUX_CANNY_REPO, 'outline'],
-  [SD15_CONTROLNET_CANNY_REPO, 'outline'],
-  [SDXL_CONTROLNET_CANNY_REPO, 'outline'],
-  [SDXL_T2I_ADAPTER_CANNY_REPO, 'outline'],
-  [HUNYUAN_DIT_CONTROLNET_CANNY_REPO, 'outline'],
-]);
 
 type Graph = Pick<FlowStore, 'nodes' | 'edges'>;
 type Binding = readonly [output: string, input: string, artifact: string];
@@ -28,7 +11,7 @@ type Route = readonly Binding[];
 const routes: Record<string, Route[]> = {
   outline: [[['structure_guide', 'control_image', 'guide']]],
   depth: [[['depth_map', 'control_image', 'depth']]],
-  mask: ['mask', 'edit_mask', 'mask_image'].map((input) => [['edit_mask', input, 'mask']]),
+  mask: ['mask', 'edit_mask', 'mask_image', 'restoration_mask'].map((input) => [['edit_mask', input, 'mask']]),
   track: ['mask', 'mask_video'].map((input) => [['mask_video', input, 'mask']]),
   'regional-prompt': [[['region_layout', 'layout_conditioning', 'layout']]],
   keyframes: [
@@ -64,12 +47,17 @@ function supportsConditioning(graph: Graph, target: string, tool: string) {
       const field = node.data.params[key];
       const raw: unknown = field?.value ?? field?.default;
       const id = raw && typeof raw === 'object' && 'value' in raw ? raw.value : raw;
-      const role = typeof id === 'string' ? sourceControlKinds.get(id) : undefined;
+      const role = typeof id === 'string' ? useNodesStore.getState().sourceControlKinds.get(id) : undefined;
       if (role) kinds.add(role);
     }
   }
   return kinds.size === 1 && kinds.has(tool);
 }
+export function restorationEnabled(node: Graph['nodes'][number]) {
+  const field = node.data.params.snapback;
+  return !!field && !field.disabled && !field.hidden && !field.isConnected && (field.value ?? field.default) === true;
+}
+
 export function sourceDestinations(graph: Graph, owner: string | undefined, tool: string, recipe?: Recipe) {
   const source = graph.nodes.find((node) => node.id === owner);
   if (!source) return [];
@@ -106,6 +94,7 @@ export function sourceDestinations(graph: Graph, owner: string | undefined, tool
             port?.display !== 'output' ||
             !param ||
             (param.display !== 'input' && !param.isInput) ||
+            (input === 'restoration_mask' && !restorationEnabled(target)) ||
             param.disabled ||
             param.hidden ||
             !connectionTypesAreCompatible(port.type, param.type) ||
@@ -114,7 +103,16 @@ export function sourceDestinations(graph: Graph, owner: string | undefined, tool
             return [];
           const wire = graph.edges.find((edge) => edge.target === target.id && edge.targetHandle === input);
           if (wire && wire.source !== owner) return [];
-          return [{ target: target.id, input, output, artifact, wire, label: param.label || input }];
+          return [
+            {
+              target: target.id,
+              input,
+              output,
+              artifact,
+              wire,
+              label: input === 'restoration_mask' ? 'Keep edit mask' : param.label || input,
+            },
+          ];
         });
         if (bindings.length !== route.length) return [];
         const replacing = bindings.some((binding) => binding.wire && binding.wire.sourceHandle !== binding.output);
@@ -133,3 +131,18 @@ export function sourceDestinations(graph: Graph, owner: string | undefined, tool
     });
 }
 export type SourceDestination = ReturnType<typeof sourceDestinations>[number];
+
+// A suggestion only changes the initial tool. Applying a wire always needs an
+// explicit destination and a fresh compatibility check against the current graph.
+export function connectedTool(graph: Graph, owner: string | undefined, kind: string) {
+  const links = graph.edges.filter((edge) => edge.source === owner);
+  if (
+    kind === 'audio' &&
+    links.some((edge) => graph.nodes.some((n) => n.id === edge.target && n.data.action === 'MixLayer'))
+  )
+    return 'audio-layers';
+  const choices =
+    kind === 'image' ? ['outline', 'mask', 'depth'] : kind === 'video' ? ['track', 'performance', 'keyframes'] : [];
+  const connected = choices.filter((tool) => sourceDestinations(graph, owner, tool).length);
+  if (connected.length === 1) return connected[0];
+}

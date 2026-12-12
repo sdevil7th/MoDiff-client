@@ -100,8 +100,12 @@ export default function WorkflowModelInventoryRow({
         />
       ) : null}
       <p className="text-xs text-modiff-subtle-text">
-        {descriptor.inventory?.executionStatus?.replace(/_/gu, ' ') ?? 'Execution support not declared'}
-        {descriptor.inventory?.qualificationStatus ? ` · ${descriptor.inventory.qualificationStatus}` : ''}
+        {descriptor.evaluationOnly
+          ? 'Custom only · Private evaluation'
+          : (descriptor.inventory?.executionStatus?.replace(/_/gu, ' ') ?? 'Execution support not declared')}
+        {!descriptor.evaluationOnly && descriptor.inventory?.qualificationStatus
+          ? ` · ${descriptor.inventory.qualificationStatus}`
+          : ''}
       </p>
       <p className="text-xs text-modiff-subtle-text">{reason}</p>
     </article>
