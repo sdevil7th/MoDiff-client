@@ -1299,3 +1299,178 @@ test('restoration uses the connected photo, never rewires a competing mask or a 
   });
   assert.deepEqual(options(), []);
 });
+
+test('Continue editing uses the selected original, including older branches, never a cache URL or unrelated tab', async () => {
+  const { editVersions } = await server.ssrLoadModule('/src/studio/imageContinuation.ts');
+  const item = (id, index = 0) => ({
+    index,
+    displayType: 'image',
+    backendPath: '@data/studio/outputs/' + id + '_item_0' + index + '.webp',
+    url: '/cache/overwritten',
+  });
+  const output = (id, workflowTabId = 'work', parent) => ({
+    nodeId: 'preview',
+    fieldKey: 'image',
+    workflowTabId,
+    displayType: 'image',
+    id,
+    createdAt: id === 'last' ? 3 : id === 'second' ? 2 : 1,
+    mediaItems: [item(id)],
+    ...(parent
+      ? {
+          graphSnapshot: {
+            nodes: [
+              {
+                id: 'source',
+                data: { module: 'modules.Image', action: 'Load', params: { file: { value: [parent] } } },
+              },
+              { id: 'preview' },
+            ],
+            edges: [{ source: 'source', sourceHandle: 'image', target: 'preview', targetHandle: 'image' }],
+          },
+        }
+      : {}),
+  });
+  const original = { ...output('first', 'previous'), mediaItems: [item('first'), item('first', 1)] };
+  const second = output('second', 'work', item('first', 1).backendPath);
+  const current = output('last', 'work', item('second').backendPath);
+  const versions = editVersions([current, output('unrelated', 'other'), second, original], 'work', 'preview', 'image');
+  assert.deepEqual(
+    versions.map((v) => v.file),
+    [item('last').backendPath, item('second').backendPath, item('first', 1).backendPath],
+  );
+  assert.equal(versions.at(-1).index, 1);
+  const restored = [current, second, original, output('unrelated', 'other')];
+  assert.deepEqual(editVersions(restored, 'new-tab', 'preview', 'image'), []);
+  assert.deepEqual(
+    editVersions(restored, 'new-tab', 'preview', 'image', 'second').map((v) => v.file),
+    versions.map((v) => v.file),
+  );
+  // The exported graph takes priority over a stale form or visual snapshot.
+  // Only the selected first image is a parent, even when a mask, guide and
+  // second reference are also retained results.
+  const load = (...paths) => ({ module: 'modules.Image', action: 'Load', params: { file: { value: paths } } });
+  const connection = (sourceId) => ({ sourceId, sourceKey: 'image' });
+  const other = output('unrelated', 'other');
+  const otherPath = other.mediaItems[0].backendPath;
+  const apiGraphSnapshot = {
+    nodes: {
+      preview: { params: { image: connection('editor') } },
+      editor: {
+        params: {
+          image: connection('primary'),
+          mask: connection('guide'),
+          control_image: connection('guide'),
+          reference_images: connection('guide'),
+          feedback: connection('preview'),
+        },
+      },
+      guide: load(otherPath),
+      primary: load(item('first', 1).backendPath, otherPath),
+    },
+  };
+  const branch = editVersions([{ ...current, apiGraphSnapshot }, other, original], 'work', 'preview', 'image', 'last');
+  assert.deepEqual(
+    branch.map((v) => v.file),
+    [item('last').backendPath, item('first', 1).backendPath],
+  );
+  assert.deepEqual(editVersions([current], null, 'preview', 'image'), []);
+  for (const bad of [
+    { ...current, workflowTabId: null },
+    { ...current, fieldKey: 'other' },
+    { ...current, displayType: 'video' },
+    { ...current, mediaItems: [{ ...item('last'), displayType: 'audio' }] },
+    ...[
+      '@data/studio/outputs/../private.png',
+      'https://example.com/test.png',
+      '/cache/img',
+      '@data/studio/outputs/other_item_00.png',
+      undefined,
+    ].map((backendPath) => ({ ...current, mediaItems: [{ ...item('last'), backendPath }] })),
+  ])
+    assert.equal(editVersions([bad], 'work', 'preview', 'image').length, 0);
+});
+test('Continue editing targets only the primary image across shipped image workflows', async () => {
+  const { editSource, replaceFirstImage, withEditSource } = await server.ssrLoadModule(
+    '/src/studio/imageContinuation.ts',
+  );
+  const { useFlowStore } = await server.ssrLoadModule('/src/stores/useFlowStore.ts');
+  const { globSync } = await import('node:fs');
+  const directory = path.resolve(process.env.MODIFF_BACKEND_DIR || '../MoDiff', 'data/graphs/studio');
+  const files = globSync(
+    '*/{edit-image,control-edit-image,control-inpaint,inpaint,outpaint,multi-image-reference-edit}.json',
+    { cwd: directory },
+  );
+  assert.ok(files.length >= 40);
+  for (const file of files) {
+    const graph = JSON.parse(readFileSync(path.join(directory, file), 'utf8'));
+    const preview = graph.nodes.find((n) => n.data.action === 'Preview');
+    assert.ok(preview, file);
+    const target = editSource(graph, preview.id);
+    assert.ok(target, file);
+    const edge = graph.edges.find((e) => e.source === target.id && e.targetHandle === 'image');
+    assert.ok(edge, file);
+    assert.notEqual(graph.nodes.find((n) => n.id === edge.target).data.action, 'Canny', file);
+    const original = structuredClone(graph);
+    const input = '@data/studio/outputs/example_item_00.webp';
+    const changed = withEditSource(graph, target, input);
+    const exported = useFlowStore
+      .getState()
+      .exportGraph('continue', undefined, { sourceGraph: changed, randomizeSeeds: false });
+    const files = Object.values(exported.nodes).filter(
+      (n) => n.action === 'Load' && n.params.file?.value?.[0] === input,
+    );
+    assert.equal(files.length, 1, file);
+    const grouped = groups.groupNewOperationGraph(graph);
+    const reader = editSource(grouped);
+    assert.ok(reader, file);
+    const groupedEdit = withEditSource(grouped, reader, input);
+    const api = useFlowStore
+      .getState()
+      .exportGraph('continue', undefined, { sourceGraph: groupedEdit, randomizeSeeds: false });
+    const previewId = Object.keys(api.nodes).find((id) => api.nodes[id].action === 'Preview');
+    assert.ok(previewId, file);
+    assert.equal(editSource(groupedEdit, previewId)?.value?.[0], input, file);
+    assert.equal(
+      Object.values(api.nodes).filter((n) => n.action === 'Load' && n.params.file?.value?.[0] === input).length,
+      1,
+      file,
+    );
+    assert.deepEqual(graph, original, file);
+    assert.equal(editSource(graph, 'unknown-preview'), undefined, file);
+    graph.edges.push({ ...edge, sourceHandle: 'edit_mask', targetHandle: 'mask_image' });
+    assert.equal(editSource(graph, preview.id), undefined, file);
+  }
+  assert.deepEqual(replaceFirstImage(['old', 'style', 'pose'], 'new'), ['new', 'style', 'pose']);
+  assert.deepEqual(replaceFirstImage('old', 'new'), ['new']);
+});
+
+test('Continue editing distinguishes generation from editing in saved evaluation workflows', async () => {
+  const { editSource, withEditSource } = await server.ssrLoadModule('/src/studio/imageContinuation.ts');
+  const directory = path.resolve(process.env.MODIFF_BACKEND_DIR || '../MoDiff', 'examples/image/ideogram-4.6');
+  for (const file of [
+    'first-light-on-the-lake-4k',
+    'letterpress-at-dawn',
+    'golden-hull-4k',
+    'porcelain-in-cobalt',
+    'two-references-one-still-life',
+  ]) {
+    const graph = JSON.parse(readFileSync(path.join(directory, file + '.workflow.json'), 'utf8'));
+    const preview = graph.nodes.find((n) => n.data.action === 'Preview');
+    assert.ok(preview, file);
+    if (graph.nodes.some((n) => n.data.action === 'Generate')) {
+      assert.equal(editSource(graph, preview.id), undefined, file);
+      continue;
+    }
+    const reader = graph.nodes.find((n) => n.data.action === 'Load');
+    const sources = ['@data/images/subject.png'];
+    if (file.startsWith('two-references')) sources.push('@data/images/palette.png');
+    reader.data.params.file.value = sources;
+    const input = editSource(graph, preview.id);
+    assert.ok(input, file);
+    const selected = '@data/studio/outputs/review_item_00.webp';
+    const next = withEditSource(graph, input, selected);
+    assert.deepEqual(editSource(next, preview.id).value, [selected, ...sources.slice(1)], file);
+    assert.deepEqual(editSource(graph, preview.id).value, sources, file);
+  }
+});

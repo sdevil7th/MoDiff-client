@@ -11732,6 +11732,75 @@ test('a broken optional runtime can explicitly reset to base when legacy activat
   await expect.poll(() => mockOptionalRuntimeMutationCalls).toBe(1);
 });
 
+test('Continue editing checks the original and makes an undoable source change without running', async ({ page }) => {
+  await ensureFrontend();
+  await installMockRoutes(page);
+  const fixture = await imageTemplateSchemas();
+  const key = 'modules.ImageOperations.ProcessImage';
+  await page.route('**/nodes**', (route) =>
+    route.fulfill({ json: { nodes: { ...mockRegistry, [key]: fixture.registry[key] } } }),
+  );
+  const pixel = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aOCkAAAAASUVORK5CYII=',
+    'base64',
+  );
+  let checks = 0;
+  await page.route('**/preview?*', (route) => route.fulfill({ body: pixel, contentType: 'image/png' }));
+  await page.route('**/file?*', (route) => {
+    if (route.request().method() === 'HEAD' && ++checks === 1) return route.fulfill({ status: 404 });
+    return route.fulfill({ body: pixel, contentType: 'image/png' });
+  });
+  await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => Boolean(window.__MODIFF_E2E__));
+  await page.evaluate(async () => {
+    const app = window.__MODIFF_E2E__!;
+    app.setWebsocketConnection({ sid: 'continue', isConnected: true });
+    app.setGraphScenarioForTest('disconnected_image_output');
+    const process = app.addCustomNodeForTest('modules.ImageOperations.ProcessImage');
+    app.connectGraph({ source: 'scenario-image-load', sourceHandle: 'image', target: process, targetHandle: 'image' });
+    app.connectGraph({ source: process, sourceHandle: 'output', target: 'scenario-preview', targetHandle: 'image' });
+    const { useStudioStore } = await import('/src/stores/useStudioStore.ts');
+    const workflowTabId = useStudioStore.getState().activeWorkflowTabId;
+    app.seedStudioOutputsForTest(
+      ['newer', 'earlier', 'unrelated'].map((id, index) => ({
+        id,
+        nodeId: 'scenario-preview',
+        fieldKey: 'selected_image',
+        workflowTabId: index === 2 ? 'other-tab' : workflowTabId,
+        createdAt: Date.now() - index,
+        url: '/cache/overwritten',
+        backendMediaPath: '@data/studio/outputs/' + id + '_item_00.png',
+      })),
+    );
+  });
+  const file = () =>
+    page.evaluate(
+      async () =>
+        (await import('/src/stores/useFlowStore.ts')).useFlowStore
+          .getState()
+          .nodes.find((n: { id: string }) => n.id === 'scenario-image-load')?.data.params.file.value,
+    );
+  const original = await file();
+  const open = page.getByRole('button', { name: 'Continue editing', exact: true });
+  await open.click();
+  const dialog = page.getByRole('dialog', { name: 'Continue editing' });
+  await expect(dialog.getByRole('button', { name: /^Version / })).toHaveCount(2);
+  await dialog.getByRole('button', { name: /^Version 1/ }).click();
+  await expect(dialog.getByRole('button', { name: 'Use as source' })).toBeEnabled();
+  await dialog.getByRole('button', { name: 'Use as source' }).click();
+  await expect(dialog.getByRole('alert')).toBeVisible();
+  expect(await file()).toEqual(original);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await open.click();
+  await dialog.getByRole('button', { name: /^Version 1/ }).click();
+  await dialog.getByRole('button', { name: 'Use as source' }).click();
+  await expect(dialog).toBeHidden();
+  expect(await file()).toEqual(['@data/studio/outputs/earlier_item_00.png']);
+  await page.evaluate(async () => (await import('/src/stores/useFlowStore.ts')).useFlowStore.getState().undo());
+  expect(await file()).toEqual(original);
+  expect(checks).toBe(2);
+});
+
 test('manual graphs expose Encode Image status and graph-derived full-resolution A/B comparison', async ({ page }) => {
   await ensureFrontend();
   await installMockRoutes(page);

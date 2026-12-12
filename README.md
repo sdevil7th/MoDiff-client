@@ -87,7 +87,7 @@ application source pair is:
 | MoDiff        | `1239d1cecd12a7318eb263ca17c34d4fc0445d14` |
 | MoDiff-client | `c561a01395044fd71c1918e95fb9e9709d8e7601` |
 
-CI backend contract: `c287950e0a29c5c703eb93a6d0f354d05a3a386b`.
+CI backend contract: `65cdf48eb60d92489891e15935f52369925592d8`.
 
 Both CI jobs use this immutable backend revision. It includes the weight-loading
 controls for saved recipes and the model readiness and storage fields used by the
@@ -626,6 +626,16 @@ In **Nodes**, select a pipeline and task. Use **Preview connected starter** to
 inspect its ordinary nodes, required inputs and upstream implementation, then add
 it to the canvas. You can also insert nodes individually by click, drag or canvas
 search and connect their ports. Connect the final result to a Preview, Save or Export node before running.
+
+From an image Preview, choose **Continue editing**. Pick the current result or
+an earlier image in **Version history**. **Use as source** updates the first
+image on the connected reader. Undo takes you back. When there is no single
+editable source, or when you want a different model, choose an editor under
+**Edit in** and select **Open new edit**. Check the prompt and any masks or
+guides, then click **Run**. The original tab stays open. This history uses
+retained output files on the same server. To resume from the Gallery, use
+**Restore workflow** and then **Continue editing** on the restored Preview.
+Export images you want to keep before clearing local history.
 
 To change a graph of generic nodes, select its loader and open **Inspect node â†’
 Parameters â†’ Change model / task**. Choose the replacement pipeline/task, then

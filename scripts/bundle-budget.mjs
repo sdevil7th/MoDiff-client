@@ -1310,6 +1310,10 @@ const MAX_DEFERRED_CHUNK_GZIP_BYTES = 64 * 1024;
 // 357,530 to 361,671 bytes, including the shared workflow-file picker.
 // The template feature, panel layouts and conditional controls are loaded with their existing surfaces. 361671 to 367446 gzip bytes.
 const MAX_DEFERRED_GZIP_BYTES =
+  // Continue editing loads version history and the compatible editor picker on demand.
+  // Paired production builds measure 428037 to 433254 deferred gzip bytes.
+  // Preserve existing headroom, startup limits and the per-chunk ceiling.
+  5217 +
   // Private template search, cards and workflow import move 427510 to 428843 gzip bytes.
   // Model media and graph JSON stay outside the JavaScript bundle.
   1333 +

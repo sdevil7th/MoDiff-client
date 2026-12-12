@@ -48,6 +48,7 @@ export function openImportedWorkflow(
   sourceLabel: string,
   edgeType: string,
   createTab: ReturnType<typeof useStudioStore.getState>['createWorkflowTab'],
+  { freshDraft = false } = {},
 ) {
   const form = useStudioStore.getState().form;
   const requestedFrom = captureWorkflowOperationContext();
@@ -61,7 +62,7 @@ export function openImportedWorkflow(
       return false;
     const origin = captureWorkflowOperationContext();
     const imported = await importedWorkflow(await read(), title, edgeType, form);
-    const layout = imported.measureLayout ? await import('../studio/exampleWorkflow') : null;
+    const layout = freshDraft || imported.measureLayout ? await import('../studio/exampleWorkflow') : null;
     if (!workflowOperationContextIsCurrent(origin, { includeForm: false })) return false;
     const workflowTabId = createTab(imported.title, imported.snapshot, 'import', sourceLabel);
     lastImportedTab = captureWorkflowOperationContext();
@@ -76,7 +77,7 @@ export function openImportedWorkflow(
     };
     useStudioStore.getState().setCanvasTransition(preparing);
     try {
-      return await layout.settleExampleWorkflowCanvas({ fitNewNodeContents: false });
+      return await layout.settleExampleWorkflowCanvas({ fitNewNodeContents: freshDraft });
     } finally {
       const studio = useStudioStore.getState();
       if (studio.canvasTransition === preparing) {
