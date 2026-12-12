@@ -43,10 +43,12 @@ installation remains blocked. AMD Instinct and Intel XPU remain previews.
 The fully resident MiniMax H3 Image test is deferred. Approved historical
 media and current native recipe evidence remain distinct proof levels.
 
-The release contract covers 220 workflows and 217 template receipts. Five
-additional modular routes still require exact execution evidence. Private
-evaluation cards can appear on installations with an explicitly enabled
-runtime. They do not extend the release contract or Auto coverage.
+The release contract covers 220 workflows and 217 template receipts.
+The [five additional portable launchers](#portable-examples-and-named-recipes)
+submit the same graphs as named recipes. They do not count as five new
+executions. Private evaluation cards can appear on installations with an
+explicitly enabled runtime. They do not extend the release contract or Auto
+coverage.
 
 Before distributing the paired candidate, run the full client check and browser
 checks, asset release gate, backend gate, integrated HTTP/package checks and the
