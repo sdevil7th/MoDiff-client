@@ -1,5 +1,6 @@
 import { moveBlockSelectionPreparedV2, topLevelBlockSelectionV2 } from '../studio/blockSelectionMovesV2';
 import { isFocusedStageNode } from '../workflow/encodingNodePresentation';
+import { projectedStageKindV2 } from '../studio/blockRuntimeV2';
 import {
   forwardRef,
   lazy,
@@ -39,6 +40,7 @@ import { useStudioStore } from '../stores/useStudioStore';
 import { useWebsocketStore } from '../stores/useWebsocketStore';
 import { isUserBlockExpandedInstance } from '../studio/userBlocks';
 import { isHuggingFaceClusterExpanded } from '../studio/huggingFaceClusterGraph';
+import { prepareExecutionScope } from '../workflow/prepareExecutionScope';
 import { coordinateGraphRun } from '../studio/runCoordinator';
 import { prepareHuggingFaceClustersForRun } from '../studio/huggingFaceClusterPreparation';
 import { validateCurrentRun } from '../studio/runReadiness';
@@ -112,7 +114,8 @@ export function SelectionToolbar({
   const [positioned, setPositioned] = useState(false);
   const [layoutRevision, setLayoutRevision] = useState(0);
   const viewport = useViewport();
-  const { flowToScreenPosition, getNodesBounds } = useReactFlow<CustomNodeType>();
+  const { flowToScreenPosition, getIntersectingNodes, getNodesBounds, screenToFlowPosition } =
+    useReactFlow<CustomNodeType>();
   const [saveNodeId, setSaveNodeId] = useState<string | null>(null);
   const [inspectNodeId, setInspectNodeId] = useState<string | null>(null);
   const sid = useWebsocketStore((state) => state.sid);
@@ -167,6 +170,13 @@ export function SelectionToolbar({
     singleNode.data.blockProjectionNodeId
       ? singleNode
       : null;
+  const isCompactStage = Boolean(
+    singleProjectedModular &&
+    projectedStageKindV2(
+      nodes.find((node) => node.id === singleProjectedModular.data.blockProjectionOwnerId)?.data.blockInstanceV2,
+      singleProjectedModular.data.blockProjectionNodeId,
+    ),
+  );
   const singleActionNode =
     !singleProjectedModular && singleNode?.data.type !== 'group' && singleNode?.data.type !== 'loop'
       ? singleNode
@@ -206,14 +216,23 @@ export function SelectionToolbar({
     (showSingleNodeActions || showCreateBlock || Boolean(singleContainer) || Boolean(singleProjectedModular));
 
   useEffect(() => {
-    const handleResize = () => setLayoutRevision((revision) => revision + 1);
-    window.addEventListener('resize', handleResize);
-    return () => window.removeEventListener('resize', handleResize);
-  }, []);
+    const toolbar = toolbarRef.current;
+    if (!visible || !toolbar) return;
+    const workspace = toolbar.closest<HTMLElement>('[data-canvas-workspace]');
+    const refreshPosition = () => setLayoutRevision((revision) => revision + 1);
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', refreshPosition);
+      return () => window.removeEventListener('resize', refreshPosition);
+    }
+    const observer = new ResizeObserver(refreshPosition);
+    observer.observe(toolbar);
+    if (workspace) observer.observe(workspace);
+    return () => observer.disconnect();
+  }, [visible]);
 
   useLayoutEffect(() => {
     const toolbar = toolbarRef.current;
-    if (!visible || !toolbar) {
+    if (!visible || !toolbar?.parentElement) {
       setPositioned(false);
       return;
     }
@@ -224,28 +243,77 @@ export function SelectionToolbar({
     const bottomAnchor = flowToScreenPosition({ x: selectionCenterX, y: bounds.y + bounds.height });
     const toolbarWidth = toolbar.offsetWidth;
     const toolbarHeight = toolbar.offsetHeight;
-    const canvasBounds = toolbar.parentElement?.getBoundingClientRect();
-    const minLeft = (canvasBounds?.left ?? 0) + TOOLBAR_MARGIN;
-    const minTop = (canvasBounds?.top ?? 0) + TOOLBAR_MARGIN;
-    const maxLeft = Math.max(minLeft, (canvasBounds?.right ?? window.innerWidth) - toolbarWidth - TOOLBAR_MARGIN);
-    const maxTop = Math.max(minTop, (canvasBounds?.bottom ?? window.innerHeight) - toolbarHeight - TOOLBAR_MARGIN);
+    const canvasBounds = toolbar.parentElement.getBoundingClientRect();
+    const minLeft = canvasBounds.left + TOOLBAR_MARGIN;
+    const minTop = canvasBounds.top + TOOLBAR_MARGIN;
+    const maxLeft = Math.max(minLeft, canvasBounds.right - toolbarWidth - TOOLBAR_MARGIN);
+    const maxTop = Math.max(minTop, canvasBounds.bottom - toolbarHeight - TOOLBAR_MARGIN);
+    const aboveSelection = topAnchor.y - toolbarHeight - TOOLBAR_SELECTION_GAP;
+    const belowSelection = bottomAnchor.y + TOOLBAR_SELECTION_GAP;
+    const preferAbove = aboveSelection >= minTop;
     let left = topAnchor.x - toolbarWidth / 2;
-    let top = topAnchor.y - toolbarHeight - TOOLBAR_SELECTION_GAP;
-
-    if (top < minTop) {
-      top = bottomAnchor.y + TOOLBAR_SELECTION_GAP;
-    }
+    let top = preferAbove ? aboveSelection : belowSelection;
 
     left = Math.max(minLeft, Math.min(left, maxLeft));
     top = Math.max(minTop, Math.min(top, maxTop));
+
+    const overlapsCard = (x: number, y: number, verticalGap = TOOLBAR_MARGIN) => {
+      // Include handles which sit just outside the node rectangle.
+      const start = screenToFlowPosition({ x: x - TOOLBAR_MARGIN, y: y - verticalGap }, { snapToGrid: false });
+      const end = screenToFlowPosition(
+        { x: x + toolbarWidth + TOOLBAR_MARGIN, y: y + toolbarHeight + verticalGap },
+        { snapToGrid: false },
+      );
+      return getIntersectingNodes({ ...start, width: end.x - start.x, height: end.y - start.y }).some(
+        (node) =>
+          !node.hidden &&
+          node.measured?.width &&
+          node.measured?.height &&
+          node.data.type !== 'group' &&
+          node.data.type !== 'loop' &&
+          !node.data.blockInstanceV2?.presentation.expanded &&
+          !node.data.blockProjectionContainerExpanded,
+      );
+    };
+    if (overlapsCard(left, top)) {
+      const alternativeTop = preferAbove ? belowSelection : aboveSelection;
+      const positions: [number, number][] = [
+        [left, alternativeTop],
+        [left, minTop],
+        [left, maxTop],
+        [minLeft, top],
+        [maxLeft, top],
+        [minLeft, minTop],
+        [maxLeft, minTop],
+        [minLeft, maxTop],
+        [maxLeft, maxTop],
+      ];
+      const free = positions.find(
+        ([x, y]) => x >= minLeft && x <= maxLeft && y >= minTop && y <= maxTop && !overlapsCard(x, y),
+      );
+      if (free) {
+        [left, top] = free;
+      } else {
+        // A fitted stack may leave just enough room at an edge, without the
+        // usual vertical inset. Keep the side clearance around sockets.
+        for (const y of [canvasBounds.top + 1, canvasBounds.bottom - toolbarHeight - 1]) {
+          if (y >= canvasBounds.top && !overlapsCard(left, y, 0)) {
+            top = y;
+            break;
+          }
+        }
+      }
+    }
 
     toolbar.style.setProperty('--modiff-selection-toolbar-x', `${Math.round(left)}px`);
     toolbar.style.setProperty('--modiff-selection-toolbar-y', `${Math.round(top)}px`);
     setPositioned(true);
   }, [
     flowToScreenPosition,
+    getIntersectingNodes,
     getNodesBounds,
     layoutRevision,
+    screenToFlowPosition,
     selectedNodes,
     viewport.x,
     viewport.y,
@@ -267,6 +335,7 @@ export function SelectionToolbar({
 
   const handleToggleProjectedContainer = useCallback(() => {
     if (
+      isCompactStage ||
       !singleProjectedModular?.data.blockProjectionContainer ||
       !singleProjectedModular.data.blockProjectionOwnerId ||
       !singleProjectedModular.data.blockProjectionNodeId
@@ -277,7 +346,7 @@ export function SelectionToolbar({
       singleProjectedModular.data.blockProjectionNodeId,
     );
     useStudioStore.getState().saveActiveWorkflowTab(true);
-  }, [singleProjectedModular, toggleBlockContainerExpandedV2]);
+  }, [isCompactStage, singleProjectedModular, toggleBlockContainerExpandedV2]);
 
   const handleDuplicateNode = useCallback(() => {
     if (!singleActionNode) return;
@@ -287,6 +356,8 @@ export function SelectionToolbar({
   const handleRunFromNode = useCallback(async () => {
     if (!singleActionNode) return;
     try {
+      const pending = prepareExecutionScope({ targetNodeId: singleActionNode.id });
+      const executionScope = pending ? await pending : undefined;
       if (singleActionNode.data.huggingFaceClusterRole === 'root' || singleActionNode.data.blockInstanceV2) {
         await prepareHuggingFaceClustersForRun([singleActionNode.id]);
       }
@@ -295,9 +366,10 @@ export function SelectionToolbar({
         isConnected,
         includeStudio: false,
         targetNodeId: singleActionNode.id,
+        executionScope,
       });
       if (!validation.canRun || !sid) return;
-      await coordinateGraphRun({ sid, targetNodeId: singleActionNode.id });
+      await coordinateGraphRun({ sid, targetNodeId: singleActionNode.id, executionScope });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       enqueueSnackbar(message, { variant: 'error', persist: true });
@@ -335,7 +407,7 @@ export function SelectionToolbar({
     if (!singleActionNode) return;
     try {
       const result = await recomputeNodeOutputs([singleActionNode.id]);
-      if (result.nodes.length) setNodeCached(singleActionNode.id, false);
+      for (const released of result.nodes) setNodeCached(released, false);
       enqueueSnackbar(
         result.nodes.length
           ? 'Outputs will recompute on the next Run. Loaded models are retained.'
@@ -350,8 +422,8 @@ export function SelectionToolbar({
   const handleClearCache = useCallback(async () => {
     if (!singleActionNode) return;
     try {
-      await deleteNodeCache([singleActionNode.id]);
-      setNodeCached(singleActionNode.id, false);
+      const result = await deleteNodeCache([singleActionNode.id]);
+      for (const released of result.nodes) setNodeCached(released, false);
       enqueueSnackbar('Node cache released', { variant: 'success', autoHideDuration: 1500 });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -460,13 +532,13 @@ export function SelectionToolbar({
       {singleProjectedModular && (
         <>
           <ToolbarActionButton
-            label="Save Block changes"
+            label={isCompactStage ? 'Save stage as User Node' : 'Save Block changes'}
             onClick={() => setSaveNodeId(singleProjectedModular.id)}
             data-testid="selection-toolbar-save-modular-subtree"
           >
             <Save size={16} />
           </ToolbarActionButton>
-          {singleProjectedModular.data.blockProjectionContainer ? (
+          {singleProjectedModular.data.blockProjectionContainer && !isCompactStage ? (
             <ToolbarActionButton
               label={
                 singleProjectedModular.data.blockProjectionContainerExpanded !== false

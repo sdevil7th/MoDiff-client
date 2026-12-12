@@ -1,26 +1,62 @@
 import { connectionCreatesExecutionCycle } from './connectionCycle';
 import { useUserBlockStore } from '../stores/useUserBlockStore';
-import { type Connection, type FinalConnectionState } from '@xyflow/react';
+import { type Connection, type FinalConnectionState, type Viewport } from '@xyflow/react';
 import { useCallback, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 
 import type { NodeParams } from '../stores/useNodeStore';
 import type { CustomConnection, CustomNodeType } from '../stores/useFlowStore';
 import { nodeConnectorParam } from '../studio/nodeConnectorResolution';
 import { blockCrossingParamV2, parseBlockCrossingHandleV2 } from '../studio/blockCrossingConnectionsV2';
-import { connectionTypesAreCompatible } from '../theme/connectionTypes';
+import { connectionTypesAreCompatible, edgeAppearance, handleComponentRole, portColor } from '../theme/connectionTypes';
 import { matchingNodeHandleForInsertion, nodeConnectionSemanticsAreCompatible } from './nodeConnectionMatching';
 import { useFlowStore } from '../stores/useFlowStore';
+import { useSettingsStore } from '../stores/useSettingsStore';
 import {
   captureWorkflowOperationContext,
   assertWorkflowOperationContext,
   useStudioStore,
+  workflowOperationContextIsCurrent,
 } from '../stores/useStudioStore';
 import { prepareWorkflowForManualInsertion } from '../studio/manualGraphInsertion';
 import { isOptionalEncodingHandle } from './encodingOptionalInput';
+import { FRESH_STAGE_CONTROL_LOAD_TIMEOUT_MS, waitForGraphNodeMeasurements } from './graphLayout';
 
 export type NodeSearchFactory = (position: CustomNodeType['position']) => CustomNodeType | Promise<CustomNodeType>;
 
 type ScreenToFlowPosition = (position: { x: number; y: number }) => { x: number; y: number };
+
+async function fitFirstInsertedNode(nodeId: string, getViewport: () => Viewport) {
+  const context = captureWorkflowOperationContext();
+  if (!context.workflowTabId) return;
+  const view = getViewport();
+  const history = useFlowStore.getState().historyPast;
+  const ownsView = () => {
+    const state = useFlowStore.getState();
+    const current = getViewport();
+    return (
+      workflowOperationContextIsCurrent(context, { includeForm: false }) &&
+      state.nodes.length === 1 &&
+      state.nodes[0]?.id === nodeId &&
+      state.historyPast === history &&
+      !state.historyTransaction &&
+      current.x === view.x &&
+      current.y === view.y &&
+      current.zoom === view.zoom
+    );
+  };
+  const measured = await waitForGraphNodeMeasurements(() => useFlowStore.getState().nodes, 5000, {
+    controlLoadTimeoutMs: FRESH_STAGE_CONTROL_LOAD_TIMEOUT_MS,
+    isCurrent: ownsView,
+  });
+  if (!measured || !ownsView()) return;
+  const now = Date.now();
+  useSettingsStore.getState().setWorkflowFocusRequest({
+    workflowTabId: context.workflowTabId,
+    nodeId: null,
+    requestId: now,
+    requestedAt: now,
+  });
+}
 type GetParam = <K extends keyof NodeParams>(id: string, param: string, key: K) => NodeParams[K] | null;
 type SetParam = <K extends keyof NodeParams = 'value'>(
   id: string,
@@ -86,12 +122,15 @@ export function captureWorkflowDropHandle(
 
 type UseWorkflowConnectionsOptions = {
   edgeType: string;
+  getViewport: () => Viewport;
   getParam: GetParam;
   onConnect: (connection: CustomConnection) => void;
   screenToFlowPosition: ScreenToFlowPosition;
   setParam: SetParam;
   updateNodeInternals: (id: string) => void;
   connectionScopeIsValid?: (connection: Connection) => boolean;
+  routeStageWire: (connection: Connection, pending?: CustomNodeType) => boolean;
+  canRouteStageWire: (connection: Connection) => boolean | undefined;
   onMediaDrop?: (source: { nodeId: string; handleId: string }, targetId: string) => Promise<boolean>;
   onEncodingConnect: (connection: Connection, pendingNode?: CustomNodeType, signal?: AbortSignal) => Promise<void>;
   onConnectionError: (error: unknown) => void;
@@ -120,6 +159,7 @@ function graphConnectionSemanticsAreCompatible(
 
 export function useWorkflowConnections({
   edgeType,
+  getViewport,
   getParam,
   onConnect,
   screenToFlowPosition,
@@ -127,15 +167,17 @@ export function useWorkflowConnections({
   updateNodeInternals,
   connectionScopeIsValid,
   onMediaDrop,
+  routeStageWire,
+  canRouteStageWire,
   onEncodingConnect,
   onConnectionError,
 }: UseWorkflowConnectionsOptions) {
   const [anchorPosition, setAnchorPosition] = useState<{ top: number; left: number } | null>(null);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isConnectionValid, setIsConnectionValid] = useState<boolean | null>(null);
-  const [connectionDataType, setConnectionDataType] = useState<string | string[] | null>(null);
+  const [connectionLineColor, setConnectionLineColor] = useState(portColor(null));
   const connectionTypeRef = useRef<string | string[] | null>(null);
-  const dropHandleRef = useRef<DropHandle | null>(null);
+  const [dropHandle, setDropHandle] = useState<DropHandle | null>(null);
   const searchContextRef = useRef<ReturnType<typeof captureWorkflowOperationContext> | null>(null);
 
   const handleDoubleClick = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
@@ -145,7 +187,7 @@ export function useWorkflowConnections({
     }
 
     event.preventDefault();
-    dropHandleRef.current = null;
+    setDropHandle(null);
     searchContextRef.current = captureWorkflowOperationContext();
     setAnchorPosition({
       top: event.clientY,
@@ -154,10 +196,9 @@ export function useWorkflowConnections({
   }, []);
 
   const handleNodeSearchSelect = useCallback(
-    async (createNode: NodeSearchFactory, signal: AbortSignal, allowUnverified: boolean) => {
+    async (createNode: NodeSearchFactory, signal: AbortSignal, allowUnverified: boolean, requiredHandleId?: string) => {
       if (!anchorPosition || !searchContextRef.current) return;
       const context = searchContextRef.current;
-      const dropHandle = dropHandleRef.current;
       let committed = false;
       try {
         assertWorkflowOperationContext(context, { includeForm: false });
@@ -174,6 +215,7 @@ export function useWorkflowConnections({
                 handleType: dropHandle.handleType,
                 origin: { node: dropHandle.node, handleId: dropHandle.handleId },
                 allowUnverified,
+                requiredHandleId,
               },
               currentOrigin ? { node: currentOrigin.data, handleId: dropHandle.handleId } : null,
             )
@@ -209,15 +251,33 @@ export function useWorkflowConnections({
           committed = true;
           return;
         }
+        if (connection && routeStageWire(connection, newNode)) {
+          committed = true;
+          return;
+        }
         useFlowStore.getState().addNodeWithConnection(newNode, connection);
         if (wasEmpty && useStudioStore.getState().graphBinding) useStudioStore.getState().detachManagedGraph();
         prepareWorkflowForManualInsertion();
+        if (wasEmpty) void fitFirstInsertedNode(newNode.id, getViewport);
         committed = true;
       } finally {
-        if (committed && searchContextRef.current === context) dropHandleRef.current = null;
+        if (committed && searchContextRef.current === context) setDropHandle(null);
       }
     },
-    [anchorPosition, screenToFlowPosition, edgeType, onEncodingConnect],
+    [anchorPosition, screenToFlowPosition, edgeType, getViewport, onEncodingConnect, dropHandle, routeStageWire],
+  );
+
+  const switchSearchOutput = useCallback(
+    (handleId: string) => {
+      if (!dropHandle || dropHandle.handleType !== 'source' || !searchContextRef.current) return false;
+      assertWorkflowOperationContext(searchContextRef.current, { includeForm: false });
+      const current = useFlowStore.getState().nodes.find((node) => node.id === dropHandle.nodeId);
+      const output = nodeConnectorParam(current, handleId);
+      if (!output || output.display !== 'output' || output.hidden || output.disabled) return false;
+      setDropHandle(captureWorkflowDropHandle(current, handleId, 'source'));
+      return true;
+    },
+    [dropHandle],
   );
 
   const connectionError = useCallback(
@@ -246,6 +306,8 @@ export function useWorkflowConnections({
         return 'Cannot connect these sockets across this node boundary.';
       }
 
+      const route = canRouteStageWire(conn);
+      if (route !== undefined) return route ? null : 'This output has no compatible action in the selected stage.';
       const sourceType = getParam(conn.source, conn.sourceHandle, 'type') || 'default';
       const targetType = getParam(conn.target, conn.targetHandle, 'type') || 'default';
       if (!connectionTypesAreCompatible(sourceType, targetType))
@@ -254,7 +316,7 @@ export function useWorkflowConnections({
         return 'Cannot connect: these sockets have incompatible model or operation requirements.';
       return null;
     },
-    [connectionScopeIsValid, getParam],
+    [connectionScopeIsValid, getParam, canRouteStageWire],
   );
 
   // Hover validation stays silent. Explain rejection only when the user drops.
@@ -288,7 +350,7 @@ export function useWorkflowConnections({
     ) => {
       event.preventDefault();
       setIsConnecting(true);
-      setConnectionDataType(null);
+      setConnectionLineColor(portColor(null));
 
       if (!params.nodeId || !params.handleId) {
         return;
@@ -296,8 +358,22 @@ export function useWorkflowConnections({
 
       const sourceType = getParam(params.nodeId, params.handleId, 'type') || 'default';
       connectionTypeRef.current = sourceType;
-      setConnectionDataType(sourceType);
-      dropHandleRef.current = null;
+      const graph = useFlowStore.getState();
+      const edge =
+        params.handleType === 'target' &&
+        graph.edges.find((e) => e.target === params.nodeId && e.targetHandle === params.handleId);
+      const node = graph.nodes.find((item) => item.id === params.nodeId);
+      const signal = edge
+        ? edgeAppearance(
+            edge,
+            graph.nodes.find((item) => item.id === edge.source),
+            node,
+          )
+        : undefined;
+      setConnectionLineColor(
+        portColor(signal?.type ?? sourceType, signal?.role ?? handleComponentRole(node, params.handleId)),
+      );
+      setDropHandle(null);
       document.addEventListener('mousemove', handleMouseMove);
     },
     [getParam, handleMouseMove],
@@ -313,11 +389,13 @@ export function useWorkflowConnections({
       const handleId = conn.fromHandle?.id;
       if (handleId) {
         const fromNode = conn.fromNode as unknown as CustomNodeType | undefined;
-        dropHandleRef.current = captureWorkflowDropHandle(
-          fromNode,
-          handleId,
-          conn.fromHandle?.type === 'source' ? 'source' : 'target',
-          fromNode ? getParam(fromNode.id, handleId, 'type') : null,
+        setDropHandle(
+          captureWorkflowDropHandle(
+            fromNode,
+            handleId,
+            conn.fromHandle?.type === 'source' ? 'source' : 'target',
+            fromNode ? getParam(fromNode.id, handleId, 'type') : null,
+          ),
         );
       }
 
@@ -402,7 +480,7 @@ export function useWorkflowConnections({
       event.preventDefault();
       setIsConnecting(false);
       connectionTypeRef.current = null;
-      setConnectionDataType(null);
+      setConnectionLineColor(portColor(null));
       document.removeEventListener('mousemove', handleMouseMove);
 
       if (conn.isValid) {
@@ -447,24 +525,25 @@ export function useWorkflowConnections({
         void onEncodingConnect(conn).catch(onConnectionError);
         return;
       }
+      if (routeStageWire(conn)) return;
       onConnect({
         ...conn,
         edgeType,
       });
     },
-    [handleIsValidConnection, onConnect, edgeType, onEncodingConnect, onConnectionError],
+    [handleIsValidConnection, onConnect, edgeType, onEncodingConnect, onConnectionError, routeStageWire],
   );
 
   const closeNodeSearchDialog = useCallback(() => {
     setAnchorPosition(null);
-    dropHandleRef.current = null;
+    setDropHandle(null);
     searchContextRef.current = null;
   }, []);
 
   return {
     anchorPosition,
     closeNodeSearchDialog,
-    connectionDataType,
+    connectionLineColor,
     handleConnect,
     handleConnectEnd,
     handleConnectStart,
@@ -473,8 +552,9 @@ export function useWorkflowConnections({
     handleNodeSearchSelect,
     isConnecting,
     isConnectionValid,
-    nodeSearchDataType: dropHandleRef.current?.dataType ?? undefined,
-    nodeSearchHandleType: dropHandleRef.current?.handleType,
-    nodeSearchOrigin: dropHandleRef.current ?? undefined,
+    nodeSearchDataType: dropHandle?.dataType ?? undefined,
+    nodeSearchHandleType: dropHandle?.handleType,
+    nodeSearchOrigin: dropHandle ?? undefined,
+    switchSearchOutput,
   };
 }

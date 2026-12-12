@@ -1,7 +1,9 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readResourceWorkloadBaseline } from './retained-resource-baseline.mjs';
+import { RETAINED_GALLERY_PROVENANCE_FORMAT } from './retained-gallery-provenance.mjs';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const CLIENT_ROOT = resolve(SCRIPT_DIR, '..');
@@ -42,6 +44,10 @@ function parseArgs(argv) {
     }
     if (entry === '--include-quantized') {
       args.includeQuantized = true;
+      continue;
+    }
+    if (entry === '--inspect-retained') {
+      args.inspectRetained = true;
       continue;
     }
     const value = argv[index + 1];
@@ -87,20 +93,22 @@ function recipeKey(recipe) {
   return [recipe.modelType, recipe.dtype, recipe.offloadMode, recipe.quantizationMode].join('|');
 }
 
-function lockedBaselinePath(template) {
+function lockedBaselinePath(template, recipe, reviewed) {
   const run = template?.lastSuccessfulRealRun;
   const path = typeof run?.provenancePath === 'string' ? run.provenancePath.trim() : '';
+  const original = reviewed?.get(template?.id);
+  if (path && original?.dtype === recipe.dtype && recipe.quantizationMode === 'none') return path;
   return run?.evidenceMatch === 'current' && run?.proofFormat === 'modiff.live-proof.provenance.v2' && path
     ? path
     : null;
 }
 
-function representativeTemplate(recipe, contractById, requestedTemplates = new Set()) {
+function representativeTemplate(recipe, contractById, requestedTemplates, reviewed) {
   const candidates = [...recipe.templates]
     .filter((templateId) => requestedTemplates.size === 0 || requestedTemplates.has(templateId))
     .map((templateId) => contractById.get(templateId))
     .filter(Boolean);
-  const baselineCandidates = candidates.filter((template) => lockedBaselinePath(template));
+  const baselineCandidates = candidates.filter((template) => lockedBaselinePath(template, recipe, reviewed));
   return (baselineCandidates.length > 0 ? baselineCandidates : candidates).sort(
     (left, right) =>
       Number(left.lastSuccessfulRealRun?.executionDurationSeconds ?? Number.POSITIVE_INFINITY) -
@@ -109,7 +117,7 @@ function representativeTemplate(recipe, contractById, requestedTemplates = new S
   )[0];
 }
 
-export function selectResourceQualificationJobs(contract, coverage, args) {
+export function selectResourceQualificationJobs(contract, coverage, args, reviewed = new Map()) {
   const requestedTemplates = new Set(args.templates);
   const requestedOffloadModes = new Set(args.offloadModes);
   const contractById = new Map(contract.templates.map((template) => [template.id, template]));
@@ -123,9 +131,9 @@ export function selectResourceQualificationJobs(contract, coverage, args) {
         requestedTemplates.size === 0 || recipe.templates.some((templateId) => requestedTemplates.has(templateId)),
     )
     .map((recipe) => {
-      const template = representativeTemplate(recipe, contractById, requestedTemplates);
+      const template = representativeTemplate(recipe, contractById, requestedTemplates, reviewed);
       if (!template) throw new Error(`No current template owns missing resource recipe ${recipeKey(recipe)}.`);
-      const baselineProvenancePath = lockedBaselinePath(template);
+      const baselineProvenancePath = lockedBaselinePath(template, recipe, reviewed);
       return {
         key: recipeKey(recipe),
         modelType: recipe.modelType,
@@ -168,6 +176,8 @@ export function galleryArgsForResourceJob(job, args) {
     '--record-resource-qualification',
     '--resource-mode',
     'expert',
+    '--dtype',
+    job.dtype,
     '--offload-mode',
     job.offloadMode,
     '--quantization-mode',
@@ -194,11 +204,13 @@ function run(command, args, { inherit = false } = {}) {
 }
 
 function refreshCoverage({ inherit = false } = {}) {
-  const result = run('npm', ['run', 'release:qualification:generate'], { inherit });
-  if (result.error || result.status !== 0) {
-    throw new Error(
-      `Could not regenerate resource qualification coverage: ${result.error?.message ?? `exit ${result.status}`}.`,
-    );
+  for (const script of ['resource-qualification-report.mjs', 'release-candidate-report.mjs']) {
+    const result = run(process.execPath, [join(SCRIPT_DIR, script)], { inherit });
+    if (result.error || result.status !== 0) {
+      throw new Error(
+        `Could not regenerate ${script}: ${result.error?.message || result.stderr?.trim() || `exit ${result.status}`}.`,
+      );
+    }
   }
 }
 
@@ -207,10 +219,34 @@ function writeState(state) {
   writeFileSync(STATE_PATH, `${JSON.stringify(state, null, 2)}\n`);
 }
 
-export function runResourceCampaign(argv = process.argv) {
+export async function runResourceCampaign(argv = process.argv) {
   const args = parseArgs(argv);
   refreshCoverage({ inherit: !args.dryRun });
-  const jobs = selectResourceQualificationJobs(readJson(CONTRACT_PATH), readJson(COVERAGE_PATH), args);
+  const contract = readJson(CONTRACT_PATH);
+  const coverage = readJson(COVERAGE_PATH);
+  const reviewed = new Map();
+  const context = { clientRoot: CLIENT_ROOT, backendRoot: BACKEND_ROOT };
+  const templates = new Map(contract.templates.map((t) => [t.id, t]));
+  const retainedErrors = {};
+  if (args.inspectRetained || args.templates.length) {
+    const needed = selectResourceQualificationJobs(contract, coverage, { ...args, maxRecipes: Infinity })
+      .filter((j) => j.status === 'blocked' && j.quantizationMode === 'none')
+      .flatMap((j) => j.owningTemplates)
+      .filter((id) => !args.templates.length || args.templates.includes(id));
+    for (const id of new Set(needed)) {
+      const template = templates.get(id);
+      if (template?.lastSuccessfulRealRun?.proofFormat !== RETAINED_GALLERY_PROVENANCE_FORMAT) continue;
+      try {
+        const baseline = await readResourceWorkloadBaseline({ ...context, template });
+        reviewed.set(id, {
+          dtype: baseline.graph.canonicalGraph.nodes.find((n) => n.action === 'LoadPipeline').params.dtype.value,
+        });
+      } catch (error) {
+        retainedErrors[id] = error.message.split('\n')[0];
+      }
+    }
+  }
+  const jobs = selectResourceQualificationJobs(contract, coverage, args, reviewed);
   if (args.dryRun) {
     console.log(
       JSON.stringify(
@@ -221,6 +257,7 @@ export function runResourceCampaign(argv = process.argv) {
           count: jobs.length,
           includeDeferred: args.includeDeferred,
           includeQuantized: args.includeQuantized,
+          retainedErrors,
           jobs,
         },
         null,
@@ -243,10 +280,12 @@ export function runResourceCampaign(argv = process.argv) {
   writeState(state);
 
   for (const job of jobs) {
-    const baselinePath = job.baselineProvenancePath ? resolve(BACKEND_ROOT, job.baselineProvenancePath) : null;
-    if (job.status === 'blocked' || !baselinePath || !existsSync(baselinePath)) {
+    try {
+      if (job.status === 'blocked') throw new Error(retainedErrors[job.templateId] ?? job.blocker);
+      await readResourceWorkloadBaseline({ ...context, template: templates.get(job.templateId) });
+    } catch (error) {
       job.status = 'blocked';
-      job.error = baselinePath ? `Locked-template baseline is missing: ${job.baselineProvenancePath}` : job.blocker;
+      job.error = error.message;
       job.finishedAt = new Date().toISOString();
       state.updatedAt = job.finishedAt;
       writeState(state);
@@ -286,4 +325,4 @@ export function runResourceCampaign(argv = process.argv) {
 }
 
 const isMainModule = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
-if (isMainModule) process.exitCode = runResourceCampaign();
+if (isMainModule) process.exitCode = await runResourceCampaign();

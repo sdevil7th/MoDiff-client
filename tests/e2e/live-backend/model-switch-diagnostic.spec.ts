@@ -71,7 +71,7 @@ test('diagnose one saved custom-connected model transition without rerunning inf
       .locator(`.react-flow__node[data-id="${owner}"]`)
       .getByRole('button', { name: 'Choose model', exact: true })
       .click();
-    const picker = page.getByRole('dialog', { name: 'Choose model for Load Models', exact: true });
+    const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
     await picker.getByRole('searchbox', { name: 'Search compatible models' }).fill('black-forest-labs/FLUX.1-schnell');
     await settle();
     await writeFile(

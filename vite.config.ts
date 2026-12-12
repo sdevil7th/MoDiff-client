@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import fs from 'fs';
 import path from 'path';
 import { pathToFileURL } from 'url';
+import { backendProxyLifecycle } from './scripts/backend-proxy-lifecycle';
 import {
   resolveTemplateAssetViteContract,
   serializeTemplateAssetSource,
@@ -15,6 +16,7 @@ import {
 } from './scripts/template-asset-source-contract.ts';
 
 const backendProxyTarget = process.env.VITE_BACKEND_PROXY_TARGET || 'http://127.0.0.1:8088';
+const proxyLifecycle = backendProxyLifecycle();
 const checkedInTemplateAssetSource = JSON.parse(
   fs.readFileSync(path.resolve(__dirname, 'src/studio/templateAssetSource.json'), 'utf8'),
 );
@@ -33,6 +35,51 @@ function templateAssetSourceIdentityPlugin(source: TemplateAssetSourceContract):
   };
 }
 
+function templateShowcaseDisplayPlugin(): Plugin {
+  return {
+    name: 'modiff-template-showcase-display',
+    apply: 'build',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.endsWith('/src/studio/templateShowcases.json')) return;
+      const registry = JSON.parse(code) as typeof import('./src/studio/templateShowcases.json');
+      // Asset and rights verification use the complete checked-in registry.
+      // The browser uses only each card's display fields and immutable URL resolver.
+      return JSON.stringify({
+        featured: registry.featured.map(({ id, title, status, featuredTemplateId }) => ({
+          id,
+          title,
+          status,
+          featuredTemplateId,
+        })),
+        workflowAssets: registry.workflowAssets.map(
+          ({
+            id,
+            title,
+            status,
+            modelLabel,
+            workflowExecutionSpecId,
+            posterPath,
+            editedTemplateId,
+            templateLockHash,
+            inputContractHash,
+          }) => ({
+            id,
+            title,
+            status,
+            modelLabel,
+            workflowExecutionSpecId,
+            posterPath,
+            editedTemplateId,
+            templateLockHash,
+            inputContractHash,
+          }),
+        ),
+      });
+    },
+  };
+}
+
 function shellPublicAssetsPlugin(): Plugin {
   let emitBuildAssets = false;
   const publicFiles = new Map([
@@ -44,6 +91,9 @@ function shellPublicAssetsPlugin(): Plugin {
     ['assets/modiff-icon-256.png', 'image/png'],
     // Locally authored editorial card, not a Gallery generation/publication.
     ['assets/minimax-chamber-pop.card-poster.png', 'image/png'],
+    ['assets/flux2-dev.card-poster.png', 'image/png'],
+    ['assets/cosmos3-super.card-poster.png', 'image/png'],
+    ['assets/minimax-h3-old-town.card-poster.png', 'image/png'],
   ]);
   return {
     name: 'modiff-shell-public-assets',
@@ -107,7 +157,10 @@ function compactProductionChunksPlugin(): Plugin {
             toplevel: true,
           });
           if (!result.code) throw new Error(`Terser produced no code for ${item.fileName}.`);
-          item.code = result.code;
+          item.code =
+            item.fileName === 'assets/studio-templates.js'
+              ? (await import('./scripts/compact-catalog')).compactCatalog(result.code)
+              : result.code;
         }),
       );
     },
@@ -215,6 +268,7 @@ const backendProxy = Object.fromEntries(
       target: backendProxyTarget,
       changeOrigin: true,
       ws: route === '/ws',
+      ...(route === '/ws' ? { configure: proxyLifecycle.configure } : {}),
     },
   ]),
 );
@@ -223,7 +277,16 @@ const baseConfig: UserConfig = {
   // Concurrent qualification frontends must not replace each other's
   // optimized dependency files and trigger navigation during a gesture.
   cacheDir: process.env.MODIFF_VITE_CACHE_DIR || 'node_modules/.vite',
-  plugins: [react(), tailwindcss(), compactProductionChunksPlugin(), shellAssetVersionPlugin()],
+  // Local review galleries and saved workflow HTML are not app entry points.
+  optimizeDeps: { entries: ['index.html'] },
+  plugins: [
+    react(),
+    tailwindcss(),
+    proxyLifecycle.plugin,
+    templateShowcaseDisplayPlugin(),
+    compactProductionChunksPlugin(),
+    shellAssetVersionPlugin(),
+  ],
   server: {
     proxy: backendProxy,
     hmr: process.env.MODIFF_GALLERY_STABLE !== '1',
@@ -232,6 +295,7 @@ const baseConfig: UserConfig = {
       // long-running model qualification. They are neither source nor HMR
       // inputs, and watching them can exhaust the host's inotify limit.
       ignored: [
+        '**/output/playwright/**',
         '**/reviews/**',
         '**/artifacts/**',
         '**/test-results*/**',
@@ -254,10 +318,79 @@ const baseConfig: UserConfig = {
         codeSplitting: {
           groups: [
             {
+              // Load the region editor, its coordinate parser and reference
+              // checks together, still on demand.
+              name: 'layout-region-editor',
+              test: /\/src\/(?:fields\/LayoutConditioningField\.tsx|studio\/(?:layoutConditioning|layoutReferenceContext)\.ts)$/u,
+              includeDependenciesRecursively: false,
+              priority: 10,
+            },
+            {
+              // The search dialog and its typed match list share the same
+              // wire matcher. Load them together on demand.
+              name: 'node-search-tools',
+              test: /\/src\/(?:components\/(?:NodeSearchDialog|OperationDiscoveryFields|OperationCatalogPanel|NodeDiscoveryFilters)\.tsx|workflow\/nodeConnectionSearch\.ts)$/u,
+              includeDependenciesRecursively: false,
+              priority: 10,
+            },
+            {
+              // These controls share the model input field order and the
+              // same guidance implementation in the card and inspector.
+              name: 'conditioning-controls',
+              test: /\/src\/(?:components\/(?:EncodingNodeControls|GuidanceNodeControls)\.tsx|workflow\/guidanceNodeFields\.ts)$/u,
+              includeDependenciesRecursively: false,
+              priority: 10,
+            },
+            {
+              // The model field imports its picker synchronously. Keep both in
+              // the same on-demand request without pulling in the graph store.
+              name: 'operation-model-picker',
+              test: /\/src\/components\/OperationModel(?:Field|Picker)\.tsx$/u,
+              includeDependenciesRecursively: false,
+              priority: 10,
+            },
+            {
+              // The attachment picker and drop controls share wire validation.
+              name: 'media-attachment-controls',
+              test: /\/src\/(?:components\/MediaAttachmentControls\.tsx|workflow\/mediaAttachment\.ts|studio\/mediaImport\.ts)$/u,
+              includeDependenciesRecursively: false,
+              priority: 10,
+            },
+            {
+              // Both browsers stay deferred and share the approved showcase catalog.
+              name: 'browsers',
+              test: /\/src\/(?:components\/(?:GraphList|TemplateBrowserDialog)\.tsx|studio\/templateShowcases\.(?:json|ts))$/u,
+              includeDependenciesRecursively: false,
+              priority: 10,
+            },
+            {
               // These related composition surfaces stay deferred. Share their
               // small chunk overhead without pulling their eager store dependencies.
               name: 'block-composition-tools',
               test: /\/src\/(?:studio\/(?:graphFixer|workflowAutoExecutionV2|workflowResourceAssessmentV2)\.ts|components\/(?:GraphFixDialog|WorkspacePanel|BlockDetailDialogV2|BlockInterfaceDialogContentV2|BlockSaveDialogContentV2|CreateUserBlockDialog|LegacyUserBlockNode)\.tsx)$/,
+              includeDependenciesRecursively: false,
+              priority: 10,
+            },
+            {
+              // The canvas loads media preview fields on demand. Keep their
+              // shared dependencies separate from the viewer and export dialogs.
+              name: 'node-media-previews',
+              test: /\/src\/(?:fields\/(?:FileBrowserField|UIImageField|UIImagecompareField|UIVideoField|UIAudioField|UITextField|PreviewHistoryStrip|PreviewHistoryStripContent)\.tsx|utils\/mediaDownload\.ts|studio\/outputText\.ts)$/,
+              includeDependenciesRecursively: false,
+              priority: 10,
+            },
+            {
+              name: 'media-viewer-tools',
+              test: /\/src\/(?:components\/(?:MediaViewerDialog|LightboxDialog|MediaExportDialog)\.tsx|studio\/mediaCapabilities\.ts)$/,
+              includeDependenciesRecursively: false,
+              priority: 10,
+            },
+            {
+              // These planners already load on demand. Their shared graph and
+              // schema vocabulary compresses once without making store or
+              // renderer dependencies part of this deferred authoring chunk.
+              name: 'operation-authoring-tools',
+              test: /\/src\/(?:workflow\/(?:operationAuthoring|visualOperationGroups|operationStarterRequest|modelSetupAdapters|selectedAudioAdapterAuthority)\.ts|studio\/(?:operationAuthoringRecipe|templateOperationWorkflow)\.ts)$/,
               includeDependenciesRecursively: false,
               priority: 10,
             },
@@ -365,6 +498,9 @@ export default defineConfig(({ mode, command }) => {
         ? {
             'import.meta.env.VITE_BACKEND_PROXY_TARGET': JSON.stringify(backendProxyTarget),
             'import.meta.env.VITE_SUPERVISOR_CONTROL_ADDRESS': JSON.stringify(supervisorControlTarget),
+            'import.meta.env.MODIFF_SUPERVISOR_CONTROL_EXPLICIT': JSON.stringify(
+              Boolean(process.env.VITE_SUPERVISOR_CONTROL_ADDRESS),
+            ),
           }
         : {}),
     },

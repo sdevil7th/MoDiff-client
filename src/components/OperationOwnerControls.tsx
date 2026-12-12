@@ -3,12 +3,13 @@ import { isFocusedStageNode } from '../workflow/encodingNodePresentation';
 import { lazy, Suspense, useState } from 'react';
 import type { CustomNodeType } from '../stores/useFlowStore';
 import { useNodesStore } from '../stores/useNodeStore';
+import { useStudioStore } from '../stores/useStudioStore';
 import { blockOperationGraphV2 } from '../studio/blockRuntimeV2';
 import { operationAuthoring } from '../workflow/operationAuthoring';
 import { workflowChoices } from '../workflow/workflowChoices';
 import { ModiffDisclosure, ModiffFieldShell, ModiffSelect } from '../ui';
 import OperationGraphControls from './OperationGraphControls';
-import { visualOperationGroup } from '../workflow/visualOperationGroups';
+import { visualOperationGroup } from '../workflow/visualOperationGroupProjection';
 const VisualStageControls = lazy(() => import('./VisualStageControls'));
 const OperationModelPicker = lazy(() => import('./OperationModelPicker'));
 
@@ -21,7 +22,7 @@ export default function OperationOwnerControls({ node }: { node: CustomNodeType 
   if (isFocusedStageNode(node.data.blockInstanceV2)) return null;
   if (visualOperationGroup(node))
     return (
-      <Suspense fallback={null}>
+      <Suspense fallback={<span hidden data-node-layout-pending />}>
         <VisualStageControls node={node} />
       </Suspense>
     );
@@ -29,7 +30,13 @@ export default function OperationOwnerControls({ node }: { node: CustomNodeType 
   if (node.data.userBlockSnapshot || node.data.userBlockId)
     return (
       <ModiffDisclosure label="Change model / task" panelClassName="grid gap-2 py-2">
-        <Suspense fallback={<p role="status">Loading model/task controls…</p>}>
+        <Suspense
+          fallback={
+            <p data-node-layout-pending role="status">
+              Loading model/task controls…
+            </p>
+          }
+        >
           <LegacyOperationOwnerControls nodeId={node.id} />
         </Suspense>
       </ModiffDisclosure>
@@ -45,7 +52,7 @@ export default function OperationOwnerControls({ node }: { node: CustomNodeType 
     return null;
   return (
     <>
-      <Suspense fallback={null}>
+      <Suspense fallback={<span hidden data-node-layout-pending />}>
         <VisualStageControls node={node} />
       </Suspense>
       <OwnerChoices
@@ -77,12 +84,30 @@ export function BlockOwnerChoices({
   if (!loader || !hint?.operation.pipelineClass || !hint.operation.task)
     return node.data.blockInstanceV2!.effectiveGraph.nodes.some((n) => n.modularDiffusers) ||
       node.data.blockInstanceV2!.routeSelection?.routeSetId === 'diffusers.definition-switch:v1' ? (
-      <Suspense fallback={<p role="status">Loading model/task controls…</p>}>
+      <Suspense
+        fallback={
+          <p data-node-layout-pending role="status">
+            Loading model/task controls…
+          </p>
+        }
+      >
         <BlockModelTaskControls node={node} />
       </Suspense>
     ) : null;
+  const pickerNode = { ...loader, data: { ...loader.data, blockProjectionOwnerId: ownerBlockId } };
+  const usePickerForTask = !inline && isFocusedStageNode(node.data.blockInstanceV2);
+  const ownerChoices = (
+    <OwnerChoices
+      key={`${loader.id}:${hint.operation.pipelineClass}:${hint.operation.task}`}
+      ownerId={loader.data.blockProjectionNodeId!}
+      blockId={ownerBlockId}
+      inline={inline}
+      pipelineClass={hint.operation.pipelineClass}
+      currentTask={hint.operation.task}
+    />
+  );
   return (
-    <div className="grid gap-2">
+    <div className="grid min-w-0 grid-cols-1 gap-2">
       {loaders.length > 1 ? (
         <ModiffFieldShell label="Loader to change">
           <ModiffSelect
@@ -96,9 +121,17 @@ export function BlockOwnerChoices({
           />
         </ModiffFieldShell>
       ) : null}
-      <Suspense fallback={<p role="status">Loading model choices…</p>}>
+      <Suspense
+        fallback={
+          <p data-node-layout-pending role="status">
+            Loading model choices…
+          </p>
+        }
+      >
         <OperationModelPicker
-          node={{ ...loader, data: { ...loader.data, blockProjectionOwnerId: ownerBlockId } }}
+          taskControls={usePickerForTask ? ownerChoices : undefined}
+          node={pickerNode}
+          actions={<VisualStageControls node={pickerNode} iconOnly />}
           value={(() => {
             const value = loader.data.params.repo_id?.value ?? loader.data.params.model_id?.value;
             return typeof value === 'string'
@@ -109,17 +142,7 @@ export function BlockOwnerChoices({
           })()}
         />
       </Suspense>
-      <OwnerChoices
-        key={`${loader.id}:${hint.operation.pipelineClass}:${hint.operation.task}`}
-        ownerId={loader.data.blockProjectionNodeId!}
-        blockId={ownerBlockId}
-        inline={inline}
-        pipelineClass={hint.operation.pipelineClass}
-        currentTask={hint.operation.task}
-      />
-      <Suspense fallback={null}>
-        <VisualStageControls node={{ ...loader, data: { ...loader.data, blockProjectionOwnerId: ownerBlockId } }} />
-      </Suspense>
+      {usePickerForTask ? null : ownerChoices}
     </div>
   );
 }
@@ -140,10 +163,15 @@ function OwnerChoices({
   const support = useNodesStore((state) => state.pipelineSupport);
   const models = useNodesStore((state) => state.studioModelCapabilities);
   const descriptors = useNodesStore((state) => state.workflowModelDescriptors);
+  const resourceMode = useStudioStore((state) => state.form.resourceMode);
   const [pipeline, setPipeline] = useState(pipelineClass);
   const [task, setTask] = useState(currentTask);
   const [profileId, setProfileId] = useState('');
-  const pipelines = support.filter((p) => p.tasks.some((t) => t.operationIds.length));
+  const pipelines = support.filter(
+    (p) =>
+      p.tasks.some((t) => t.operationIds.length) &&
+      (resourceMode === 'expert' || !descriptors.some((d) => d.pipeline === p.pipelineClass && d.evaluationOnly)),
+  );
   const entry = pipelines.find((p) => p.pipelineClass === pipeline);
   const tasks = entry?.tasks.filter((t) => t.operationIds.length) ?? [];
   const selected = tasks.find((t) => t.task === task);
@@ -155,7 +183,14 @@ function OwnerChoices({
     null,
     descriptors,
   ).flatMap((choice) =>
-    choice.profileId ? [{ value: choice.profileId, label: `${choice.label} · ${choice.repo}` }] : [],
+    choice.profileId
+      ? [
+          {
+            value: choice.profileId,
+            label: `${choice.label} · ${choice.repo}${choice.evaluationOnly ? ' · Evaluation · Custom memory' : ''}`,
+          },
+        ]
+      : [],
   );
   return (
     <ModiffDisclosure label="Change model / task" collapsible={!inline} panelClassName="grid gap-2 py-2">

@@ -1,13 +1,18 @@
 import { useFlowStore, type CustomNodeType } from '../stores/useFlowStore';
+import { useShallow } from 'zustand/react/shallow';
 import { useNodesStore, type NodeParams } from '../stores/useNodeStore';
 import { blockConnectorParamsV2 } from '../studio/blockRuntimeV2';
 import { formatStudioFieldValue } from '../studio/presetDiff';
 import { deepEqual } from '../utils/deepEqual';
 import { operationAuthoring, operationFieldValue } from '../workflow/operationAuthoring';
 import type { NodeInspectorSection } from './NodeInspectorSections';
-import { isFocusedStageNode, isFocusedGuidance } from '../workflow/encodingNodePresentation';
 import { nodeConnectorParams } from '../studio/nodeConnectorResolution';
+import { isFocusedStageNode } from '../workflow/encodingNodePresentation';
 import { isOptionalEncodingHandle } from '../workflow/encodingOptionalInput';
+import { imagePreviewDecoderVisibility } from '../workflow/imagePreviewControls';
+import { boundStageField, nodeFieldDisplayLabel } from '../workflow/nodePresentation';
+import { unresolvedSignalControls } from '../workflow/signalControlPresentation';
+import NodeHelpContent from './NodeHelpContent';
 
 /** Read only. Selecting a section cannot resolve schemas, import code or allocate models. */
 export default function NodeInspectionDetails({
@@ -23,7 +28,16 @@ export default function NodeInspectionDetails({
   const hint = operationAuthoring(node);
   const instance = node.data.blockInstanceV2;
   const source = instance?.definitionSnapshot.source;
+  const decoderVisibility = useFlowStore(
+    useShallow((s) => imagePreviewDecoderVisibility(section === 'interface' ? node : undefined, s.nodes, s.edges)),
+  );
   const identity = `${node.data.module}.${node.data.action}`;
+  const registered = useNodesStore((state) => state.nodesRegistry[identity]?.params);
+  const signalControls = useFlowStore(
+    useShallow((state) =>
+      section === 'interface' ? unresolvedSignalControls(node.id, registered, state) : new Map<string, string>(),
+    ),
+  );
   const modular =
     node.data.modularDiffusersCatalogNode ??
     owner?.data.blockInstanceV2?.effectiveGraph.nodes.find((item) => item.nodeId === node.data.blockProjectionNodeId)
@@ -62,6 +76,9 @@ export default function NodeInspectionDetails({
           <div key={direction} className="grid gap-2">
             <h3 className="font-semibold">{direction === 'inputs' ? 'Inputs' : 'Outputs'}</h3>
             {Object.entries(ports[direction]).map(([name, param]: [string, NodeParams]) => {
+              if (decoderVisibility.get(name) === false && !param.isConnected) return null;
+              const bound = boundStageField(param, instance ?? owner?.data.blockInstanceV2);
+              const signalNote = signalControls.get(name);
               const connections = edges.filter((edge) =>
                 direction === 'inputs'
                   ? edge.target === node.id && edge.targetHandle === name
@@ -70,10 +87,12 @@ export default function NodeInspectionDetails({
               return (
                 <div key={name} className="break-words">
                   <p>
-                    {param.label || name} · {Array.isArray(param.type) ? param.type.join(' | ') : param.type || 'Any'}
+                    {nodeFieldDisplayLabel(bound?.identity ?? identity, bound?.key ?? name, param.label || name)} ·{' '}
+                    {Array.isArray(param.type) ? param.type.join(' | ') : param.type || 'Any'}
                     {param.required ? ' · Required' : ''}
                   </p>
                   <p className="text-modiff-subtle-text">Socket: {name}</p>
+                  {signalNote ? <p className="text-modiff-subtle-text">{signalNote}</p> : null}
                   {isOptionalEncodingHandle(name) ? (
                     <p className="text-modiff-subtle-text">
                       Optional adaptation socket — connecting prepares the supported stage; unused sockets do not
@@ -102,35 +121,7 @@ export default function NodeInspectionDetails({
   }
 
   if (section === 'docs') {
-    const description = instance?.definitionSnapshot.description || node.data.description;
-    return (
-      <div className="grid gap-3 break-words text-xs text-modiff-text">
-        <p className="whitespace-pre-wrap">{description || 'No description supplied by this node.'}</p>
-        {instance ? (
-          <p>
-            {isFocusedStageNode(instance)
-              ? `Use Separate ${isFocusedGuidance(instance) ? 'guidance' : 'encoding'} stages to edit individual stages on the canvas.`
-              : 'Use Expand Block on the canvas to edit this composition. This does not edit the Python implementation.'}
-          </p>
-        ) : null}
-        {Object.entries(node.data.params)
-          .filter(([, param]) => param.description && !param.hidden)
-          .map(([name, param]) => (
-            <div key={name}>
-              <h3 className="font-semibold">{param.label || name}</h3>
-              <p className="whitespace-pre-wrap text-modiff-subtle-text">{param.description}</p>
-            </div>
-          ))}
-        {instance?.effectiveInterface.controls
-          .filter((control) => control.help)
-          .map((control) => (
-            <div key={control.controlId}>
-              <h3 className="font-semibold">{control.label}</h3>
-              <p className="whitespace-pre-wrap text-modiff-subtle-text">{control.help}</p>
-            </div>
-          ))}
-      </div>
-    );
+    return <NodeHelpContent node={node} />;
   }
 
   if (section === 'run') {

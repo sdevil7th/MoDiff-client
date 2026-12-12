@@ -14,6 +14,12 @@ import config from '../../app.config';
 import { beginManagedGraphSchemaMutation, finishManagedGraphSchemaMutation } from './managedGraphSchemaMutation';
 import { formatRequestError, requestJson, RequestError } from './requestJson';
 import { nodeConnectorParam } from '../studio/nodeConnectorResolution';
+import {
+  visualStageFieldSource,
+  visualStageFieldSources,
+  visualStageRuntimeNode,
+} from '../studio/visualStageFieldActions';
+import { blockOperationGraphV2 } from '../studio/blockRuntimeV2';
 import { collapsedUserBlockFieldSource } from '../studio/userBlocks';
 
 type FieldActionDescriptor = {
@@ -88,8 +94,20 @@ function fieldTypeForParam(param: NodeParams) {
 
 /** Build the generic field-action adapter for any node in the visible graph. */
 export function buildFieldActionProps(nodeId: string, fieldKey: string): FieldProps | null {
-  const node = useFlowStore.getState().nodes.find((candidate) => candidate.id === nodeId);
-  const param = nodeConnectorParam(node, fieldKey);
+  const nodes = useFlowStore.getState().nodes;
+  const runtime = visualStageRuntimeNode(nodes, nodeId);
+  const node = runtime
+    ? blockOperationGraphV2(runtime.instance).nodes.find((candidate) => candidate.id === nodeId)
+    : nodes.find((candidate) => candidate.id === nodeId);
+  const param =
+    nodeConnectorParam(node, fieldKey) ??
+    (node &&
+      visualStageFieldSource(nodes, {
+        nodeId,
+        fieldKey,
+        module: node.data.module,
+        action: node.data.action,
+      })?.param);
   if (!node || !param) return null;
 
   const display = param.isInput ? 'input' : param.display || '';
@@ -124,13 +142,16 @@ export function buildFieldActionProps(nodeId: string, fieldKey: string): FieldPr
 }
 
 /** Resolve the live field owner without accepting a stale or unrelated control. */
-export function fieldActionSource(props: Pick<FieldProps, 'nodeId' | 'fieldKey' | 'module' | 'action'>) {
-  const nodes = useFlowStore.getState().nodes;
+export function fieldActionSource(
+  props: Pick<FieldProps, 'nodeId' | 'fieldKey' | 'module' | 'action'>,
+  nodes = useFlowStore.getState().nodes,
+) {
   const direct = nodes.find((candidate) => candidate.id === props.nodeId);
   const directMatches = direct?.data.module === props.module && direct.data.action === props.action;
   const source =
+    visualStageFieldSource(nodes, props) ??
     collapsedUserBlockFieldSource(nodes, props.nodeId, props.fieldKey) ??
-    (directMatches
+    (directMatches && !direct.data.blockInstanceV2
       ? { node: direct, fieldKey: props.fieldKey, param: nodeConnectorParam(direct, props.fieldKey) }
       : null);
   return source?.param &&
@@ -153,6 +174,8 @@ export type FieldActionOptions = {
   workflowScope?: FieldActionWorkflowScope;
   /** Propagate backend failures to an enclosing managed transaction. */
   propagateErrors?: boolean;
+  /** The mounted editor owns the busy indicator while this metadata request runs. */
+  editorManagesBusy?: boolean;
   /**
    * Bound one backend field-action request when the caller owns a shorter
    * transaction deadline. Interactive Modular actions retain the generous
@@ -172,7 +195,16 @@ export default async function fieldAction(
   const workflowContext = props.workflowContext ?? captureWorkflowOperationContext();
   const isCurrent = () => workflowOperationContextIsCurrent(workflowContext, { includeForm: false });
   if (!isCurrent()) return;
-  const updateStore = props.updateFieldActionStore ?? props.updateStore;
+  let updateStore = props.updateFieldActionStore ?? props.updateStore;
+  if (event === 'onSignal' && !props.updateFieldActionStore) {
+    const owner = fieldActionSource(props)?.node;
+    if (owner?.id === props.nodeId && !owner.data.blockProjectionOwnerId && !owner.data.huggingFaceClusterRole) {
+      // A received wire signal refreshes the consumer contract, including on
+      // Undo or reload. Recording that refresh as an edit clears Redo and
+      // prevents Undo from reaching the original model selection.
+      updateStore = (field, next, property) => useFlowStore.getState().setParam(owner.id, field, next, property);
+    }
+  }
   props = {
     ...props,
     workflowContext,
@@ -180,6 +212,46 @@ export default async function fieldAction(
       if (isCurrent()) updateStore(...args);
     },
   };
+  const stageSources = visualStageFieldSources(useFlowStore.getState().nodes, props);
+  if (stageSources && stageSources.length > 1) {
+    await Promise.all(
+      stageSources.map(({ node, fieldKey, param }) =>
+        fieldAction(
+          {
+            ...props,
+            nodeId: node.id,
+            module: node.data.module,
+            action: node.data.action,
+            fieldKey,
+            onChange: param.onChange,
+            onSignal: param.onSignal,
+          },
+          value,
+          event,
+          options,
+        ),
+      ),
+    );
+    return;
+  }
+  const stageSource = stageSources?.[0];
+  if (stageSource) {
+    const { node, fieldKey, param } = stageSource;
+    const registered =
+      useNodesStore.getState().nodesRegistry[`${node.data.module}.${node.data.action}`]?.params[fieldKey];
+    props = {
+      ...props,
+      nodeId: node.id,
+      module: node.data.module,
+      action: node.data.action,
+      fieldKey,
+      onChange: props.onChange ?? param.onChange ?? registered?.onChange,
+      onSignal: props.onSignal ?? param.onSignal ?? registered?.onSignal,
+      updateStore: (...args) => {
+        if (isCurrent()) useFlowStore.getState().setParam(node.id, ...args);
+      },
+    };
+  }
   const onEvent = event === 'onChange' ? props.onChange : event === 'onSignal' ? props.onSignal : null;
   if (!onEvent) {
     return;
@@ -232,7 +304,9 @@ export default async function fieldAction(
     // is installed. Never turn an absent/replaced node into an empty request.
     const source = fieldActionSource(props);
     if (!source) return;
-    props.updateStore(props.fieldKey, true, 'disabled');
+    const queue = Boolean(props.fieldOptions?.queue);
+    const lockField = queue || !options.editorManagesBusy;
+    if (lockField) props.updateStore(props.fieldKey, true, 'disabled');
     try {
       await execAction(
         source.node.id,
@@ -240,7 +314,7 @@ export default async function fieldAction(
         source.node.data.action,
         String(data),
         source.fieldKey,
-        Boolean(props.fieldOptions?.queue),
+        queue,
         options.workflowScope,
         options.timeoutMs,
         Object.fromEntries(
@@ -250,10 +324,10 @@ export default async function fieldAction(
         ),
       );
     } catch (error) {
-      props.updateStore(props.fieldKey, false, 'disabled');
+      if (queue) props.updateStore(props.fieldKey, false, 'disabled');
       if (options.propagateErrors) throw error;
     } finally {
-      if (!props.fieldOptions?.queue) {
+      if (lockField && !queue) {
         props.updateStore(props.fieldKey, false, 'disabled');
       }
     }

@@ -1,10 +1,15 @@
-import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { Brush, Eraser, RotateCcw, RotateCw, Save, Trash2, X } from 'lucide-react';
 
 import { ModiffFieldShell, SectionHeader, StudioButton, StudioChip, StudioSlider } from '../ui';
 import { cx } from '../utils/classNames';
+import config from '../../app.config';
 
-const CANVAS_SIZE = 512;
+function sourceUrl(value: string) {
+  return /^(?:blob:|data:|https?:|\/cache\/|\/file\?)/i.test(value)
+    ? value
+    : config.serverAddress + '/file?file=' + encodeURIComponent(value);
+}
 const OPACITY_CLASSES: Record<number, string> = {
   25: 'opacity-25',
   50: 'opacity-50',
@@ -24,6 +29,10 @@ type StudioMaskEditorProps = {
 export function StudioMaskEditor({ sourceImage, maskImage, onCancel, onSave }: StudioMaskEditorProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const drawingRef = useRef(false);
+  const lastPoint = useRef<[number, number] | null>(null);
+  const [loadToken] = useState(() => ({ version: 0 }));
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState('');
   const [mode, setMode] = useState<MaskMode>('brush');
   const [brushSize, setBrushSize] = useState(34);
   const [overlayOpacity, setOverlayOpacity] = useState(50);
@@ -39,38 +48,85 @@ export function StudioMaskEditor({ sourceImage, maskImage, onCancel, onSave }: S
     setRedoStack([]);
   };
 
-  const loadMask = (value: string) => {
-    const canvas = canvasRef.current;
-    const context = canvas?.getContext('2d');
-    if (!canvas || !context) return;
-    const image = new Image();
-    image.onload = () => {
-      context.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
-      context.fillStyle = 'black';
-      context.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
-      context.drawImage(image, 0, 0, CANVAS_SIZE, CANVAS_SIZE);
-    };
-    image.src = value;
-  };
+  const loadMask = useCallback(
+    (value: string) => {
+      const canvas = canvasRef.current;
+      const context = canvas?.getContext('2d');
+      if (!canvas || !context) return;
+      const image = new Image();
+      const token = ++loadToken.version;
+      setReady(false);
+      image.onload = () => {
+        if (token !== loadToken.version) return;
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.fillStyle = 'black';
+        context.fillRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        setReady(true);
+      };
+      image.onerror = () => {
+        if (token === loadToken.version) setError('Could not open the existing mask.');
+      };
+      image.src = sourceUrl(value);
+    },
+    [loadToken],
+  );
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    const context = canvas?.getContext('2d');
-    if (!canvas || !context) return;
-    context.fillStyle = 'black';
-    context.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
-    if (maskImage) {
-      loadMask(maskImage);
-    }
-  }, [maskImage]);
+    if (!canvas) return;
+    let active = true;
+    setReady(false);
+    setError('');
+    setHistory([]);
+    setRedoStack([]);
+    drawingRef.current = false;
+    const start = (width: number, height: number) => {
+      if (!active) return;
+      if (width * height > 16000000) {
+        setError('The mask editor supports up to 16 megapixels.');
+        return;
+      }
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext('2d');
+      if (!context) return;
+      context.fillStyle = 'black';
+      context.fillRect(0, 0, width, height);
+      if (maskImage) loadMask(maskImage);
+      else setReady(true);
+    };
+    if (sourceImage || maskImage) {
+      const image = new Image();
+      image.onload = () => start(image.naturalWidth, image.naturalHeight);
+      image.onerror = () => {
+        if (active) setError('Relink the source before editing its mask.');
+      };
+      image.src = sourceUrl((sourceImage || maskImage)!);
+    } else start(512, 512);
+    return () => {
+      active = false;
+      loadToken.version++;
+    };
+  }, [sourceImage, maskImage, loadToken, loadMask]);
 
   const drawAt = (event: PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
     const rect = canvas.getBoundingClientRect();
-    const x = ((event.clientX - rect.left) / rect.width) * CANVAS_SIZE;
-    const y = ((event.clientY - rect.top) / rect.height) * CANVAS_SIZE;
+    const x = ((event.clientX - rect.left) / rect.width) * canvas.width;
+    const y = ((event.clientY - rect.top) / rect.height) * canvas.height;
+    if (lastPoint.current) {
+      context.beginPath();
+      context.moveTo(...lastPoint.current);
+      context.lineTo(x, y);
+      context.strokeStyle = mode === 'brush' ? 'white' : 'black';
+      context.lineWidth = brushSize;
+      context.lineCap = 'round';
+      context.stroke();
+    }
+    lastPoint.current = [x, y];
     context.beginPath();
     context.arc(x, y, brushSize / 2, 0, Math.PI * 2);
     context.fillStyle = mode === 'brush' ? 'white' : 'black';
@@ -78,6 +134,8 @@ export function StudioMaskEditor({ sourceImage, maskImage, onCancel, onSave }: S
   };
 
   const handlePointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (!ready || !event.isPrimary || event.button !== 0) return;
+    lastPoint.current = null;
     pushHistory();
     drawingRef.current = true;
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -85,13 +143,15 @@ export function StudioMaskEditor({ sourceImage, maskImage, onCancel, onSave }: S
   };
 
   const handlePointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
-    if (!drawingRef.current) return;
+    if (!drawingRef.current || !event.isPrimary) return;
     drawAt(event);
   };
 
   const handlePointerUp = (event: PointerEvent<HTMLCanvasElement>) => {
+    if (!event.isPrimary) return;
     drawingRef.current = false;
-    event.currentTarget.releasePointerCapture(event.pointerId);
+    if (event.currentTarget.hasPointerCapture(event.pointerId))
+      event.currentTarget.releasePointerCapture(event.pointerId);
   };
 
   const undo = () => {
@@ -118,7 +178,7 @@ export function StudioMaskEditor({ sourceImage, maskImage, onCancel, onSave }: S
     if (!canvas || !context) return;
     pushHistory();
     context.fillStyle = 'black';
-    context.fillRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+    context.fillRect(0, 0, canvas.width, canvas.height);
   };
 
   const invert = () => {
@@ -126,7 +186,7 @@ export function StudioMaskEditor({ sourceImage, maskImage, onCancel, onSave }: S
     const context = canvas?.getContext('2d');
     if (!canvas || !context) return;
     pushHistory();
-    const imageData = context.getImageData(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+    const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
     for (let index = 0; index < imageData.data.length; index += 4) {
       imageData.data[index] = 255 - (imageData.data[index] ?? 0);
       imageData.data[index + 1] = 255 - (imageData.data[index + 1] ?? 0);
@@ -140,19 +200,18 @@ export function StudioMaskEditor({ sourceImage, maskImage, onCancel, onSave }: S
     <section>
       <SectionHeader title="Mask editor" />
       <div className="grid gap-2">
-        <div className="relative aspect-square overflow-hidden border border-modiff-border bg-modiff-bg">
+        {error && <p role="alert">{error}</p>}
+        <div className="relative mx-auto max-w-full overflow-hidden border border-modiff-border bg-modiff-bg">
           {sourceImage && (
             <img
-              src={sourceImage}
+              src={sourceUrl(sourceImage)}
               alt="Source overlay"
               className={cx('absolute inset-0 h-full w-full object-contain', OPACITY_CLASSES[overlayOpacity])}
             />
           )}
           <canvas
             ref={canvasRef}
-            width={CANVAS_SIZE}
-            height={CANVAS_SIZE}
-            className="relative z-10 h-full w-full touch-none mix-blend-screen"
+            className="relative z-10 block h-auto max-h-[60vh] max-w-full touch-none mix-blend-screen"
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
@@ -191,7 +250,7 @@ export function StudioMaskEditor({ sourceImage, maskImage, onCancel, onSave }: S
           </div>
         </div>
         <div className="grid grid-cols-2 gap-2">
-          <StudioButton tone="primary" icon={<Save size={15} />} onClick={() => onSave(snapshot())}>
+          <StudioButton disabled={!ready} tone="primary" icon={<Save size={15} />} onClick={() => onSave(snapshot())}>
             Save mask
           </StudioButton>
           <StudioButton tone="ghost" icon={<X size={15} />} onClick={onCancel}>

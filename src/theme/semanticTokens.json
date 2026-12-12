@@ -97,6 +97,7 @@
     "tabButtonHeight": 50,
     "workspaceMinWidth": 240,
     "nodeMinWidth": 200,
+    "modelSetupNodeMinWidth": 320,
     "audioPlayerMinWidth": 320,
     "audioPreviewNodeMinWidth": 368,
     "resizeHandleWidth": 6,

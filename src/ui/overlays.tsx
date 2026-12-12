@@ -15,6 +15,11 @@ import { createPortal } from 'react-dom';
 
 import { cx } from '../utils/classNames';
 
+/** Keep controls in their React context while placing them in a reserved layout slot. */
+export function ModiffDock({ host, children }: { host: HTMLElement | null; children: ReactNode }) {
+  return host ? createPortal(children, host) : null;
+}
+
 export type ModiffOverlayAnchor = { left: number; top: number };
 export type ModiffOverlayPlacement =
   'bottom' | 'bottom-end' | 'bottom-start' | 'left-start' | 'right-start' | 'top' | 'top-end' | 'top-start';

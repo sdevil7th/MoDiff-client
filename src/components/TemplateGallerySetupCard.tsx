@@ -24,7 +24,7 @@ function statusLabel(status: TemplateGalleryInstallStatus | null, loading: boole
   if (status.status === 'ready') return 'Ready';
   if (status.status === 'installing') return 'Installing';
   if (status.status === 'repair_required') return 'Repair required';
-  if (status.status === 'missing') return 'Not installed';
+  if (status.status === 'missing') return 'Offline copy absent';
   return 'Unavailable';
 }
 
@@ -129,10 +129,10 @@ export function TemplateGallerySetupCard() {
         />
       </div>
       <p className="mt-2 text-xs leading-5 text-modiff-subtle-text">
-        Byte-pinned Gallery previews and default workflow inputs are installed from the app&apos;s immutable public
-        Dataset. Model caches are separate and are never removed by this action.
+        Online previews can load without the offline copy. Install it for offline browsing and templates that use
+        Gallery files as inputs. Model downloads are separate.
       </p>
-      {status?.complete && (
+      {status && (status.complete || Boolean(status.totalBytes)) && (
         <p className="mt-1 text-xs text-modiff-green">
           {status.assetCount ?? 0} files · {formatBytes(status.totalBytes)} · {status.revision?.slice(0, 12)}
         </p>

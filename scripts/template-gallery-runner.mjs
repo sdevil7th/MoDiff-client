@@ -18,12 +18,29 @@ import https from 'node:https';
 import net from 'node:net';
 import { dirname, extname, isAbsolute, join, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { chromium } from 'playwright';
+import { checkedResourceInstall, sameRetainedInstalledSnapshot } from './retained-resource-snapshots.mjs';
+import { checkedArtifactInventory } from './resource-component-snapshots.mjs';
+import {
+  checkPrivateImageModelSet,
+  guardPrivateImageBenchmark,
+  privateImageBenchmarkGraph,
+  privateImageBenchmarkIdentity,
+} from './private-image-resource-benchmark.mjs';
+import {
+  guardResourceSubmission,
+  guardRetainedResourceSubmission,
+  readResourceWorkloadBaseline,
+  RETAINED_BASELINE,
+} from './retained-resource-baseline.mjs';
+import { checkRegisteredResourceSubmission } from './resource-qualification.mjs';
 import {
   decodedMediaHash,
   finalizeReviewedDerivative,
   loadTemplateRuntime,
   technicalMediaErrors,
+  technicalQualificationMediaErrors,
 } from './template-gallery-harness.mjs';
 import {
   backendSourceEvidence,
@@ -191,6 +208,10 @@ export function parseArgs(argv) {
       args.recordResourceQualification = true;
       continue;
     }
+    if (entry === '--preflight-retained-resource') {
+      args.preflightRetainedResource = true;
+      continue;
+    }
     if (entry === '--keep-frontend') {
       args.keepFrontend = true;
       continue;
@@ -312,20 +333,53 @@ export function parseArgs(argv) {
   if (args.allowBlockedProbe && args.publish) {
     throw new Error('--allow-blocked-probe is qualification-only and cannot be combined with --publish.');
   }
+  if (args.preflightRetainedResource && !args.recordResourceQualification) {
+    throw new Error('--preflight-retained-resource requires --record-resource-qualification.');
+  }
   if (args.recordQualification && args.recordResourceQualification) {
     throw new Error('--record-qualification and --record-resource-qualification cannot be combined.');
   }
   if (args.recordResourceQualification && args.publish) {
     throw new Error('--record-resource-qualification cannot be combined with --publish.');
   }
+  if (args['private-image-benchmark-source']) {
+    const roles = ['reference', 'comparison'];
+    if (
+      !roles.includes(args['private-image-benchmark-role']) ||
+      !/^cuda:\d+$/u.test(args['private-image-benchmark-device'] ?? '') ||
+      !['float16', 'bfloat16'].includes(args.dtype) ||
+      !['none', 'model_cpu', 'sequential_cpu'].includes(args['offload-mode']) ||
+      args['quantization-mode'] !== 'none' ||
+      args['resource-mode'] !== 'expert' ||
+      (args['private-image-benchmark-role'] === 'reference' && args['offload-mode'] !== 'none') ||
+      args.templates.length !== 1 ||
+      args.publish ||
+      args.sourceOnly ||
+      args.recordQualification ||
+      args.recordResourceQualification ||
+      args.preflightRetainedResource ||
+      args.startRun !== 1
+    )
+      throw new Error(
+        'A private image benchmark needs one Expert GPU recipe, a reference or comparison role and no Gallery publication or registration.',
+      );
+    args.reviewed = true;
+    args.runs = 1;
+  } else if (args['private-image-benchmark-device'] || args['private-image-benchmark-role']) {
+    throw new Error('Private benchmark settings require a retained CPU source.');
+  }
+  if (Object.hasOwn(args, 'dtype') && !['float32', 'float16', 'bfloat16'].includes(args.dtype)) {
+    throw new Error('--dtype must be float32, float16 or bfloat16.');
+  }
   if (
     args.recordResourceQualification &&
+    !args.dtype &&
     !args['resource-mode'] &&
     !args['offload-mode'] &&
     !args['quantization-mode']
   ) {
     throw new Error(
-      '--record-resource-qualification requires an explicit resource, offload, or quantization override.',
+      '--record-resource-qualification requires an explicit precision, resource, offload, or quantization override.',
     );
   }
   if (args.installModel && (args.sourceOnly || args.publish || args.templates.length > 0)) {
@@ -394,8 +448,9 @@ Use --allow-non-exact only to capture a currently non-exact template after all o
 its model and input locks have been supplied. The resulting evidence must still
 pass the normal two-run comparison and manual quality review before publishing.
 
-Use --allow-blocked-probe only for bounded qualification evidence. It never
-permits direct publishing of a blocked template.
+Use --allow-blocked-probe only for bounded qualification evidence. Combine it
+with --record-qualification to retain a successful locked proof while the card
+remains blocked. It never permits direct publishing of a blocked template.
 
 Options:
   --server <url>             Backend URL. Default: ${DEFAULT_SERVER}
@@ -411,6 +466,12 @@ Options:
   --reviewed                 Coverage mode: run once, then pause for manual quality review.
   --record-qualification     Retain successful v2 locked-template runs as release execution evidence.
   --record-resource-qualification Retain one full locked-workload run as evidence for the explicit resource recipe.
+  --preflight-retained-resource  Check the installed model and intercept the first graph before it reaches the GPU.
+  --resource-reference-sha256 <hash> Use this registered full run of the current template as its resource-test reference.
+  --resource-snapshot-inventory <file> Check full installed file hashes against a reviewed immutable Hub download selection.
+  --private-image-benchmark-source <proof> Compare a full CPU image recipe privately at a different device and precision.
+  --private-image-benchmark-role <role> Use reference for the resident GPU reference, or comparison for an independent run.
+  --private-image-benchmark-device <device> Explicit GPU address, for example cuda:0. Use Expert mode and an explicit dtype/offload mode.
   --allow-blocked-probe      Run a blocked template for qualification evidence; incompatible with --publish.
   --runs <number>            Runs per gallery template (minimum 2); reviewed/source-only use 1.
   --start-run <number>       Resume at this run number; requires retained proof via --resume-media-dir.
@@ -427,6 +488,7 @@ Options:
   --reference-audio <path>   Optional reference audio path when required by a template.
   --template-input-map <path> JSON object of per-template media inputs for same-model batch runs.
   --resource-mode <mode>     Optional bounded probe override: auto or expert.
+  --dtype <precision>        Use float32, float16 or bfloat16 for this run.
   --quantization-mode <mode> Optional bounded probe override, for example bnb_4bit.
   --offload-mode <mode>      Optional bounded probe override, for example group_cpu.
   --steps <number>           Optional bounded probe inference-step override.
@@ -655,6 +717,9 @@ export async function installEphemeralGalleryStorage(page) {
 
     for (const key of persistentKeys) {
       localStorage.removeItem(key);
+      sessionStorage.removeItem(key);
+      // Keep legacy recovery bytes intact without hydrating foreign graphs in this owned test page.
+      originalSetItem.call(sessionStorage, `${key}.legacy-recovered.v1`, '1');
     }
   });
 }
@@ -886,7 +951,263 @@ async function recoverOutputFromBackendCache(page, { receipt, server, taskId, te
   );
 }
 
-export async function waitForTaskTerminal(page, { taskId, server, timeoutMs = 120_000 }) {
+async function completedRunDetail(compact, taskId, server, fetchImpl) {
+  if (!server) return null;
+  // A session can retain the graph but omit the worker's resource decision.
+  // Read the authoritative task once at completion, outside progress polling.
+  const response = await fetchImpl(new URL(`/runs/${encodeURIComponent(taskId)}`, server), {
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`Could not read completed task ${taskId} (HTTP ${response.status}).`);
+  const detail = await response.json();
+  const { task } = detail;
+  const identityFields = ['attempt_index', 'client_run_id', 'run_input_hash', 'sid', 'workflow_tab_id'];
+  if (
+    task?.task_id !== taskId ||
+    task.status !== 'completed' ||
+    identityFields.some((key) => compact[key] != null && task[key] !== compact[key])
+  ) {
+    throw new Error(`Run detail does not match the completed task ${taskId}.`);
+  }
+  return detail;
+}
+
+export function withCompletedOutputGraph(output, detail) {
+  if (output?.apiGraphSnapshot || detail?.task?.status !== 'completed' || !Array.isArray(detail.outputs)) return output;
+  const task = detail.task;
+  const bindings = {
+    taskId: 'task_id',
+    clientRunId: 'client_run_id',
+    runInputHash: 'run_input_hash',
+    workflowTabId: 'workflow_tab_id',
+    sid: 'sid',
+  };
+  if (
+    !Object.entries(bindings).every(
+      ([key, native]) => typeof output?.[key] === 'string' && output[key] && output[key] === task[native],
+    ) ||
+    !Number.isSafeInteger(output.attemptIndex) ||
+    output.attemptIndex < 0 ||
+    output.attemptIndex !== task.attempt_index ||
+    !/^sha256:bytes:[a-f\d]{64}$/u.test(output.mediaHash) ||
+    !/^sha256:collection:[a-f\d]{64}$/u.test(output.mediaCollectionHash)
+  )
+    return output;
+  const fields = [
+    'id',
+    'nodeId',
+    'fieldKey',
+    'templateId',
+    'displayType',
+    'url',
+    'mediaHash',
+    'mediaCollectionHash',
+    ...Object.keys(bindings),
+  ];
+  const matches = detail.outputs.filter((native) => {
+    const graph = native?.apiGraphSnapshot;
+    return (
+      fields.every((key) => typeof output[key] === 'string' && output[key] && native?.[key] === output[key]) &&
+      native.attemptIndex === output.attemptIndex &&
+      graph?.sid === output.sid &&
+      graph.nodes?.[output.nodeId] &&
+      ['workflowTabId', 'clientRunId', 'runInputHash'].every((key) => graph.runtimeHints?.[key] === output[key]) &&
+      ['formSnapshot', 'graphSnapshot', 'resolvedExecutionInputs'].every(
+        (key) => output[key] && isDeepStrictEqual(native[key], output[key]),
+      )
+    );
+  });
+  return matches.length === 1 ? { ...output, apiGraphSnapshot: matches[0].apiGraphSnapshot } : output;
+}
+
+export function completedVideoExport(outputs, task, templateId) {
+  if (
+    !Array.isArray(outputs) ||
+    ![
+      templateId,
+      task?.current_node,
+      task?.task_id,
+      task?.sid,
+      task?.workflow_tab_id,
+      task?.run_input_hash,
+      task?.client_run_id,
+    ].every((value) => typeof value === 'string' && value.length > 0) ||
+    !Number.isSafeInteger(task.attempt_index) ||
+    task.attempt_index < 0
+  )
+    return null;
+  const ownedFile = (value) => {
+    if (typeof value !== 'string' || !value.startsWith('/file?')) return null;
+    const query = new URLSearchParams(value.slice(6));
+    const file = query.get('file') ?? '';
+    return query.size === 1 && /^@data\/studio\/outputs\/[\w.-]+\.mp4$/iu.test(file) ? file : null;
+  };
+  const matches = outputs.filter((item) => {
+    const node = item?.apiGraphSnapshot?.nodes?.[task.current_node];
+    const path = ownedFile(item?.url);
+    return (
+      item?.nodeId === task.current_node &&
+      item.taskId === task.task_id &&
+      item.templateId === templateId &&
+      item.clientRunId === task.client_run_id &&
+      item.runInputHash === task.run_input_hash &&
+      item.attemptIndex === task.attempt_index &&
+      item.sid === task.sid &&
+      item.workflowTabId === task.workflow_tab_id &&
+      item.displayType === 'video' &&
+      node?.module === 'modules.Video' &&
+      node.action === 'Export' &&
+      path &&
+      Array.isArray(item.mediaItems) &&
+      item.mediaItems.length === 1 &&
+      ownedFile(item.mediaItems[0]?.url) === path
+    );
+  });
+  return matches.length === 1 ? matches[0] : null;
+}
+
+// When Studio misses the image update, its cache URL can still show the result.
+// Only the worker's retained preview records which model settings actually ran.
+function storedPreviewForCache(output, detail, templateId, server) {
+  const task = detail?.task;
+  if (
+    task?.status !== 'completed' ||
+    !Array.isArray(detail.outputs) ||
+    detail.outputs.length !== 1 ||
+    output?.fieldKey !== 'output'
+  )
+    return null;
+  const nodeId = task.current_node;
+  const native = detail.outputs[0];
+  if (
+    !server ||
+    !/^[\w:-]+$/u.test(nodeId ?? '') ||
+    output.id !== `backend-cache-${task.task_id}-${nodeId}` ||
+    output.url !== new URL(`/cache/${nodeId}/output/0?format=WEBP&quality=100`, server).href ||
+    !native ||
+    native.fieldKey !== 'preview' ||
+    !/^run-output-[a-f\d]{24}$/u.test(native.id ?? '') ||
+    !Number.isSafeInteger(task.attempt_index) ||
+    task.attempt_index < 0 ||
+    native.attemptIndex !== task.attempt_index
+  )
+    return null;
+  const owner = {
+    taskId: task.task_id,
+    nodeId,
+    clientRunId: task.client_run_id,
+    runInputHash: task.run_input_hash,
+    workflowTabId: task.workflow_tab_id,
+    sid: task.sid,
+    templateId,
+    displayType: 'image',
+  };
+  if (
+    !Object.entries(owner).every(
+      ([key, value]) => typeof value === 'string' && value && output[key] === value && native[key] === value,
+    ) ||
+    !['formSnapshot', 'graphSnapshot', 'apiGraphSnapshot'].every(
+      (key) => native[key] && isDeepStrictEqual(output[key], native[key]),
+    )
+  )
+    return null;
+  const graph = native.apiGraphSnapshot;
+  const node = graph.nodes?.[nodeId];
+  const resolved = native.resolvedExecutionInputs;
+  if (
+    (output.attemptIndex !== undefined && output.attemptIndex !== task.attempt_index) ||
+    (output.resolvedExecutionInputs !== undefined && !isDeepStrictEqual(output.resolvedExecutionInputs, resolved)) ||
+    node?.module !== 'modules.Image' ||
+    node.action !== 'Preview' ||
+    graph.sid !== task.sid ||
+    !['clientRunId', 'runInputHash', 'workflowTabId'].every((key) => graph.runtimeHints?.[key] === owner[key]) ||
+    resolved?.source !== 'backend-execution' ||
+    resolved.taskId !== task.task_id ||
+    resolved.nodeId !== nodeId ||
+    resolved.attemptIndex !== task.attempt_index
+  )
+    return null;
+  if (
+    !Array.isArray(native.mediaItems) ||
+    native.mediaItems.length !== 1 ||
+    typeof native.url !== 'string' ||
+    !native.url.startsWith('/file?')
+  )
+    return null;
+  const file = new URL(native.url, server);
+  const expectedPath = `@data/studio/outputs/${native.id}_item_00.webp`;
+  const item = native.mediaItems[0];
+  if (
+    file.hash ||
+    file.searchParams.size !== 1 ||
+    file.searchParams.get('file') !== expectedPath ||
+    item?.backendPath !== expectedPath ||
+    item.url !== native.url ||
+    item.index !== 0 ||
+    item.displayType !== 'image' ||
+    !Number.isSafeInteger(item.byteSize) ||
+    item.byteSize <= 0 ||
+    !/^sha256:collection:[a-f\d]{64}$/u.test(native.mediaCollectionHash) ||
+    !/^sha256:bytes:[a-f\d]{64}$/u.test(native.mediaHash) ||
+    item.mediaHash !== native.mediaHash
+  )
+    return null;
+  return native;
+}
+
+// The browser makes its preview URL absolute against Vite. A concurrent
+// completion may already have the same exported item retained by the worker,
+// with a byte digest and its authoritative /file URL.
+export function terminalGalleryMedia(output, detail, templateId, frontend, server) {
+  const preview = storedPreviewForCache(output, detail, templateId, server);
+  if (preview) return { output: preview, origin: server, expectedDigest: preview.mediaHash };
+  const exported = completedVideoExport(detail?.outputs, detail?.task, templateId);
+  if (
+    detail?.task?.status === 'completed' &&
+    exported?.id &&
+    /^sha256:bytes:[a-f0-9]{64}$/u.test(exported.mediaHash) &&
+    [
+      'id',
+      'taskId',
+      'clientRunId',
+      'attemptIndex',
+      'runInputHash',
+      'sid',
+      'workflowTabId',
+      'nodeId',
+      'displayType',
+    ].every((key) => output?.[key] === exported[key])
+  ) {
+    const file = new URL(exported.url, server);
+    const preview =
+      typeof output.url === 'string' && URL.canParse(output.url, frontend) ? new URL(output.url, frontend) : null;
+    if (
+      preview &&
+      [new URL(frontend).origin, new URL(server).origin].includes(preview.origin) &&
+      preview.pathname === file.pathname &&
+      [...preview.searchParams].length === 1 &&
+      preview.searchParams.get('file') === file.searchParams.get('file')
+    )
+      return { output: exported, origin: server, expectedDigest: exported.mediaHash };
+  }
+  return { output: withCompletedOutputGraph(output, detail), origin: frontend };
+}
+
+export function assertTerminalGalleryBytes(media, bytes) {
+  if (!media.expectedDigest) return;
+  const expectedSize = media.output.mediaItems?.[0]?.byteSize;
+  if (expectedSize != null && expectedSize !== bytes.length)
+    throw new Error('The retained media file size differs from the completed backend output.');
+  if ('sha256:bytes:' + createHash('sha256').update(bytes).digest('hex') !== media.expectedDigest)
+    throw new Error('The retained media file differs from the completed backend output digest.');
+}
+
+export async function waitForTaskTerminal(page, options) {
+  return (await waitForCompletedRun(page, options)).task;
+}
+
+async function waitForCompletedRun(page, { taskId, server, timeoutMs = 120_000, fetchImpl = fetch }) {
   const started = Date.now();
   let backendUnreachableStreak = 0;
   while (Date.now() - started < timeoutMs) {
@@ -900,7 +1221,8 @@ export async function waitForTaskTerminal(page, { taskId, server, timeoutMs = 12
         failure: state?.runIssues?.failure ?? null,
       };
     }, taskId);
-    if (observation?.run?.status === 'completed') return observation.run;
+    if (observation?.run?.status === 'completed')
+      return (await completedRunDetail(observation.run, taskId, server, fetchImpl)) ?? { task: observation.run };
     if (['failed', 'cancelled'].includes(observation?.run?.status)) {
       throw new Error(
         `Task ${taskId} became ${observation.run.status}: ${observation.run.error ?? observation.run.message ?? ''}`,
@@ -924,7 +1246,8 @@ export async function waitForTaskTerminal(page, { taskId, server, timeoutMs = 12
       backendUnreachableStreak = 0;
     }
     const receipt = await queueReceiptForTask(server, taskId);
-    if (receipt?.status === 'completed') return receipt;
+    if (receipt?.status === 'completed')
+      return (await completedRunDetail(receipt, taskId, server, fetchImpl)) ?? { task: receipt };
     throwForTerminalReceipt(receipt, taskId);
     await delay(500);
   }
@@ -1176,7 +1499,136 @@ export async function clearRuntimeBetweenRuns(server, fetchImpl = fetch) {
   return payload;
 }
 
+function executionReceiptForNode(node, taskId, websocketEvents, allowCached = false) {
+  const name = `${node.module}.${node.action}`;
+  const receipts = websocketEvents.filter(
+    (event) => event?.type === 'executed' && event?.task_id === taskId && event?.node === node.id,
+  );
+  if (receipts.length === 0) throw new Error(`No execution receipt was captured for ${name} (${node.id}).`);
+  const receipt = receipts.find((event) => event.status !== 'cached' && event.hasChanged !== false);
+  if (!receipt && !allowCached)
+    throw new Error(`${name} returned cached output; this is not an independent duplicate run.`);
+  return { module: node.module, action: node.action, nodeId: node.id, receipt: receipt ?? receipts[0] };
+}
+
+function stagedVideoExecutionReceipts(template, output, graphNodes, websocketEvents) {
+  const paths = output.apiGraphSnapshot?.paths;
+  if (Array.isArray(paths)) {
+    const active = new Set(paths.flat());
+    graphNodes = graphNodes.filter((node) => active.has(node.id));
+  }
+  const video = graphNodes.filter((node) => node.module === 'modules.DiffusersVideo');
+  const encoders = video.filter((node) => node.action === 'EncodeInputs');
+  const samplers = video.filter(
+    (node) => node.action === 'Denoise' || (node.action === 'Generate' && node.params?.encoded_inputs?.sourceId),
+  );
+  const decoders = video.filter((node) => node.action === 'DecodeLatents');
+  const quality = template.workflowBlocks?.includes('quality_video_sequence');
+  const storyboard = quality
+    ? template.workflowBlockSettings?.qualityVideoSequence?.shotsJson
+    : template.workflowBlocks?.includes('lyric_video')
+      ? template.workflowBlockSettings?.lyricVideo?.promptsJson
+      : template.workflowBlockSettings?.videoSequence?.promptsJson;
+  let count = 1;
+  if (storyboard !== undefined) {
+    if (typeof storyboard !== 'string' || Buffer.byteLength(storyboard, 'utf8') > 1024 * 1024)
+      throw new Error('The staged video receipt requires the bounded authored storyboard.');
+    const shots = JSON.parse(storyboard);
+    if (!Array.isArray(shots) || shots.length < 1 || shots.length > 64)
+      throw new Error('The staged video receipt requires one to 64 authored shots.');
+    count = shots.length;
+  } else if (
+    quality ||
+    template.workflowBlocks?.includes('video_sequence') ||
+    template.workflowBlocks?.includes('lyric_video')
+  )
+    throw new Error('The staged video receipt is missing its authored storyboard.');
+  if (encoders.length !== count || samplers.length !== count)
+    throw new Error(`The staged video receipt requires all ${count} authored shots.`);
+  const source = (node, field) => node.params?.[field]?.sourceId;
+  const byId = new Map(graphNodes.map((node) => [node.id, node]));
+  for (const encoder of encoders) {
+    const owner = byId.get(source(encoder, 'pipeline'));
+    const consumers = samplers.filter((node) => source(node, 'encoded_inputs') === encoder.id);
+    if (
+      owner?.module !== 'modules.DiffusersVideo' ||
+      owner.action !== 'LoadPipeline' ||
+      consumers.length !== 1 ||
+      source(consumers[0], 'pipeline') !== owner.id
+    )
+      throw new Error('The staged video receipt has an incomplete or foreign encoding owner.');
+    const sampler = consumers[0];
+    const decoded = decoders.filter((node) => source(node, 'latents') === sampler.id);
+    if (sampler.action === 'Denoise') {
+      if (
+        decoded.length !== 1 ||
+        source(decoded[0], 'latent_binding') !== sampler.id ||
+        source(decoded[0], 'pipeline') !== owner.id
+      )
+        throw new Error('The staged video receipt is missing its owned latent decode.');
+    } else if (decoded.length) throw new Error('The rendered-frame stage cannot claim a separate latent decode.');
+  }
+  if (decoders.length !== samplers.filter((node) => node.action === 'Denoise').length)
+    throw new Error('The staged video receipt contains an unrelated latent decode.');
+  const action = (module, name) => graphNodes.filter((node) => node.module === module && node.action === name);
+  const delivery = graphNodes.filter(
+    (node) =>
+      node.module === 'modules.Video' &&
+      ['Export', 'ExportWithAudio', 'ExportAsset', 'ConcatenateAssets'].includes(node.action),
+  );
+  if (quality) {
+    if (
+      action('modules.Video', 'ExportAsset').length !== count ||
+      action('modules.Video', 'ConcatenateAssets').length !== 1
+    )
+      throw new Error('The quality sequence receipt requires every saved shot and its final assembly.');
+  } else if (!delivery.some((node) => ['Export', 'ExportWithAudio'].includes(node.action)))
+    throw new Error('The staged video receipt is missing its final video delivery.');
+  const assembly = action('modules.Video', 'Concatenate');
+  if (!quality && count > 1 && assembly.length !== 1)
+    throw new Error('The staged video receipt is missing its authored shot assembly.');
+  const audio = action('modules.DiffusersAudio', 'Generate');
+  if (template.workflowBlocks?.some((block) => ['lyric_video', 'soundtrack'].includes(block)) && !audio.length)
+    throw new Error('The staged video receipt is missing its authored soundtrack.');
+  const upscale = action('modules.Spandrel', 'Upscaler');
+  if ((quality && upscale.length !== count) || (template.workflowBlocks?.includes('upscaler') && !upscale.length))
+    throw new Error('The staged video receipt is missing its authored upscale stage.');
+  // Encoding, decoding and upscaling are deterministic and may reuse valid
+  // resident results. Every sampler, saved shot and final delivery must prove
+  // fresh execution; checking only the first repeated action misses partial runs.
+  const required = [
+    ...encoders,
+    ...samplers,
+    ...decoders,
+    ...upscale,
+    ...audio,
+    ...action('modules.Audio', 'Export'),
+    ...assembly,
+    ...delivery,
+  ];
+  const deterministic = new Set([...encoders, ...decoders, ...upscale].map((node) => node.id));
+  return required.map((node) =>
+    executionReceiptForNode(node, output.taskId, websocketEvents, deterministic.has(node.id)),
+  );
+}
+
 export function executionReceiptsForRun(template, output, websocketEvents) {
+  const graphNodes = Array.isArray(output?.apiGraphSnapshot?.nodes)
+    ? output.apiGraphSnapshot.nodes
+    : Object.entries(output?.apiGraphSnapshot?.nodes ?? {}).map(([id, node]) => ({ id, ...node }));
+  const paths = output?.apiGraphSnapshot?.paths;
+  const active = Array.isArray(paths) ? new Set(paths.flat()) : null;
+  // Receipt repair reads the recorded execution, rather than relabelling it
+  // with today's authoring recipe. Preserve genuine historical whole runs.
+  if (
+    graphNodes.some(
+      (node) =>
+        (!active || active.has(node.id)) &&
+        node.module === 'modules.DiffusersVideo' &&
+        ['EncodeInputs', 'Denoise', 'DecodeLatents'].includes(node.action),
+    )
+  )
+    return stagedVideoExecutionReceipts(template, output, graphNodes, websocketEvents);
   const requiredActionGroups = template.workflowBlocks?.includes('quality_video_sequence')
     ? [
         [['modules.DiffusersVideo', 'GenerateShotJob']],
@@ -1202,9 +1654,6 @@ export function executionReceiptsForRun(template, output, websocketEvents) {
           ? [[['modules.DiffusersAudio', 'Generate']], [['modules.Audio', 'Export']]]
           : [];
   if (requiredActionGroups.length === 0) return [];
-  const graphNodes = Array.isArray(output?.apiGraphSnapshot?.nodes)
-    ? output.apiGraphSnapshot.nodes
-    : Object.entries(output?.apiGraphSnapshot?.nodes ?? {}).map(([id, node]) => ({ id, ...node }));
   return requiredActionGroups.map((alternatives) => {
     const matchedAction = alternatives.find(([moduleName, actionName]) =>
       graphNodes.some((item) => item?.module === moduleName && item?.action === actionName),
@@ -1218,19 +1667,11 @@ export function executionReceiptsForRun(template, output, websocketEvents) {
     }
     const [moduleName, actionName] = matchedAction;
     const node = graphNodes.find((item) => item?.module === moduleName && item?.action === actionName);
-    const receipts = websocketEvents.filter(
-      (event) => event?.type === 'executed' && event?.task_id === output?.taskId && event?.node === node.id,
-    );
-    if (receipts.length === 0) throw new Error(`No execution receipt was captured for ${moduleName}.${actionName}.`);
     // A branched graph can visit the same upstream node twice in one task: the
     // first visit executes it and a later branch reuses that result. That is
     // valid within-run graph reuse, not a vacuous gallery proof. Require at
     // least one genuinely changed execution for this task and retain it.
-    const receipt = receipts.find((event) => event.status !== 'cached' && event.hasChanged !== false);
-    if (!receipt) {
-      throw new Error(`${moduleName}.${actionName} returned cached output; this is not an independent duplicate run.`);
-    }
-    return { module: moduleName, action: actionName, nodeId: node.id, receipt };
+    return executionReceiptForNode(node, output.taskId, websocketEvents);
   });
 }
 
@@ -1335,6 +1776,13 @@ async function waitForOutput(
     }
     throwForTerminalReceipt(receipt, taskId ?? 'unknown');
     if (receipt?.status === 'completed') {
+      // Projected stages can omit Studio roles on the saved canvas. The
+      // authoritative terminal node still identifies the final export.
+      if (preferredStudioRole === 'videoExport') {
+        const detail = await completedRunDetail(receipt, taskId, server, fetch);
+        const exported = completedVideoExport(detail?.outputs, detail?.task, templateId);
+        if (exported) return exported;
+      }
       const recovered = await recoverOutputFromBackendCache(page, { receipt, server, taskId, templateId });
       if (recovered) return recovered;
     }
@@ -1388,7 +1836,14 @@ async function findRunOutputByStudioRole(page, { templateId, taskId, startedAt, 
   );
 }
 
-export function formOverridesForTemplate(template, args) {
+export function templateQualificationArgs(args) {
+  return [
+    join(ROOT, 'scripts', 'template-qualification.mjs'),
+    ...(args.allowBlockedProbe === true ? ['--allow-blocked-probe'] : []),
+  ];
+}
+
+export function formOverridesForTemplate(template, args, definition = template) {
   if (template.exampleStatus === 'blocked' && !args.allowBlockedProbe) {
     return { skipReason: `Template is ${template.exampleStatus}.` };
   }
@@ -1405,6 +1860,8 @@ export function formOverridesForTemplate(template, args) {
     overrides.confirmedCommunityArtifact = String(args['confirmed-community-artifact']);
   }
   if (args['resource-mode']) overrides.resourceMode = String(args['resource-mode']);
+  if (args.dtype) overrides.dtype = args.dtype;
+  if (args['private-image-benchmark-source']) overrides.device = args['private-image-benchmark-device'];
   if (args['quantization-mode']) overrides.quantizationMode = String(args['quantization-mode']);
   if (args['offload-mode']) {
     overrides.offloadMode = String(args['offload-mode']);
@@ -1422,6 +1879,7 @@ export function formOverridesForTemplate(template, args) {
     [
       'edit_image',
       'multi_image_reference_edit',
+      'control_edit_image',
       'layer_decomposition',
       'image_to_video',
       'reference_to_video',
@@ -1432,18 +1890,26 @@ export function formOverridesForTemplate(template, args) {
     }
     overrides.referenceImages = args.referenceImages;
   }
-  if (template.mode === 'control_image') {
-    if (!args.controlImage && args.referenceImages.length === 0) {
-      return { skipReason: 'Template requires --control-image or --reference-image.' };
-    }
-    overrides.controlImage = args.controlImage || args.referenceImages[0];
+  if (['control_image', 'control_edit_image', 'control_inpaint'].includes(template.mode)) {
+    // A source-only guide alias is meaningful for generation. In an edit the
+    // reference already owns a separate typed input and cannot replace the guide.
+    const guide = args.controlImage || (template.mode === 'control_image' && args.referenceImages[0]);
+    if (!guide) return { skipReason: 'Template requires a guide via --control-image.' };
+    overrides.controlImage = guide;
   }
-  if (template.mode === 'outpaint' && template.modelType === 'QwenImageEditModularPipeline') {
+  const bindings = definition.inputBindings ?? [];
+  const preparesOutpaintMask =
+    template.mode === 'outpaint' &&
+    !definition.inputRequirements?.maskImage &&
+    !bindings.some((b) => b.field === 'maskImage' && b.requiredAt === 'workflow_start') &&
+    (definition.requiredBackendCapabilities?.includes('modules.DiffusersImage.OutpaintCanvas') ||
+      bindings.some((b) => b.origin === 'graph' && b.requiredAt === 'downstream' && b.producer?.output === 'mask'));
+  if (preparesOutpaintMask) {
     if (args.referenceImages.length === 0) {
       return { skipReason: 'Template requires --reference-image.' };
     }
     overrides.referenceImages = args.referenceImages;
-  } else if (template.mode === 'inpaint' || template.mode === 'outpaint') {
+  } else if (['inpaint', 'outpaint', 'control_inpaint'].includes(template.mode)) {
     if (args.referenceImages.length === 0 || !args.maskImage) {
       return { skipReason: 'Template requires --reference-image and --mask-image.' };
     }
@@ -1488,12 +1954,29 @@ export function expectedOutputContractForCapture(runtimeTemplate, args) {
   return args.sourceOnly ? {} : (runtimeTemplate.example?.expectedOutput ?? {});
 }
 
+export function verifyRequestedResourceSettings(provenance, args) {
+  const expected = {
+    dtype: args.dtype,
+    offloadMode: args['offload-mode'],
+    quantizationMode: args['quantization-mode'],
+  };
+  if (expected.offloadMode !== undefined) expected.autoOffload = expected.offloadMode !== 'none';
+  for (const [field, value] of Object.entries(expected)) {
+    if (value === undefined) continue;
+    const observed = provenance?.graph?.executionPlan?.[field];
+    if (observed !== value) {
+      throw new Error(`Saved run requested ${field}=${value} but recorded ${observed ?? 'no value'}.`);
+    }
+  }
+}
+
 export function preferredOutputRoleForTemplate(template) {
   if (template.workflowBlocks?.includes('lyric_video') || template.workflowBlocks?.includes('soundtrack')) {
     return 'exportWithAudio';
   }
   if (template.mediaType === 'video') return 'videoExport';
   if (template.workflowBlocks?.includes('upscaler')) return 'upscalePreview';
+  if (template.workflowBlocks?.includes('masked_composite')) return 'compositeOutput';
   if (template.modelType === 'AceStepAudioPipeline') return 'audioExport';
   return '';
 }
@@ -1580,7 +2063,9 @@ function comparisonBeforeMediaForTemplate(template, args) {
 }
 
 async function runTemplate(page, template, args, mediaDir, websocketEvents, templateRuntime, backendSource) {
-  const { overrides, skipReason } = formOverridesForTemplate(template, args);
+  const runtimeTemplate = templateRuntime.templates.find((item) => item.id === template.id);
+  if (!runtimeTemplate) throw new Error(`Template runtime is missing ${template.id}.`);
+  const { overrides, skipReason } = formOverridesForTemplate(template, args, runtimeTemplate);
   if (skipReason) {
     return { templateId: template.id, skipped: true, reason: skipReason };
   }
@@ -1590,8 +2075,96 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
   let resumedPreparedGraph = null;
   const inputArtifacts = inputArtifactsForOverrides(overrides);
   let generatedComparisonBeforeMedia = '';
-  const runtimeTemplate = templateRuntime.templates.find((item) => item.id === template.id);
-  if (!runtimeTemplate) throw new Error(`Template runtime is missing ${template.id}.`);
+  let retainedBaseline;
+  let registeredReference;
+  let resourceSnapshotInventory;
+  let artifactBaseline;
+  let snapshotRepo;
+  let privateSource;
+  let privateGraph;
+  if (
+    (args.recordResourceQualification || args['private-image-benchmark-source']) &&
+    args['resource-snapshot-inventory']
+  ) {
+    const file = resolve(args['resource-snapshot-inventory']);
+    if (!statSync(file).isFile() || statSync(file).size > 1024 * 1024)
+      throw new Error('Expected a bounded local model inventory.');
+    resourceSnapshotInventory = JSON.parse(readFileSync(file, 'utf8'));
+  }
+  if (args['private-image-benchmark-source']) {
+    const path = resolve(args['private-image-benchmark-source']);
+    if (!statSync(path).isFile() || statSync(path).size > 4 * 1024 * 1024)
+      throw new Error('Expected a bounded local CPU source proof.');
+    privateSource = JSON.parse(readFileSync(path, 'utf8'));
+    privateGraph = privateImageBenchmarkGraph(
+      privateSource,
+      runtimeTemplate,
+      templateRuntime,
+      args['private-image-benchmark-device'],
+      args.dtype,
+      args['offload-mode'],
+    );
+    const repo = privateSource.models.items[0].repoId;
+    const url = new URL('/model_fingerprints', args.server);
+    url.searchParams.set('modelType', template.modelType);
+    url.searchParams.set('repo', repo);
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`Model fingerprint preflight returned HTTP ${response.status}.`);
+    const payload = await response.json();
+    checkPrivateImageModelSet(privateSource, {
+      models: modelSetIdentity([selectInstalledModelIdentity(payload, repo)]),
+      resourceInstall: checkedResourceInstall(payload, repo),
+      resourceSnapshotInventory,
+    });
+  }
+  if (args.recordResourceQualification) {
+    const contractPath =
+      process.env.MODIFF_RELEASE_CONTRACT || join(args.backendDir, 'data', 'release-contract.v1.json');
+    const contractTemplate = JSON.parse(readFileSync(contractPath, 'utf8')).templates.find((t) => t.id === template.id);
+    if (!contractTemplate) throw new Error(`Missing release contract template ${template.id}.`);
+    const baseline = await readResourceWorkloadBaseline({
+      clientRoot: ROOT,
+      backendRoot: args.backendDir,
+      template: contractTemplate,
+      runtime: templateRuntime,
+      referenceSha256: args['resource-reference-sha256'],
+    });
+    const retained = baseline.format === RETAINED_BASELINE;
+    if (args['resource-reference-sha256']) registeredReference = baseline;
+    if (retained || (args['resource-reference-sha256'] && resourceSnapshotInventory)) {
+      if (!retained && baseline.models.items.length !== 1)
+        throw new Error('A registered-reference inventory comparison requires one checkpoint.');
+      const repo = baseline.models.items[0].repoId;
+      const url = new URL('/model_fingerprints', args.server);
+      url.searchParams.set('modelType', template.modelType);
+      url.searchParams.set('repo', repo);
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Model fingerprint preflight returned HTTP ${response.status}.`);
+      const payload = await response.json();
+      const identity = selectInstalledModelIdentity(payload, repo);
+      const models = modelSetIdentity([identity]);
+      if (!retained && baseline.model.fingerprint.startsWith('sha256:artifact-body-set-v1:')) {
+        checkedResourceInstall(payload, repo);
+        checkedArtifactInventory(baseline, { model: identity, models }, resourceSnapshotInventory);
+        artifactBaseline = baseline;
+      }
+      if (
+        models.hash !== baseline.models.hash &&
+        !artifactBaseline &&
+        !sameRetainedInstalledSnapshot(baseline, {
+          models,
+          resourceInstall: checkedResourceInstall(payload, repo),
+          resourceSnapshotInventory,
+          resourceReferenceSha256: args['resource-reference-sha256'],
+        })
+      )
+        throw new Error(`Installed checkpoint fingerprint differs from the retained run of ${template.id}.`);
+      snapshotRepo = repo;
+      if (retained) retainedBaseline = baseline;
+    }
+    if (args.preflightRetainedResource && !retainedBaseline)
+      throw new Error('This preflight requires a reviewed retained workload.');
+  }
   if (args.startRun > 1) {
     const outputBase = args.sourceOnly && args.outputName ? args.outputName : safeFileName(template.id);
     const evidenceDir = join(mediaDir, 'evidence');
@@ -1665,18 +2238,46 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
   }
   for (let runIndex = args.startRun; runIndex <= args.runs; runIndex += 1) {
     try {
-      const run =
+      const queue = () =>
         runIndex === args.startRun && resumedPreparedGraph
-          ? await page.evaluate(
+          ? page.evaluate(
               (preparedGraph) => window.__MODIFF_E2E__?.runPreparedTemplateGraph(preparedGraph),
               resumedPreparedGraph,
             )
-          : await page.evaluate(() => window.__MODIFF_E2E__?.runActiveTemplate());
+          : page.evaluate(() => window.__MODIFF_E2E__?.runActiveTemplate());
+      const run = retainedBaseline
+        ? await guardRetainedResourceSubmission({
+            page,
+            baseline: retainedBaseline,
+            inspectOnly: args.preflightRetainedResource,
+            inputs: inputArtifacts,
+            recipe: {
+              dtype: args.dtype,
+              offloadMode: args['offload-mode'],
+              quantizationMode: args['quantization-mode'] ?? 'none',
+            },
+            queue,
+          })
+        : registeredReference
+          ? await guardResourceSubmission({
+              page,
+              queue,
+              checkGraph: (graph) => checkRegisteredResourceSubmission(registeredReference, graph, inputArtifacts),
+            })
+          : privateGraph
+            ? await guardPrivateImageBenchmark(page, privateGraph, queue)
+            : await queue();
+      if (args.preflightRetainedResource)
+        return {
+          templateId: template.id,
+          preflightVerified: true,
+          reason: 'Verified installed checkpoint, original workload and offload settings before inference.',
+        };
       if (!run || run.response?.error) {
         throw new Error(run?.response?.message || `Could not queue ${template.id} run ${runIndex}.`);
       }
 
-      const output = await waitForOutput(page, {
+      const browserOutput = await waitForOutput(page, {
         templateId: template.id,
         taskId: run.taskId,
         startedAt: run.startedAt,
@@ -1689,12 +2290,16 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
       // delivery node (notably frame-by-frame video upscaling). Bind the proof
       // to the terminal backend receipt before fetching or hashing any file so
       // a stale/intermediate cache URL cannot be published as the run result.
-      const terminalTask = await waitForTaskTerminal(page, {
+      const completed = await waitForCompletedRun(page, {
         taskId: run.taskId,
         server: args.server,
         timeoutMs: args.timeoutMs,
       });
-      const fetched = await fetchOutput(output, args.frontendUrl);
+      const terminalTask = completed.task;
+      const media = terminalGalleryMedia(browserOutput, completed, template.id, args.frontendUrl, args.server);
+      const output = media.output;
+      const fetched = await fetchOutput(output, media.origin);
+      assertTerminalGalleryBytes(media, fetched.buffer);
       const extension = extensionForOutput(output, fetched.contentType);
       const outputBase = args.sourceOnly && args.outputName ? args.outputName : safeFileName(template.id);
       const fileName = `${outputBase}.run${runIndex}${extension}`;
@@ -1711,7 +2316,7 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
           url: mediaItem.url,
           displayType: mediaItem.displayType ?? output.displayType,
         };
-        const itemFetched = await fetchOutput(itemOutput, args.frontendUrl);
+        const itemFetched = await fetchOutput(itemOutput, media.origin);
         if (fetchedOutputs.some(({ fetched: capturedOutput }) => capturedOutput.buffer.equals(itemFetched.buffer))) {
           continue;
         }
@@ -1866,11 +2471,19 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
         .find((event) => event?.type === 'graph_completed' && event?.task_id === run.taskId);
       const analyses = fetchedOutputs.map(({ filePath: capturedPath, fetched: capturedOutput }, outputIndex) => {
         const decoded = decodedOutputs[outputIndex];
-        const errors = technicalMediaErrors(
-          decoded,
-          expectedOutputContractForCapture(runtimeTemplate, args),
-          template.mediaType,
-        );
+        const errors =
+          !args.sourceOnly && (args.recordQualification || args.recordResourceQualification)
+            ? technicalQualificationMediaErrors(
+                decoded,
+                runtimeTemplate,
+                modelIdentities[0]?.modelRevision,
+                template.mediaType,
+              )
+            : technicalMediaErrors(
+                decoded,
+                expectedOutputContractForCapture(runtimeTemplate, args),
+                template.mediaType,
+              );
         return {
           ...decoded,
           mediaType: template.mediaType,
@@ -1977,6 +2590,38 @@ async function runTemplate(page, template, args, mediaDir, websocketEvents, temp
         taskId: run.taskId,
         expectedOutput: expectedOutputContractForCapture(runtimeTemplate, args),
       });
+      if (args.recordResourceQualification && args['resource-reference-sha256']) {
+        provenance.resourceReferenceSha256 = args['resource-reference-sha256'];
+      }
+      if (privateSource) {
+        if (!isDeepStrictEqual(provenance.graph.canonicalGraph, privateGraph))
+          throw new Error('The completed private benchmark differs from its guarded submitted graph.');
+        const device = args['private-image-benchmark-device'];
+        provenance.privateBenchmark = {
+          id: privateImageBenchmarkIdentity(privateSource, device, args.dtype),
+          sourceTask: privateSource.taskId,
+          role: args['private-image-benchmark-role'],
+          device,
+          dtype: args.dtype,
+          offloadMode: args['offload-mode'],
+        };
+      }
+      if (artifactBaseline) {
+        checkedResourceInstall(modelPayloads[0], snapshotRepo);
+        provenance.resourceArtifactSnapshot = {
+          schemaVersion: 1,
+          taskId: provenance.taskId,
+          modelSetHash: provenance.models.hash,
+          modelRevision: provenance.model.modelRevision,
+          files: checkedArtifactInventory(artifactBaseline, provenance, resourceSnapshotInventory),
+        };
+      } else if (resourceSnapshotInventory && (snapshotRepo || privateSource)) {
+        provenance.resourceSnapshotInventory = resourceSnapshotInventory;
+        provenance.resourceInstall = checkedResourceInstall(
+          modelPayloads[0],
+          snapshotRepo ?? privateSource.models.items[0].repoId,
+        );
+      }
       if (backendSourceAfterError) {
         provenance.blockers.push(`backend source capture failed after execution: ${backendSourceAfterError}`);
       }
@@ -2362,7 +3007,10 @@ async function main() {
       )}\n`,
       'utf8',
     );
-    if (backendSourcePreflight.blockers.length > 0) {
+    // An intercepted preflight never submits inference or produces a receipt.
+    // Record remote deployment differences above, requiring the matching source
+    // as usual when even one real task is requested.
+    if (backendSourcePreflight.blockers.length > 0 && !args.preflightRetainedResource) {
       throw new Error(
         `Backend source preflight failed before generation. Restart the backend after the final source edit: ${backendSourcePreflight.blockers.join(' ')}`,
       );
@@ -2371,10 +3019,11 @@ async function main() {
     // browser exits. Wait for that graph before opening a second app session;
     // otherwise model loading can delay websocket bootstrap and make session
     // overlap look like a template failure.
-    await waitForQueueIdle(args.server, fetch, {
-      timeoutMs: args.queueWaitTimeoutMs,
-      pollMs: 1_000,
-    });
+    if (!args.preflightRetainedResource)
+      await waitForQueueIdle(args.server, fetch, {
+        timeoutMs: args.queueWaitTimeoutMs,
+        pollMs: 1_000,
+      });
     await requireAppDownloadsIdle(args.server, fetch, { timeoutMs: Math.min(args.queueWaitTimeoutMs, 120_000) });
     const frontend = await ensureFrontend(args, managedProcesses);
     if (args.installModel) {
@@ -2443,7 +3092,9 @@ async function main() {
           timeoutMs: Math.min(args.queueWaitTimeoutMs, 120_000),
         });
         const templateArgs = argsForTemplateInputs(args, template);
-        const shouldPrepare = shouldPrepareRuntimeForTemplate(previousTemplate, template, args.reuseRuntimeWithinModel);
+        const shouldPrepare =
+          !args.preflightRetainedResource &&
+          shouldPrepareRuntimeForTemplate(previousTemplate, template, args.reuseRuntimeWithinModel);
         const runtimePreparation = shouldPrepare
           ? await prepareRuntimeForTemplate(args.server, fetch, { timeoutMs: args.queueWaitTimeoutMs })
           : null;
@@ -2468,6 +3119,7 @@ async function main() {
               galleryCaptureOperationTimeoutMs(args.timeoutMs, args.runs),
             ),
           async (error, nextAttempt) => {
+            if (args.preflightRetainedResource) return { attempts: nextAttempt, reason: String(error) };
             // The renderer may disappear after the backend accepted a graph.
             // Wait for that attributed work to reach a terminal state, then
             // clear its node cache before retrying the same template in a new
@@ -2489,12 +3141,16 @@ async function main() {
         );
         const result = browserExecution.value;
         if (browserExecution.recovery) result.browserRecovery = browserExecution.recovery;
+        if (result.preflightVerified) {
+          results.push(result);
+          continue;
+        }
         if (args.recordQualification && !result.sourceOnly && !result.skipped) {
           const provenancePath = result.outputs?.at(-1)?.evidence?.provenance;
           if (!provenancePath) {
             throw new Error(`Template ${template.id} completed without a provenance file to record.`);
           }
-          const qualification = spawnSync(process.execPath, [join(ROOT, 'scripts', 'template-qualification.mjs')], {
+          const qualification = spawnSync(process.execPath, templateQualificationArgs(args), {
             cwd: ROOT,
             encoding: 'utf8',
             env: {
@@ -2523,6 +3179,7 @@ async function main() {
               `Template ${template.id} completed without a provenance file to record as resource evidence.`,
             );
           }
+          verifyRequestedResourceSettings(JSON.parse(readFileSync(provenancePath, 'utf8')), args);
           const qualification = spawnSync(process.execPath, [join(ROOT, 'scripts', 'resource-qualification.mjs')], {
             cwd: ROOT,
             encoding: 'utf8',
@@ -2572,7 +3229,7 @@ async function main() {
           skipped: true,
           reason: 'Source-only capture never generates or publishes a gallery manifest.',
         }
-      : args.recordQualification || args.recordResourceQualification
+      : args.recordQualification || args.recordResourceQualification || args['private-image-benchmark-source']
         ? {
             skipped: true,
             reason:
@@ -2580,14 +3237,15 @@ async function main() {
           }
         : await maybeGenerateManifest(args, artifactDir, mediaDir, results);
     const report = {
-      mode: args.sourceOnly ? 'source-only' : 'run',
+      mode: args.preflightRetainedResource ? 'resource-preflight' : args.sourceOnly ? 'source-only' : 'run',
       artifactDir,
       mediaDir,
       frontend,
       backend,
       server: args.server,
       templates: templates.length,
-      captured: results.filter((item) => !item.skipped).length,
+      captured: results.filter((item) => !item.skipped && !item.preflightVerified).length,
+      ...(args.preflightRetainedResource && { verified: results.filter((item) => item.preflightVerified).length }),
       skipped: results.filter((item) => item.skipped),
       results,
       manifestGeneration,
