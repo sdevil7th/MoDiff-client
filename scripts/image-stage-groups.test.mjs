@@ -8,6 +8,24 @@ import { createServer } from 'vite';
 import { runInNewContext } from 'node:vm';
 import { createHash } from 'node:crypto';
 
+test('the installed model category follows scoped execution tasks even if its repository name suggests something else', async () => {
+  const { modelTaskCategory } = await server.ssrLoadModule('/src/workflow/workflowTaskBrowser.ts');
+  const descriptor = { pipeline: 'LocalPipeline', profileId: 'private.image', repo: 'example/video-audio' };
+  const task = (task, id = descriptor.profileId) => ({ task, executionProfileIds: [id] });
+  const support = (...tasks) => [
+    { pipelineClass: 'Unrelated', tasks: [task('text_to_audio')] },
+    {
+      pipelineClass: descriptor.pipeline,
+      tasks: [task('text_to_video', 'other.id'), ...tasks.map((name) => task(name))],
+    },
+  ];
+  assert.equal(modelTaskCategory(descriptor, support('text_to_image', 'edit_image')), 'Image');
+  assert.equal(modelTaskCategory(descriptor, support('image_to_video')), 'Video');
+  assert.equal(modelTaskCategory(descriptor, support('text_to_audio')), 'Audio');
+  assert.equal(modelTaskCategory(descriptor, support('text_to_audio', 'edit_image')), undefined);
+  assert.equal(modelTaskCategory(descriptor, support()), undefined);
+});
+
 test('catalog compaction preserves strings, keys, nested arrays and object identity', async () => {
   const { compactCatalog } = await server.ssrLoadModule('/scripts/compact-catalog.ts');
   const values = Array.from(

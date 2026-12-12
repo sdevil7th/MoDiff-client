@@ -84,6 +84,7 @@ import { ModelDownloadProgressCard } from './ModelDownloadProgressCard';
 import { TemplateUsageTermsDialog } from './TemplateUsageTermsDialog';
 import { WorkflowArtifactRequirementRow } from './WorkflowArtifactRequirementRow';
 import { matchingWorkflowModelArtifactRows } from '../workflow/workflowModelInventory';
+import { modelTaskCategory } from '../workflow/workflowTaskBrowser';
 import WorkflowModelInventoryRow from './WorkflowModelInventoryRow';
 
 interface Revision {
@@ -251,30 +252,14 @@ function supportedModelGroup(category: string | undefined): ModelGroup {
 
 function installedModelGroup(item: unknown): ModelGroup {
   const text = modelItemText(item).toLowerCase();
-  if (
-    text.includes('text_encoder') ||
-    text.includes('text encoder') ||
-    text.includes('vae') ||
-    text.includes('tokenizer') ||
-    text.includes('transformer') ||
-    text.includes('diffusion_model') ||
-    text.includes('clip')
-  )
-    return 'Components';
-  if (text.includes('wan') || text.includes('video')) return 'Video';
-  if (text.includes('ace') || text.includes('audio')) return 'Audio';
-  if (text.includes('control') || text.includes('canny') || text.includes('depth')) return 'Control';
-  if (text.includes('lora') || text.includes('adapter')) return 'Adapters';
-  if (
-    text.includes('edit') ||
-    text.includes('inpaint') ||
-    text.includes('fill') ||
-    text.includes('kontext') ||
-    text.includes('redux')
-  )
-    return 'Edit';
-  if (text.includes('image') || text.includes('flux') || text.includes('z-image') || text.includes('qwen'))
-    return 'Image';
+  // Fallback for unregistered local files only.
+  if (/text[ _]encoder|vae|tokenizer|transformer|diffusion_model|clip/u.test(text)) return 'Components';
+  if (/wan|video/u.test(text)) return 'Video';
+  if (/ace|audio/u.test(text)) return 'Audio';
+  if (/control|canny|depth/u.test(text)) return 'Control';
+  if (/lora|adapter/u.test(text)) return 'Adapters';
+  if (/edit|inpaint|fill|kontext|redux/u.test(text)) return 'Edit';
+  if (/image|flux|qwen/u.test(text)) return 'Image';
   return 'Other';
 }
 
@@ -505,6 +490,7 @@ function ModelManagerDialog({
   const runtimeStatus = useNodesStore((state) => state.runtimeStatus);
   const nodesRegistry = useNodesStore((state) => state.nodesRegistry);
   const studioModelCapabilities = useNodesStore((state) => state.studioModelCapabilities);
+  const pipelineSupport = useNodesStore((state) => state.pipelineSupport);
   const workflowModelDescriptors = useNodesStore((state) => state.workflowModelDescriptors);
   const studioExecutionSpecInvalid = useNodesStore((state) => state.studioExecutionSpecInvalid);
   const studioModelCapabilitiesAuthoritative = useNodesStore((state) => state.studioModelCapabilitiesAuthoritative);
@@ -616,14 +602,24 @@ function ModelManagerDialog({
   ]);
   const catalogGroupsByRepo = useMemo(() => {
     const groups = new Map<string, Set<ModelGroup>>();
-    for (const profile of allSupportedProfiles) {
-      const repo = profile.defaultRepo.toLowerCase();
+    const add = (repo: string, category: ModelGroup) => {
       const categories = groups.get(repo) ?? new Set<ModelGroup>();
-      categories.add(supportedModelGroup(profile.surfaceCategory));
+      categories.add(category);
       groups.set(repo, categories);
+    };
+    for (const profile of allSupportedProfiles) {
+      add(profile.defaultRepo.toLowerCase(), supportedModelGroup(profile.surfaceCategory));
+    }
+    // Curated categories (e.g. Control) are more specific than media type.
+    const curated = new Set(groups.keys());
+    for (const descriptor of workflowModelDescriptors) {
+      const repo = descriptor.repo.toLowerCase();
+      if (curated.has(repo)) continue;
+      const category = modelTaskCategory(descriptor, pipelineSupport);
+      if (category) add(repo, category);
     }
     return groups;
-  }, [allSupportedProfiles]);
+  }, [allSupportedProfiles, workflowModelDescriptors, pipelineSupport]);
   const installedGroups = useMemo(
     () =>
       groupedItems(installedItems, ({ item }) => {

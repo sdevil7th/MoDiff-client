@@ -326,6 +326,14 @@ const baseConfig: UserConfig = {
               priority: 10,
             },
             {
+              // The model field imports its picker synchronously. Keep both in
+              // the same on-demand request without pulling in the graph store.
+              name: 'operation-model-picker',
+              test: /\/src\/components\/OperationModel(?:Field|Picker)\.tsx$/u,
+              includeDependenciesRecursively: false,
+              priority: 10,
+            },
+            {
               // The attachment picker and drop controls share wire validation.
               name: 'media-attachment-controls',
               test: /\/src\/(?:components\/MediaAttachmentControls\.tsx|workflow\/mediaAttachment\.ts|studio\/mediaImport\.ts)$/u,

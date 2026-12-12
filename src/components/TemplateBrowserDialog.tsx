@@ -1133,7 +1133,7 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
                           <ModiffButton
                             className="mt-auto w-full"
                             disabled={isApplying}
-                            aria-label={`Open ${item.title}`}
+                            aria-label={`${modelUsageTerms.needsReview(policies) ? 'Review terms for' : 'Open'} ${item.title}`}
                             onClick={() => modelUsageTerms.request('create', policies, () => openExpert(item))}
                           >
                             <FolderOpen size={16} />

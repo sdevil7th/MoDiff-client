@@ -1,4 +1,5 @@
-import { workflowTaskLabel, type WorkflowChoice } from './workflowChoices';
+import type { PipelineSupport } from './operationCatalog';
+import { workflowTaskLabel, type WorkflowChoice, type WorkflowModelDescriptor } from './workflowChoices';
 
 export const WORKFLOW_CATEGORIES = ['Image', 'Audio', 'Video', '3D', 'Text & Utilities'] as const;
 export type WorkflowCategory = (typeof WORKFLOW_CATEGORIES)[number];
@@ -12,6 +13,20 @@ export function workflowTaskCategory(task: string): WorkflowCategory {
   if (task === 'mask_composite' || /image|inpaint|outpaint|controlnet|ip_adapter|depth|layer_decomposition/.test(task))
     return 'Image';
   return 'Text & Utilities';
+}
+
+// Keep local files and the workflow picker in agreement, even for private profiles.
+// A shared pipeline name alone doesn't identify a model's tasks.
+export function modelTaskCategory(descriptor: WorkflowModelDescriptor, support: readonly PipelineSupport[]) {
+  const definition = support.find((entry) => entry.pipelineClass === descriptor.pipeline);
+  const categories = new Set(
+    definition?.tasks
+      .filter(({ executionProfileIds }) => executionProfileIds.includes(descriptor.profileId))
+      .map(({ task }) => workflowTaskCategory(task)),
+  );
+  if (categories.size !== 1) return;
+  const [category] = categories;
+  if (category === 'Audio' || category === 'Image' || category === 'Video') return category;
 }
 
 const DESCRIPTIONS: Record<string, string> = {
