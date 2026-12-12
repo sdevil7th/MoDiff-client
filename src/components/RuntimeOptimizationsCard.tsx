@@ -5,6 +5,7 @@ import { useSettingsStore } from '../stores/useSettingsStore';
 import {
   parseOptionalRuntimeJobResponse,
   parseOptionalRuntimeMutation,
+  offerOptionalRuntimeReset,
   optionalRuntimeSetupStatus,
   stagedOptionalRuntimeEnvironment,
   type OptionalRuntimeJob,
@@ -165,7 +166,7 @@ export default function RuntimeOptimizationsCard({
         if (!controller.signal.aborted) {
           setRuntimePollingFailure({
             jobId: runtimeJob.id,
-            ...optionalRuntimePollingFailure(error, (failure?.failures ?? 0) + 1),
+            ...optionalRuntimePollingFailure(error, (failure?.failures ?? 0) + 1, runtimeJob),
           });
         }
       }
@@ -263,7 +264,7 @@ export default function RuntimeOptimizationsCard({
   };
 
   const observedReceipts = receipts.filter((receipt) => receipt.kind === 'workload' && receipt.status === 'observed');
-  const resetToBase = optionalRuntimeCatalog?.processLoadStatus === 'repair_required';
+  const resetToBase = offerOptionalRuntimeReset(optionalRuntimeCatalog);
   const rollbackAvailable = Boolean(optionalRuntimeCatalog?.previousEnvironmentId || resetToBase);
   const runtimeBusy = runtimeJob !== null && !['ready', 'failed', 'cancelled'].includes(runtimeJob.status);
   const pendingActivation =
@@ -406,15 +407,13 @@ export default function RuntimeOptimizationsCard({
                 >
                   <span>
                     {profile.label} ({optionalRuntimeTarget(profile)}):{' '}
-                    {optionalRuntimeSetupStatus(profile, optionalRuntimeCatalog, workerReady)}
+                    {optionalRuntimeSetupStatus(profile, optionalRuntimeCatalog, workerReady, runtimeJob)}
                     {requiredProfileIds
                       ? requiredProfileIds.includes(profile.id)
                         ? ' Required by this scope.'
                         : focusedRecoveryProfile === profile.id || focusProfiles.includes(profile.id)
                           ? ' Requested by the run that opened Setup.'
-                          : completedEnvironment
-                            ? ' Installed by the setup job; ready for activation.'
-                            : ' Other optional runtime; not a requirement of this scope.'
+                          : ' Optional for this scope.'
                       : ''}
                     {!canAct
                       ? ' Package actions are unavailable for this target. Use the supported base recipe or a separately qualified runtime/platform; installing arbitrary packages cannot enable it.'

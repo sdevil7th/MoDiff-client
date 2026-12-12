@@ -77,6 +77,13 @@ test('optional setup status retries transient failures with bounded delay and pr
     assert.equal(first.retryDelayMs, 1500);
     assert.equal(optionalRuntimePolling.optionalRuntimePollingFailure(error, 7).retryDelayMs, 5000);
     assert.equal(optionalRuntimePolling.optionalRuntimePollingFailure(error, 8).retryDelayMs, null);
+    const restart = { operation: 'activate', status: 'restarting' };
+    assert.equal(optionalRuntimePolling.optionalRuntimePollingFailure(error, 12, restart).retryDelayMs, 5000);
+    assert.equal(optionalRuntimePolling.optionalRuntimePollingFailure(error, 38, restart).retryDelayMs, null);
+    assert.equal(
+      optionalRuntimePolling.optionalRuntimePollingFailure(error, 8, { ...restart, operation: 'install' }).retryDelayMs,
+      null,
+    );
   }
 });
 
@@ -110,6 +117,11 @@ test('missing, invalid and identity-mismatched setup status pause without fabric
   ]) {
     const failure = optionalRuntimePolling.optionalRuntimePollingFailure(error, 1);
     assert.equal(failure.retryDelayMs, null);
+    assert.equal(
+      optionalRuntimePolling.optionalRuntimePollingFailure(error, 1, { operation: 'activate', status: 'verifying' })
+        .retryDelayMs,
+      null,
+    );
     assert.equal(failure.message, error.message);
     assert.equal('status' in failure, false);
     assert.equal('job' in failure, false);

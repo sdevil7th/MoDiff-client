@@ -495,7 +495,7 @@ type NodesStore = {
   fetchHfCache: (refresh?: boolean) => Promise<void>;
   fetchLocalModels: (refresh?: boolean) => Promise<void>;
   fetchModelCacheDiagnostics: (refresh?: boolean) => Promise<void>;
-  fetchStudioModelCapabilities: () => Promise<void>;
+  fetchStudioModelCapabilities: (options?: { workerChanged: boolean }) => Promise<void>;
   fetchRegistry: () => Promise<void>;
 };
 
@@ -1520,8 +1520,8 @@ export const useNodesStore = create<NodesStore>()((set, get) => ({
     return resolveOperation(operation, signal);
   },
 
-  fetchStudioModelCapabilities: async () => {
-    if (inFlightStudioCapabilitiesDiscovery) {
+  fetchStudioModelCapabilities: async (options) => {
+    if (inFlightStudioCapabilitiesDiscovery && !options?.workerChanged) {
       await inFlightStudioCapabilitiesDiscovery;
       return;
     }

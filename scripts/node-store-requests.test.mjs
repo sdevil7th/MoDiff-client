@@ -1410,6 +1410,35 @@ test('concurrent model-capability callers join one authoritative discovery reque
   assert.equal(state.studioModelCapabilities[0].modelType, 'QwenImageModularPipeline');
 });
 
+test('a changed worker supersedes in-flight model capabilities from the old runtime', async () => {
+  const firstRequest = deferred();
+  const old = deferred();
+  let reads = 0;
+  globalThis.fetch = () => {
+    if (++reads === 1) {
+      firstRequest.resolve();
+      return old.promise;
+    }
+    return Promise.resolve(jsonResponse({ schemaVersion: 2, capabilities: [] }));
+  };
+  const registry = nodesStoreModule.useNodesStore;
+  const previous = registry.getState().fetchStudioModelCapabilities();
+  await firstRequest.promise;
+  const current = registry.getState().fetchStudioModelCapabilities({ workerChanged: true });
+  old.resolve(
+    jsonResponse({
+      schemaVersion: 2,
+      capabilities: [
+        { modelType: 'QwenImageModularPipeline', modes: ['text_to_image'], runnableModes: ['text_to_image'] },
+      ],
+    }),
+  );
+  await Promise.all([previous, current]);
+  assert.equal(reads, 2);
+  assert.equal(registry.getState().discoveryRequests.capabilities.status, 'success');
+  assert.deepEqual(registry.getState().studioModelCapabilities, []);
+});
+
 test('optional runtime catalog parsing is bounded and qualified-active only', () => {
   assert.deepEqual(
     optionalRuntimesModule.parseOptionalRuntimeRequirement(
@@ -2189,6 +2218,7 @@ test('a replacement worker welcome refreshes runtime readiness and fences the ol
   const oldRead = deferred();
   const replacementRead = deferred();
   let runtimeReads = 0;
+  const providerReads = [];
   nodesStoreModule.useNodesStore.setState({
     instance: 'old-worker',
     runtimeStatus: { ready: false, packages: { transformers: { available: false } } },
@@ -2196,6 +2226,10 @@ test('a replacement worker welcome refreshes runtime readiness and fences the ol
   globalThis.fetch = (url) => {
     const pathname = new URL(url).pathname;
     if (pathname === '/runtime/status') return ++runtimeReads === 1 ? oldRead.promise : replacementRead.promise;
+    if (['/runtime/optional-runtimes', '/model_capabilities'].includes(pathname)) {
+      providerReads.push(pathname);
+      return Promise.resolve(jsonResponse({}));
+    }
     if (pathname === '/nodes') return Promise.resolve(jsonResponse({ nodes: {}, instance: 'replacement-worker' }));
     if (pathname === '/studio_outputs') return Promise.resolve(jsonResponse({ outputs: [] }));
     throw new Error(`Unexpected request: ${pathname}`);
@@ -2212,11 +2246,14 @@ test('a replacement worker welcome refreshes runtime readiness and fences the ol
     },
   );
   const welcomeRuntimeReads = runtimeReads;
+  assert.equal(nodesStoreModule.useNodesStore.getState().discoveryRequests.capabilities.status, 'loading');
+  await nodesStoreModule.useNodesStore.getState().fetchStudioModelCapabilities();
   replacementRead.resolve(jsonResponse({ ready: true, packages: { transformers: { available: true } } }));
   for (let turn = 0; turn < 10; turn++) await new Promise((resolve) => setImmediate(resolve));
   oldRead.resolve(jsonResponse({ ready: false, packages: { transformers: { available: false } } }));
   await older;
   assert.equal(welcomeRuntimeReads, 2);
+  assert.deepEqual(providerReads.sort(), ['/model_capabilities', '/runtime/optional-runtimes']);
   assert.equal(nodesStoreModule.useNodesStore.getState().runtimeStatus.ready, true);
   assert.equal(nodesStoreModule.useNodesStore.getState().runtimeStatus.packages.transformers.available, true);
 });

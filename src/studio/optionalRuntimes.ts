@@ -763,11 +763,32 @@ export function stagedOptionalRuntimeEnvironment(
   return catalog.stagedEnvironmentIds[profile.id + profile.specDigest];
 }
 
+export function offerOptionalRuntimeReset(catalog: OptionalRuntimeCatalog | null): boolean {
+  // The first optional activation has no previous environment to roll back to.
+  // Keep an unrelated optimization-only environment out of this recovery flow.
+  return (
+    catalog?.processLoadStatus === 'repair_required' ||
+    (catalog?.processLoadStatus === 'active' &&
+      !!catalog.activeEnvironmentId &&
+      !catalog.previousEnvironmentId &&
+      catalog.activeOptionalRuntimeSpecs.length > 0)
+  );
+}
+
 export function optionalRuntimeSetupStatus(
   profile: OptionalRuntimeProfileStatus,
   catalog: OptionalRuntimeCatalog,
   workerReady: boolean,
+  job: OptionalRuntimeJob | null = catalog.latestJob,
 ) {
+  const matches = job?.profileId === profile.id && job.specDigest === profile.specDigest;
+  if (
+    matches &&
+    job.operation === 'activate' &&
+    ['restarting', 'verifying'].includes(job.status) &&
+    catalog.processLoadStatus !== 'repair_required'
+  )
+    return 'waiting for the replacement worker to verify this runtime.';
   if (!['active', 'base'].includes(catalog.processLoadStatus))
     return `${catalog.processLoadStatus.replace(/_/g, ' ')}. Follow the existing setup operation or refresh status.`;
   if (profile.contractState === 'candidate_unqualified')
@@ -786,12 +807,24 @@ export function optionalRuntimeSetupStatus(
         ? 'active — verified in this worker.'
         : 'verifying worker readiness; not ready yet.';
   }
+  if (matches && (profile.overlayStatus === 'staged_unchecked' || profile.overlayStatus === 'missing')) {
+    if (job.status === 'queued' || job.status === 'running')
+      return job.operation === 'install' ? 'installing and validating the package.' : 'activating the runtime.';
+    if (
+      job.operation === 'install' &&
+      job.status === 'ready' &&
+      profile.activationAvailable &&
+      job.result?.requiresActivation &&
+      job.result.environmentId
+    )
+      return 'installation verified and ready to activate. Activation restarts the worker.';
+  }
   if (profile.overlayStatus === 'staged')
     return 'staged — installed; activation, restart and worker verification are still needed.';
   if (profile.overlayStatus === 'staged_unchecked')
     return 'staged unchecked — repair or validation is required before activation.';
   if (profile.overlayStatus === 'missing' && profile.status === 'wrong_version')
-    return 'wrong version — use the reviewed installation or repair action.';
+    return 'this option uses a different package version. Install it in a separate environment through Setup.';
   if (profile.overlayStatus === 'missing' && profile.status === 'present_unqualified')
     return 'present unqualified — visible packages do not establish a verified runtime.';
   return `${profile.overlayStatus.replace(/_/g, ' ')}.`;

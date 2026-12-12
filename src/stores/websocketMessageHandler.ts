@@ -543,6 +543,13 @@ export function handleWebsocketMessage(message: WebsocketMessage, context: Webso
         .getState()
         .fetchRuntimeStatus(context.ws?.url ? new URL(context.ws.url).origin.replace(/^ws/, 'http') : undefined);
       if (instance !== useNodesStore.getState().instance) {
+        // A replacement worker can expose different optional pipelines. A
+        // rollback has no activation job to refresh these lists on completion.
+        const registry = useNodesStore.getState();
+        if (instance && registry.instance) {
+          void registry.fetchOptionalRuntimes();
+          void registry.fetchStudioModelCapabilities({ workerChanged: true });
+        }
         const workflowContext = captureWorkflowOperationContext();
         const schemaPending = useStudioStore.getState().graphBinding ? markStudioGraphDefinitionPending() : false;
         void useNodesStore

@@ -184,6 +184,44 @@ const profile = (id, overlayStatus = 'active') => ({
   status: 'missing',
 });
 
+test('a first verified optional environment can return to base without a previous environment', () => {
+  const active = {
+    processLoadStatus: 'active',
+    activeEnvironmentId: 'first',
+    previousEnvironmentId: null,
+    activeOptionalRuntimeSpecs: [{ profileId: 'provider', specDigest: digest }],
+  };
+  assert.equal(runtimes.offerOptionalRuntimeReset(active), true);
+  assert.equal(runtimes.offerOptionalRuntimeReset({ ...active, activeOptionalRuntimeSpecs: [] }), false);
+  assert.equal(runtimes.offerOptionalRuntimeReset({ ...active, previousEnvironmentId: 'earlier' }), false);
+  assert.equal(runtimes.offerOptionalRuntimeReset({ ...active, processLoadStatus: 'base' }), false);
+  assert.equal(runtimes.offerOptionalRuntimeReset({ ...active, processLoadStatus: 'repair_required' }), true);
+  assert.equal(runtimes.offerOptionalRuntimeReset(null), false);
+});
+
+test('the optional provider row agrees with the exact install job and restart state', () => {
+  const catalog = { processLoadStatus: 'base', activeOptionalRuntimeSpecs: [] };
+  const provider = { ...profile('provider', 'missing'), status: 'wrong_version', activationAvailable: true };
+  const install = {
+    profileId: provider.id,
+    specDigest: digest,
+    operation: 'install',
+    status: 'ready',
+    result: { environmentId: 'tested', requiresActivation: true },
+  };
+  const status = (row, job) => runtimes.optionalRuntimeSetupStatus(row, catalog, true, job);
+  assert.match(status(provider, null), /separate environment/);
+  const staged = { ...provider, overlayStatus: 'staged_unchecked' };
+  assert.match(status(staged, install), /ready to activate/);
+  for (const mismatch of [{ profileId: 'another' }, { specDigest: 'different' }, { status: 'failed' }])
+    assert.match(status(staged, { ...install, ...mismatch }), /validation/);
+  for (const state of ['restarting', 'verifying'])
+    assert.match(status(staged, { ...install, operation: 'activate', status: state }), /replacement worker/);
+  assert.doesNotMatch(status({ ...staged, overlayStatus: 'repair_required' }, install), /ready to activate/);
+  assert.doesNotMatch(status({ ...staged, activationAvailable: false }, install), /ready to activate/);
+  assert.match(status({ ...staged, overlayStatus: 'active' }, install), /unavailable/);
+});
+
 test('runtime status prioritizes recovery and does not call an unqualified stage installed and ready', () => {
   const staged = profile('codec', 'staged');
   assert.match(
