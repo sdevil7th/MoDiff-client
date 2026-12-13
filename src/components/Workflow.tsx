@@ -640,11 +640,12 @@ function Workflow({ toolsHost }: { toolsHost: HTMLElement | null }) {
 
     handledWorkflowFocusKey.current = requestKey;
     suppressAutomaticFitUntil.current = Date.now() + 750;
-    useFlowStore.setState((state) => ({
-      nodes: state.nodes.every((node) => Boolean(node.selected) === (node.id === targetId))
-        ? state.nodes
-        : state.nodes.map((node) => ({ ...node, selected: node.id === targetId })),
-    }));
+    if (!workflowFocusRequest.viewportOnly)
+      useFlowStore.setState((state) => ({
+        nodes: state.nodes.every((node) => Boolean(node.selected) === (node.id === targetId))
+          ? state.nodes
+          : state.nodes.map((node) => ({ ...node, selected: node.id === targetId })),
+      }));
     const stageKey = JSON.stringify([activeWorkflowTabId, targetId]);
     if (workflowFocusRequest.stageEditor === 'enter') stageReturnViews.current.set(stageKey, getViewport());
     if (workflowFocusRequest.stageEditor === 'leave') {
@@ -655,8 +656,12 @@ function Workflow({ toolsHost }: { toolsHost: HTMLElement | null }) {
     } else if (workflowFocusRequest.stageEditor === 'enter') {
       void fitView({ nodes: [{ id: targetId }], padding: 0.5, duration: 0 });
     } else {
+      // Keep the model picker beside the first task input when there is room.
+      // A narrow canvas should still give the required field the full view.
+      const companion = workflowFocusRequest.companionId;
+      const wide = (document.getElementById(targetId)?.closest('.react-flow')?.clientWidth ?? 0) >= 900;
       void fitView({
-        nodes: [{ id: targetId }],
+        nodes: wide && companion ? [{ id: targetId }, { id: companion }] : [{ id: targetId }],
         ...(workflowFocusRequest.templateSource
           ? { padding: 0.12, maxZoom: 1.1, duration: 0 }
           : { padding: 0.5, duration: 240 }),

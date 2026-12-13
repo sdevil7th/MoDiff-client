@@ -125,6 +125,7 @@ test('ordinary file upload, incompatible wiring, Undo and typed route survive re
   const source = await addNode(page, 'modules.Image.Load');
   const resize = await addNode(page, 'modules.Image.Resize');
   const upload = source.node.locator('[data-key="file"] input[type="file"]');
+  await expect(upload).toBeEnabled();
   const uploadedResponse = page.waitForResponse(
     (response) => new URL(response.url()).pathname === '/file' && response.request().method() === 'POST',
   );

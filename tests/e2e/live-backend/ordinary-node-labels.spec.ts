@@ -45,8 +45,8 @@ test('ordinary media and scheduler cards distinguish controls and sockets withou
       'scheduler',
       'Scheduler type',
       [
-        ['scheduler_in', 'Input Base scheduler, diffusers_auto_model'],
-        ['scheduler_out', 'Output Configured scheduler, diffusers_auto_model'],
+        ['scheduler_in', 'Input Base scheduler, Scheduler'],
+        ['scheduler_out', 'Output Configured scheduler, Scheduler'],
       ],
     ],
     ['modules.Video.MuxAudioAsset', 'fit', 'Audio fit', [['duration_seconds', 'Output Measured duration (s), float']]],

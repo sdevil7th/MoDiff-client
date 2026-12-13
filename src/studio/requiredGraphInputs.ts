@@ -43,7 +43,12 @@ export function inspectRequiredGraphInputs(
       // intact and respect explicit optionality and dynamic skip validation.
       // The task starter can deliberately clear an otherwise optional picker.
       // An installed registry default must not satisfy that explicit requirement.
-      const modelRequired = param.display === 'modelselect' && saved.required === true;
+      // Adapters use the same widget but need their own field-specific action.
+      // Only override an optional registry declaration for an explicit draft
+      // selection, not a missing field inherited from an older schema.
+      const baseModel =
+        param.display === 'modelselect' && ['repo_id', 'model_id', 'model', 'vae_model'].includes(field);
+      const modelRequired = baseModel && saved.required === true && saved.value !== undefined;
       const required =
         modelRequired ||
         (requirements?.[field]?.required ??
@@ -95,7 +100,7 @@ export function inspectRequiredGraphInputs(
         : (owners.get(node.id) ?? runtimeProgressTarget(visible, node.id) ?? node.id);
       issues.push({
         id: `required-input:${node.id}:${field}`,
-        code: param.display === 'modelselect' ? 'required_model_missing' : 'required_graph_input_missing',
+        code: baseModel ? 'required_model_missing' : 'required_graph_input_missing',
         missingInput: [node.id, field],
         category: 'graph',
         severity: 'error',
@@ -103,16 +108,14 @@ export function inspectRequiredGraphInputs(
         action: 'inspect_node',
         nodeId: target,
         ...(target === node.id ? { fieldId: field } : {}),
-        message:
-          param.display === 'modelselect'
-            ? 'Choose a model before running.'
-            : `${nodeDisplayLabel(node.data)} needs ${saved.label || field} before running.`,
-        details:
-          param.display === 'modelselect'
-            ? 'Open the model picker on this stage or connect a compatible model source.'
-            : param.display === 'filebrowser'
-              ? `Select the required media file in ${saved.label || field}. Expand the Block if the Load node is inside it.`
-              : `Connect an enabled compatible source to ${field}, or provide its declared value. Expand the Block to inspect the affected node.`,
+        message: baseModel
+          ? 'Choose a model before running.'
+          : `${nodeDisplayLabel(node.data)} needs ${saved.label || field} before running.`,
+        details: baseModel
+          ? 'Open the model picker on this stage or connect a compatible model source.'
+          : param.display === 'filebrowser'
+            ? `Select the required media file in ${saved.label || field}. Expand the Block if the Load node is inside it.`
+            : `Connect an enabled compatible source to ${field}, or provide its declared value. Expand the Block to inspect the affected node.`,
       });
     }
   }

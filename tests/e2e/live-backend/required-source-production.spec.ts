@@ -13,12 +13,20 @@ for (const [task, label] of [
     const launcher = page.getByTestId('task-launcher');
     if (task!.startsWith('audio')) await launcher.getByRole('button', { name: 'Audio', exact: true }).click();
     await launcher.getByTestId(`workflow-task-${task}`).click();
-    const loader = page.locator('.react-flow__node').filter({ has: page.locator('header', { hasText: label! }) });
+    const loader = page
+      .locator('.react-flow__node')
+      .filter({ has: page.getByTitle(`Media Input · ${label}`, { exact: true }) });
     await expect(loader.locator('input[type=file]')).toHaveCount(1, { timeout: 45_000 });
     const policy = page.getByTestId('topbar-resource-policy');
     if ((await policy.getAttribute('aria-pressed')) !== 'true') await policy.click();
     await expect(page.getByTestId('studio-run')).toBeDisabled();
-    await expect(page.getByText(`${label} needs a file before running.`, { exact: true }).first()).toBeVisible();
+    await expect(page.getByTestId('studio-run-readiness')).toContainText(/Run blocked/u);
+    await expect(
+      page
+        .getByTestId('workflow-stages')
+        .getByRole('button', { name: /Focus Media Input · Choose/u })
+        .first(),
+    ).toBeVisible();
     await policy.click();
     await expect(policy).toHaveAttribute('aria-pressed', 'false');
     await expect(page.getByTestId('studio-run')).toBeDisabled();

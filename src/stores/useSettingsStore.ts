@@ -91,6 +91,8 @@ export type MediaExportOpener = {
 } | null;
 
 export type WorkflowFocusRequest = {
+  viewportOnly?: boolean;
+  companionId?: string;
   templateSource?: boolean;
   stageEditor?: 'enter' | 'leave';
   workflowTabId: string;

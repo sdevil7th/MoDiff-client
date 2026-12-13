@@ -136,11 +136,15 @@ export default function DeveloperWorkflowLauncher({ embedded = false }: { embedd
               node.data.params?.prompt ||
               (node.data.blockInstanceV2 && visualOperationStageKind(node.data.blockInstanceV2) === 'inputs'),
           );
+        const setup = visible.find(
+          (node) => node.data.blockInstanceV2 && visualOperationStageKind(node.data.blockInstanceV2) === 'setup',
+        );
         const now = Date.now();
         useSettingsStore.getState().setWorkflowFocusRequest({
           workflowTabId: id,
           nodeId: target?.id ?? null,
           templateSource: !!target,
+          companionId: setup && target && setup.id !== target.id ? setup.id : undefined,
           requestId: now,
           requestedAt: now,
         });

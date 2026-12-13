@@ -1751,7 +1751,10 @@ function projectedHierarchicalLayoutsV2(
         (field) => !field.isInput && field.display !== 'input' && field.display !== 'output',
       );
       const trayHeight = Math.max(inputs, outputs) * 24 + 16;
-      result.height = Math.max(result.height, 44 + 32 + trayHeight + (hasControls ? 120 : 24));
+      // Include the 50px header, 42px status strip and 2px border. A
+      // published crossing can consume another socket row. Keep at least
+      // 96px of editable body in that case, even on dense audio stages.
+      result.height = Math.max(result.height, 50 + 42 + 2 + trayHeight + (hasControls ? 120 : 24));
     }
     if (directChildren.length && !collapsed.has(node.nodeId)) {
       const placed: ProjectedLayoutV2[] = [];

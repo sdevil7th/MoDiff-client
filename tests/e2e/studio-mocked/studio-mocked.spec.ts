@@ -11394,6 +11394,11 @@ test('workflow setup checklist follows selected Run scope and preserves saved wo
   await page.waitForFunction(() => Boolean(window.__MODIFF_E2E__?.getState().studio.workflowCanvasHydrated));
   await dismissTaskLauncher(page);
   await expect(baseEnvironment).toContainText('Verified');
+  await expect(systemPrerequisites.getByRole('button', { name: 'System diagnostics' })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await systemPrerequisites.getByRole('button', { name: 'System diagnostics' }).click();
   await expect(systemPrerequisites.getByTestId('runtime-environment-card')).toContainText('Ready');
   expect(await page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph())).toEqual(before);
   expect(mutations).toEqual([]);
@@ -12375,84 +12380,58 @@ test('template details use one narrow scroll pane and split only when the modal 
     .click();
   await expect(page.getByTestId(`template-detail-${templateId}`)).toBeVisible();
 
-  const measureDetailLayout = () =>
-    page.evaluate(() => {
-      const dialog = document.querySelector<HTMLElement>('[data-testid="template-browser-dialog"]')!;
-      const gallery = dialog.querySelector<HTMLElement>('[data-testid="template-browser-gallery-scroll"]')!;
-      const detail = dialog.querySelector<HTMLElement>('[data-testid^="template-detail-"]')!;
-      const split = detail.parentElement!;
-      const content = split.parentElement!;
-      const body = dialog.querySelector<HTMLElement>(':scope > div')!;
-      const rect = (element: HTMLElement) => {
-        const box = element.getBoundingClientRect();
-        return { bottom: box.bottom, height: box.height, left: box.left, right: box.right, width: box.width };
-      };
-      const isVerticalScrollport = (element: HTMLElement) => {
-        const style = getComputedStyle(element);
-        return (
-          style.display !== 'none' &&
-          ['auto', 'scroll'].includes(style.overflowY) &&
-          element.scrollHeight > element.clientHeight
-        );
-      };
-      const galleryStyle = getComputedStyle(gallery);
-      const detailStyle = getComputedStyle(detail);
-      const splitStyle = getComputedStyle(split);
+  const detail = page.getByTestId(`template-detail-${templateId}`);
+  const gallery = page.getByTestId('template-browser-gallery-scroll');
+  const header = page.getByTestId('template-browser-header');
+  for (const width of [740, 1280, 1920]) {
+    await page.setViewportSize({ width, height: 720 });
+    await expect(gallery).toBeHidden();
+    await expect(header).toBeHidden();
+    await expect(page.getByRole('group', { name: 'Template categories' })).toBeHidden();
+    const measured = await detail.evaluate((el) => {
+      const preview = el.children[1] as HTMLElement;
+      const recipe = el.children[2] as HTMLElement;
+      const media = preview.getBoundingClientRect();
+      const fields = recipe.getBoundingClientRect();
+      const split = el.parentElement!;
+      const body = el.closest<HTMLElement>('[data-dialog-scroll-body]')!;
+      const scroller = fields.left > media.left + media.width / 2 ? recipe : el;
+      const top = media.top;
+      scroller.scrollTop = 120;
+      const scroll = scroller.scrollTop;
+      const drift = preview.getBoundingClientRect().top - top;
+      scroller.scrollTop = 0;
       return {
-        bodyOverflowY: getComputedStyle(body).overflowY,
-        containerType: getComputedStyle(content).containerType,
-        content: rect(content),
-        detail: rect(detail),
-        detailBorderLeftWidth: detailStyle.borderLeftWidth,
-        detailScrollable: isVerticalScrollport(detail),
-        gallery: rect(gallery),
-        galleryDisplay: galleryStyle.display,
-        galleryScrollable: isVerticalScrollport(gallery),
-        mainScrollportCount: [gallery, detail].filter(isVerticalScrollport).length,
-        split: rect(split),
-        splitColumns: splitStyle.gridTemplateColumns,
+        scroll,
+        drift,
+        container: getComputedStyle(split.parentElement!).containerType,
+        body: getComputedStyle(body).overflowY,
+        fullWidth: Math.abs(el.clientWidth - split.clientWidth) < 18,
+        visible: media.width > 0 && media.height > 0,
+        stacked: fields.top >= media.bottom,
+        adjacent: fields.left >= media.right - 1,
+        overflow: el.scrollWidth - el.clientWidth,
+        buttons: Array.from(el.querySelectorAll('button')).filter(
+          (b) => b.offsetWidth > 0 && b.getBoundingClientRect().right > el.getBoundingClientRect().right + 1,
+        ).length,
       };
     });
-
-  const narrow = await measureDetailLayout();
-  expect(narrow.containerType).toBe('inline-size');
-  expect(narrow.content.width).toBeLessThan(1024);
-  expect(narrow.galleryDisplay).toBe('none');
-  expect(narrow.gallery.width).toBe(0);
-  expect(narrow.detail.width).toBeCloseTo(narrow.split.width, 0);
-  expect(narrow.detailScrollable).toBe(true);
-  expect(narrow.galleryScrollable).toBe(false);
-  expect(narrow.mainScrollportCount).toBe(1);
-  expect(narrow.bodyOverflowY).toBe('hidden');
-  expect(narrow.detailBorderLeftWidth).toBe('0px');
-
-  await page.setViewportSize({ width: 1920, height: 1400 });
-  await expect.poll(async () => (await measureDetailLayout()).galleryDisplay).toBe('block');
-  // Revealing the gallery can trigger its next IntersectionObserver batch.
-  // Measure the settled scroll area, not only the first visible CSS frame.
-  await expect.poll(async () => (await measureDetailLayout()).galleryScrollable).toBe(true);
-  const wide = await measureDetailLayout();
-  expect(wide.content.width).toBeGreaterThanOrEqual(1024);
-  expect(wide.gallery.width).toBeGreaterThan(0);
-  expect(wide.detail.width).toBeGreaterThanOrEqual(420);
-  expect(Math.abs(wide.gallery.right - wide.detail.left)).toBeLessThanOrEqual(1);
-  expect(wide.gallery.left).toBeCloseTo(wide.split.left, 0);
-  expect(wide.detail.right).toBeCloseTo(wide.split.right, 0);
-  expect(wide.detailScrollable).toBe(true);
-  expect(wide.galleryScrollable).toBe(true);
-  expect(wide.mainScrollportCount).toBe(2);
-  expect(wide.bodyOverflowY).toBe('hidden');
-  expect(wide.detailBorderLeftWidth).not.toBe('0px');
-
-  const independentScroll = await page.evaluate(() => {
-    const gallery = document.querySelector<HTMLElement>('[data-testid="template-browser-gallery-scroll"]')!;
-    const detail = document.querySelector<HTMLElement>('[data-testid^="template-detail-"]')!;
-    gallery.scrollTop = 0;
-    detail.scrollTop = 120;
-    return { detail: detail.scrollTop, gallery: gallery.scrollTop };
-  });
-  expect(independentScroll.detail).toBeGreaterThan(0);
-  expect(independentScroll.gallery).toBe(0);
+    expect(measured).toMatchObject({
+      body: 'hidden',
+      container: 'inline-size',
+      fullWidth: true,
+      visible: true,
+      buttons: 0,
+      stacked: width === 740,
+      adjacent: width !== 740,
+    });
+    expect(measured.scroll).toBeGreaterThan(0);
+    expect(measured.overflow).toBeLessThanOrEqual(1);
+    if (width > 740) expect(measured.drift).toBe(0);
+  }
+  await detail.getByRole('button', { name: 'Back to templates' }).click();
+  await expect(gallery).toBeVisible();
+  await expect(header).toBeVisible();
 });
 
 test('template browser attaches catalog infinite scroll when the dialog portal first mounts', async ({ page }) => {
@@ -15490,6 +15469,13 @@ test('normal New T2I discovers declared evaluation models in Auto without changi
   // The user's explicit memory choice does not rewrite required loader controls.
   const autoOffload = selectedSetup.getByRole('switch', { name: 'Enable Auto Offload', exact: true });
   await expect(autoOffload).toBeChecked();
+  await expect
+    .poll(async () => {
+      const bounds = await selectedSetup.boundingBox();
+      const rail = await page.getByRole('navigation', { name: 'Libraries' }).boundingBox();
+      return !!bounds && !!rail && bounds.x >= rail.x + rail.width - 1;
+    })
+    .toBe(true);
   await autoOffload.click();
   await expect(autoOffload).not.toBeChecked();
   await selectedSetup.getByLabel('Offload Mode', { exact: true }).click();

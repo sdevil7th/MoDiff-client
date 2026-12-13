@@ -51,6 +51,8 @@ test('every insertable Diffusers catalog cluster retains its complete expanded D
   // First navigation includes the cold Vite transform of the complete catalog.
   await page.goto('/', { waitUntil: 'domcontentloaded', timeout: 90_000 });
   await waitForHydratedWorkspace(page);
+  const launcher = page.getByTestId('task-launcher');
+  if (await launcher.isVisible()) await launcher.getByLabel('Close').click();
   const profiler = process.env.MODIFF_CATALOG_PROFILE === '1' ? await page.context().newCDPSession(page) : null;
   if (profiler) {
     await profiler.send('Profiler.enable');
@@ -100,6 +102,7 @@ test('every insertable Diffusers catalog cluster retains its complete expanded D
       await waitForHydratedWorkspace(page);
       await page.keyboard.press('Escape');
       await page.getByTestId('workflow-tab-new').click();
+      await launcher.getByRole('button', { name: 'Empty workflow', exact: true }).click();
       if (await advanced.isVisible().catch(() => false)) await advanced.click();
       const tabId = await page
         .locator('[role="tab"][aria-selected="true"][data-testid^="workflow-tab-"]')
@@ -112,8 +115,9 @@ test('every insertable Diffusers catalog cluster retains its complete expanded D
           .catch(() => false))
       )
         await page.getByTestId('left-tab-nodes').click();
+      await page.getByRole('checkbox', { name: 'Show implementation nodes', exact: true }).check();
       await page.getByLabel('Search nodes').fill(entry.label);
-      const group = page.getByTestId('node-group-Diffusers-Cluster-Nodes');
+      const group = page.getByTestId('node-group-Diffusers-Blocks');
       const groupButton = group.getByRole('button').first();
       if ((await groupButton.getAttribute('aria-expanded')) !== 'true') await groupButton.click();
       const row = page.getByTestId(`hugging-face-node-row-${slug}`);

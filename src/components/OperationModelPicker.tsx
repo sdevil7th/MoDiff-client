@@ -1,6 +1,8 @@
 import { ChevronsUpDown, RotateCcw } from 'lucide-react';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { useFlowStore, type CustomNodeType } from '../stores/useFlowStore';
+import { useSettingsStore } from '../stores/useSettingsStore';
+import { visualOperationStageKind } from '../workflow/visualOperationGroupProjection';
 import { useNodesStore } from '../stores/useNodeStore';
 import { layoutReferenceContext } from '../studio/layoutReferenceContext';
 import {
@@ -165,6 +167,29 @@ export default function OperationModelPicker({
       candidate.signature,
       candidate.restoreDefaults ? 'Restore model defaults' : 'Change model',
     );
+    // A model replacement may move or recreate Model Setup. Keep the
+    // changed card reachable without changing the selection or layout.
+    if (workflow && !candidate.restoreDefaults) {
+      const owner = node.data.blockProjectionOwnerId ?? node.id;
+      const live = useFlowStore.getState().nodes.filter((n) => !n.hidden && !n.parentId);
+      const owners = live.filter(
+        (n) => n.data.blockInstanceV2 && visualOperationStageKind(n.data.blockInstanceV2) === 'setup',
+      );
+      const target =
+        live.find((n) => n.id === (candidate.plan.replacements[owner] ?? owner)) ??
+        (node.data.blockProjectionOwnerId && owners.length === 1 ? owners[0] : undefined);
+      if (target) {
+        const now = Date.now();
+        useSettingsStore.getState().setWorkflowFocusRequest({
+          workflowTabId: workflow,
+          nodeId: target.id,
+          requestId: now,
+          requestedAt: now,
+          templateSource: true,
+          viewportOnly: true,
+        });
+      }
+    }
     useStudioStore.getState().saveActiveWorkflowTab(true);
     if (!candidate.restoreDefaults && candidate.choice.profileId)
       rememberTaskModel(candidate.choice.task, candidate.choice.profileId);
