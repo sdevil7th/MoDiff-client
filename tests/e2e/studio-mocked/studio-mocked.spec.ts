@@ -37936,7 +37936,11 @@ test('full image template cards, details, artifact search and Model Manager focu
     await expect(artwork).toHaveAttribute('src', new RegExp(`/template-gallery/${id}\\.webp$`));
     await expect.poll(() => artwork.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1);
     await card.getByTestId(`template-browser-use-${id}`).click();
-    await expect(browser.getByText(`${label} · Text to image`, { exact: true })).toHaveCount(2);
+    const detail = browser.getByTestId(`template-detail-${id}`);
+    await expect(detail.getByText(`${label} · Text to image`, { exact: true })).toBeVisible();
+    await detail.getByRole('button', { name: 'Back to templates', exact: true }).click();
+    await expect(browser.getByTestId('template-browser-search')).toHaveValue(repo);
+    await expect(card.getByTestId(`template-browser-use-${id}`)).toBeFocused();
   }
   await page.getByTestId('template-card-readiness-flux2_dev_text_to_image').click();
   const manager = page.getByTestId('model-manager-dialog');
