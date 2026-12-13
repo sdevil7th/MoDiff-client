@@ -1,3 +1,5 @@
+import { importedAssetsFromFiles } from '../studio/importMediaFiles';
+import { mediaAcceptString } from '../studio/mediaImport';
 import { useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
 import { enqueueSnackbar } from '../ui/snackbar';
 import {
@@ -210,6 +212,22 @@ export default function OutputGalleryPanel({ modalView = false }: { modalView?: 
   const [filter, setFilter] = useState('all');
   const [view, setView] = useState<GalleryView>('grid');
   const [selectedOutputIds, setSelectedOutputIds] = useState<string[]>([]);
+  const mediaInputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const importMedia = async (files: FileList | null) => {
+    if (!files?.length || uploading) return;
+    setUploading(true);
+    try {
+      const assets = await importedAssetsFromFiles(files);
+      if (!assets.length) throw new Error('Choose an image, video or audio file.');
+      useStudioStore.getState().addImportedAssets(assets);
+      setAssetKind('imported');
+    } catch (error) {
+      enqueueSnackbar(error instanceof Error ? error.message : 'Could not import media.', { variant: 'error' });
+    } finally {
+      setUploading(false);
+    }
+  };
   const importInputRef = useRef<HTMLInputElement>(null);
   const outputs = useStudioStore((state) => state.outputs);
   const modelDescriptors = useNodesStore((state) => state.workflowModelDescriptors);
@@ -397,7 +415,37 @@ export default function OutputGalleryPanel({ modalView = false }: { modalView?: 
           </GalleryIconButton>
           {importButton}
         </div>
-        <p className="text-xs text-modiff-subtle-text">Generated and imported media appear here.</p>
+        <div className="grid place-items-center gap-3 px-2 py-10 text-center">
+          <h3 className="text-lg font-semibold text-modiff-text">
+            {galleryBackendStatus === 'error' ? 'History unavailable' : 'Your media'}
+          </h3>
+          <p className="max-w-sm text-sm text-modiff-subtle-text">Generated and imported media appear here.</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <ModiffFileInput
+              ref={mediaInputRef}
+              multiple
+              accept={mediaAcceptString(['image', 'video', 'audio'])}
+              className="sr-only"
+              tabIndex={-1}
+              aria-label="Choose media files"
+              onChange={(event) => {
+                void importMedia(event.currentTarget.files);
+                event.currentTarget.value = '';
+              }}
+            />
+            <ModiffButton tone="primary" disabled={uploading} onClick={() => mediaInputRef.current?.click()}>
+              {uploading ? 'Importing…' : 'Import media'}
+            </ModiffButton>
+            <ModiffButton
+              onClick={() => {
+                setGalleryLibraryOpen(false);
+                useSettingsStore.getState().setTemplateBrowserOpen(true);
+              }}
+            >
+              Browse templates
+            </ModiffButton>
+          </div>
+        </div>
         {galleryBackendError && <p className="mt-1 text-xs text-modiff-red">{galleryBackendError}</p>}
       </section>
     );

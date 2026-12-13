@@ -423,3 +423,31 @@ test('connected stages choose from the origin port, preserve saved actions and a
   );
   assert.deepEqual(stageWireChoices(makeGraph('export', 'model'), wire, catalog, defs).choices, []);
 });
+
+test('projected delivery is named by its actual consumers and preserves authored titles', async () => {
+  const { nodeFieldDisplayLabel } = await server.ssrLoadModule('/src/workflow/nodePresentation.ts');
+  for (const stage of catalog.stages.filter((s) => ['preview', 'export'].includes(s.id))) {
+    for (const mode of stage.modes.filter((m) => !m.awaitWire)) {
+      const member = { data: registry[mode.node] };
+      const data = {
+        label: 'Image Output',
+        blockInstanceV2: {
+          definitionSnapshot: { source: { kind: 'user', provider: 'modiff.visual-stages.v1/output' } },
+          effectiveGraph: { nodes: [member] },
+          effectiveInterface: { boundary: { inputs: [{ valueType: 'image' }] } },
+        },
+      };
+      const before = structuredClone(data);
+      assert.equal(api.visualNodeTitle(catalog, data), stage.label, mode.node);
+      assert.equal(api.visualNodeTitle(catalog, { ...data, label: 'Client draft' }), 'Client draft');
+      assert.deepEqual(data, before);
+      data.blockInstanceV2.effectiveGraph.nodes.push({ data: registry['modules.Video.ExportWithAudio'] });
+      assert.equal(api.visualNodeTitle(catalog, data), 'Export');
+    }
+  }
+  assert.equal(
+    nodeFieldDisplayLabel('modules.ModularDiffusers.ModelsLoader', 'reviewed_variant', 'Model'),
+    'Checkpoint variant',
+  );
+  assert.equal(nodeFieldDisplayLabel('custom.Work', 'reviewed_variant', 'Model'), 'Model');
+});

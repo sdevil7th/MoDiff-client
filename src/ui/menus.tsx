@@ -45,7 +45,7 @@ export function ModiffMenuSurface({
       portal={portal}
       modal={modal}
       className={cx(
-        'mt-1 min-w-44 rounded-modiff-panel border border-modiff-border-subtle bg-modiff-surface p-1 font-sans text-modiff-control text-modiff-text shadow-modiff-panel outline-none',
+        'mt-1 max-h-[min(80dvh,36rem)] min-w-44 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain [overflow-wrap:anywhere] rounded-modiff-panel border border-modiff-border-subtle bg-modiff-surface p-1 font-sans text-modiff-control text-modiff-text shadow-modiff-panel outline-none',
         layer === 'graph' ? 'z-[110]' : 'z-[100]',
         className,
       )}

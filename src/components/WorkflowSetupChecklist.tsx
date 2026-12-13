@@ -6,7 +6,7 @@ import { useSettingsStore } from '../stores/useSettingsStore';
 import { inspectWorkflowSetup, workflowSetupArtifacts, workflowSetupDownload } from '../studio/workflowSetup';
 import { isHfDownloadActive, formatDownloadBytes } from '../studio/modelInstall';
 import { formatRequestError } from '../utils/requestJson';
-import { ModiffButton, ModiffSelect, enqueueSnackbar } from '../ui';
+import { ModiffDisclosure, ModiffButton, ModiffSelect, enqueueSnackbar } from '../ui';
 import type { StudioAutoResourceInstallTarget } from '../studio/autoResource';
 import { RuntimeEnvironmentCard } from './RuntimeEnvironmentCard';
 import RuntimeOptimizationsCard from './RuntimeOptimizationsCard';
@@ -77,6 +77,22 @@ export default function WorkflowSetupChecklist({
     ['transformers', 'peft'].every((name) => runtime.packages?.[name]?.available === true);
   const online =
     requests.runtime.status === 'success' && ['Online', 'Auto'].includes(runtime?.config?.hf_online_status ?? '');
+  const pending = artifacts.filter((item) => !item.status.runnable);
+  const nextStep = !hasGraph
+    ? 'Open a workflow to see what it needs.'
+    : !current || runtimeChecking
+      ? 'Checking this workflow…'
+      : current.error
+        ? 'Refresh the checklist to retry inspection.'
+        : !baseReady
+          ? 'Check the base installation below.'
+          : !indexesReady
+            ? 'Refresh model indexes before choosing files.'
+            : pending.length
+              ? `${pending.length} model ${pending.length === 1 ? 'file set needs' : 'file sets need'} attention. Review the model artifacts below.`
+              : !artifacts.length
+                ? 'Check model selections on the canvas. This scope has no fixed model files.'
+                : 'Model files found. Review runtime requirements before running.';
   const baseLibraries = ['transformers', 'peft']
     .map((name) => {
       const item = runtime?.packages?.[name];
@@ -90,6 +106,9 @@ export default function WorkflowSetupChecklist({
       data-testid="workflow-setup-checklist"
     >
       <h3 className="font-bold">Workflow setup checklist</h3>
+      <p className="text-sm font-semibold text-modiff-text" role="status">
+        {nextStep}
+      </p>
       <p className="text-xs text-modiff-subtle-text">
         Uses the same enabled execution scope as Run. Inspection installs nothing. Model fit, graph inputs and
         custom-code approval are checked separately at Run.
@@ -233,7 +252,9 @@ export default function WorkflowSetupChecklist({
             System prerequisites could not be verified. Refresh checklist status to try again.
           </p>
         ) : (
-          <RuntimeEnvironmentCard error={runtimeError} status={runtime} />
+          <ModiffDisclosure defaultOpen={!baseReady} label="System diagnostics">
+            <RuntimeEnvironmentCard error={runtimeError} status={runtime} />
+          </ModiffDisclosure>
         )}
       </div>
       <ModiffButton

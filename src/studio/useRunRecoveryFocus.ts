@@ -75,6 +75,26 @@ export function useRunRecoveryFocus<T extends HTMLElement = HTMLDivElement>(pane
     const focus = () => {
       if (finished) return;
       if (!runRecoveryOriginIsCurrent(request.origin)) return clear();
+      // Only the exact visible card may open an editor. An opaque Block or
+      // multiple possible owners falls back to the ordinary inspector.
+      if (target.kind === 'node' && target.picker) {
+        const matches = Array.from(
+          document.querySelectorAll<HTMLButtonElement>('.react-flow__node button[data-run-picker]'),
+        ).filter(
+          (button) =>
+            button.closest<HTMLElement>('.react-flow__node')?.dataset.id === target.nodeId &&
+            button.dataset.runPicker === target.picker &&
+            !button.disabled &&
+            button.getClientRects().length > 0 &&
+            (target.picker === 'model' || (target.fieldId && button.dataset.runField === target.fieldId)),
+        );
+        if (matches.length === 1) {
+          clear();
+          matches[0]!.focus({ preventScroll: true });
+          matches[0]!.click();
+          return;
+        }
+      }
       const element = findTarget(root, target);
       if (!element || element.getClientRects().length === 0) return;
       const control = element.matches('button,input,select,textarea,[tabindex]')

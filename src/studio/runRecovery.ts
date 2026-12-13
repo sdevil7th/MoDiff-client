@@ -13,7 +13,7 @@ export type RunRecoveryOrigin = {
 
 export type RunRecoveryFocusTarget =
   | { kind: 'studio'; fieldId: string }
-  | { kind: 'node'; nodeId: string; fieldId?: string }
+  | { kind: 'node'; nodeId: string; fieldId?: string; picker?: 'file' | 'model' }
   | { kind: 'runtime'; profileIds: string[] }
   | { kind: 'resources' };
 

@@ -8,6 +8,22 @@ import type { RunReadinessIssue } from './types';
 import { parseOperationContracts, type OperationContract } from '../workflow/operationContracts';
 import { connectionTypesAreCompatible } from '../theme/connectionTypeCompatibility';
 
+function mediaInputRole(node: CustomNodeType) {
+  const label = nodeDisplayLabel(node.data);
+  return (
+    (
+      {
+        'Load Image': 'source image',
+        'Source Image': 'source image',
+        'Load Mask': 'mask',
+        Mask: 'mask',
+        'Load Audio': 'audio',
+        'Load Video': 'video',
+      } as Record<string, string>
+    )[label] ?? label
+  );
+}
+
 function emptyPickerValue(value: unknown): boolean {
   if (value === undefined || value === null) return true;
   if (typeof value === 'string') return !value.trim();
@@ -70,6 +86,8 @@ export function inspectBlockMediaInputsV2(
         issues.push({
           id: `block-media-input-missing:${projectedId}:${binding.fieldOrPortId}`,
           code: 'block_media_input_missing',
+          missingInput: [projectedId, binding.fieldOrPortId],
+          inputAction: 'Choose ' + label,
           category: 'asset',
           severity: 'error',
           blocking: true,
@@ -99,6 +117,8 @@ export function inspectBlockMediaInputsV2(
     issues.push({
       id: `media-file-input-missing:${node.id}:${field}`,
       code: 'media_file_input_missing',
+      missingInput: [node.id, field],
+      inputAction: 'Choose ' + mediaInputRole(node),
       category: 'asset',
       severity: 'error',
       blocking: true,
@@ -173,6 +193,7 @@ export function inspectBlockMediaInputsV2(
       issues.push({
         id: `operation-media-input-missing:${node.id}:${port.name}`,
         code: 'operation_media_input_missing',
+        missingInput: [node.id, port.name],
         category: 'asset',
         severity: 'error',
         blocking: true,

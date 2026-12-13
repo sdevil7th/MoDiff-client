@@ -134,7 +134,11 @@ export default function OperationModelPicker({
       ),
     [support, models, cache, local, diagnostics, descriptors, hint.operation.task],
   );
-  const current = choices.find((c) => c.repo === value && c.pipeline === hint.operation.pipelineClass);
+  const profile = operationFieldValue(node.data.params.execution_profile_id);
+  const variant = operationFieldValue(node.data.params.reviewed_variant);
+  const effective = typeof variant === 'string' && variant.trim() ? variant.trim() : value;
+  const matching = choices.filter((c) => c.repo === effective && c.pipeline === hint.operation.pipelineClass);
+  const current = matching.find((c) => c.profileId === profile) ?? (matching.length === 1 ? matching[0] : undefined);
   const visible = choices.filter((c) => (!installed || c.cache?.runnable) && workflowModelMatchesQuery(c, query));
 
   useEffect(() => {
@@ -313,7 +317,7 @@ export default function OperationModelPicker({
     </section>
   ) : undefined;
 
-  const selectedName = current ? choiceLabel(current) : value || 'Choose model';
+  const selectedName = current ? choiceLabel(current) : effective || 'Choose model';
   return (
     <>
       <div
@@ -323,9 +327,10 @@ export default function OperationModelPicker({
       >
         <ModiffButton
           aria-label="Choose model"
+          data-run-picker="model"
           aria-haspopup="dialog"
           aria-description={selectedName}
-          className="min-h-12 min-w-0 flex-1 gap-2 border-hf-yellow/50 bg-modiff-panel text-left hover:border-hf-yellow"
+          className="!h-auto min-h-12 min-w-0 flex-1 py-2 gap-2 border-hf-yellow/50 bg-modiff-panel text-left hover:border-hf-yellow"
           align="left"
           disabled={disabled}
           onClick={() => setOpen(true)}
@@ -334,6 +339,11 @@ export default function OperationModelPicker({
           <span className="min-w-0 flex-1">
             <span className="block text-modiff-metadata font-semibold leading-none text-hf-yellow">Model</span>
             <span className="block truncate text-modiff-control font-semibold">{selectedName}</span>
+            {effective && effective.split('/').pop() !== selectedName && (
+              <span className="block truncate text-xs text-modiff-subtle-text" title={effective}>
+                {effective.split('/').pop()}
+              </span>
+            )}
           </span>
           <ChevronsUpDown size={16} aria-hidden="true" className="shrink-0 text-hf-yellow" />
         </ModiffButton>
@@ -363,8 +373,13 @@ export default function OperationModelPicker({
         <ModiffDialog open onClose={close} title="Choose model" panelClassName="max-w-3xl" footer={reviewFooter}>
           <div className="space-y-3">
             <p className="text-sm text-modiff-subtle-text">
-              {workflowTaskLabel(hint.operation.task ?? '')} · Current model: {current ? choiceLabel(current) : value}.
-              Select a model to review changes to its connected stages.
+              {effective ? (
+                <>
+                  Current model · <strong className="break-all">{effective}</strong>
+                </>
+              ) : (
+                <>Choose a model for {workflowTaskLabel(hint.operation.task ?? '')}</>
+              )}
             </p>
             {taskControls}
             {resourceMode !== 'expert' && choices.some((choice) => choice.evaluationOnly) ? (
@@ -385,6 +400,7 @@ export default function OperationModelPicker({
               </div>
             ) : null}
             <ModiffSearchInput
+              data-autofocus
               aria-label="Search compatible models"
               placeholder="Search by model or repository"
               value={query}
@@ -412,22 +428,24 @@ export default function OperationModelPicker({
                 >
                   <ModiffButton
                     aria-pressed={review?.choice.id === choice.id || (!review && current?.id === choice.id)}
-                    className="h-auto w-full rounded-none p-3"
+                    className="h-auto w-full flex-wrap gap-2 rounded-none p-3"
                     align="left"
                     disabled={busy || (choice.evaluationOnly && resourceMode !== 'expert')}
                     onClick={() => void choose(choice)}
                     tone={review?.choice.id === choice.id ? 'primary' : 'ghost'}
                   >
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-0 flex-1 basis-52">
                       <span className="block font-semibold">{choiceLabel(choice)}</span>
-                      <span className="block break-all text-xs text-modiff-subtle-text">{choice.repo}</span>
+                      <span className="block break-all text-sm text-modiff-subtle-text">{choice.repo}</span>
                     </span>
                     <span className="ml-auto flex shrink-0 flex-col items-end gap-1 text-xs text-modiff-subtle-text">
                       {choice.cache?.runnable ? (
                         <span className="rounded-modiff-compact bg-modiff-selected-surface px-2 py-1 text-hf-yellow">
                           Downloaded
                         </span>
-                      ) : null}
+                      ) : (
+                        <span>Setup needed</span>
+                      )}
                       <span>{choice.support.decomposition === 'stages' ? 'Editable nodes' : 'Whole pipeline'}</span>
                       {choice.evaluationOnly ? (
                         <span>
@@ -469,7 +487,19 @@ export default function OperationModelPicker({
                   ) : null}
                 </div>
               ))}
-              {!visible.length ? <p role="status">No compatible models match these filters.</p> : null}
+              {!visible.length ? (
+                <div role="status" className="grid justify-items-start gap-2">
+                  <p>No compatible models match these filters.</p>
+                  <ModiffButton
+                    onClick={() => {
+                      setInstalled(false);
+                      setQuery('');
+                    }}
+                  >
+                    Clear filters
+                  </ModiffButton>
+                </div>
+              ) : null}
             </div>
           </div>
         </ModiffDialog>

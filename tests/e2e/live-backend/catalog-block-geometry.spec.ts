@@ -48,7 +48,8 @@ test('every insertable Diffusers catalog cluster retains its complete expanded D
     sessionStorage.clear();
     sessionStorage.setItem('catalog-geometry-initialized', 'true');
   });
-  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  // First navigation includes the cold Vite transform of the complete catalog.
+  await page.goto('/', { waitUntil: 'domcontentloaded', timeout: 90_000 });
   await waitForHydratedWorkspace(page);
   const profiler = process.env.MODIFF_CATALOG_PROFILE === '1' ? await page.context().newCDPSession(page) : null;
   if (profiler) {

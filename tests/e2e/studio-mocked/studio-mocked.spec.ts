@@ -1829,7 +1829,7 @@ test('imported Redux stages rebuild model-owned wires when switching to FLUX 3',
   const setup = await publicFlux3FormatSetup(page);
   await setup.getByRole('button', { name: 'Choose model', exact: true }).click();
   const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
-  await expect(picker.getByText(/Current model:.*Redux/iu)).toBeVisible();
+  await expect(picker.getByText(/Current model.*Redux/iu)).toBeVisible();
   const destination = picker.getByRole('button').filter({
     has: page.getByText('black-forest-labs/flux-3-image-klein', { exact: true }),
   });
@@ -11374,6 +11374,7 @@ test('workflow setup checklist follows selected Run scope and preserves saved wo
     releaseRuntime();
   }
   await expect(baseEnvironment).toContainText('Verified');
+  await systemPrerequisites.getByRole('button', { name: 'System diagnostics' }).click();
   await expect(systemPrerequisites.getByTestId('runtime-environment-card')).toContainText('Ready');
   runtimeUnavailable = true;
   await root.getByRole('button', { name: 'Refresh checklist status', exact: true }).click();
@@ -12056,7 +12057,7 @@ test('delayed template previews show loading, approved artwork and honest privat
   await expect(detail.getByRole('img').first()).toHaveAttribute('src', /lumina2_larch_on_glacial_pond/u);
   await expect(detail).not.toContainText('Loading preview…');
 
-  await detail.getByRole('button', { name: 'Templates', exact: true }).click();
+  await detail.getByRole('button', { name: 'Back to templates', exact: true }).click();
   await page.getByTestId('template-browser-category-adapters').click();
   const privateCard = page.getByTestId('template-browser-card-flux_lora_ghibli_story');
   await expect(privateCard).toContainText('No approved preview for this recipe');
@@ -12314,7 +12315,7 @@ test('template browser keeps compact layouts, opens card details, and loads 12-c
       )}\n`,
     ).toMatchSnapshot(`template-browser-layout-${viewport.width}x${viewport.height}.json`);
 
-    await detail.getByRole('button', { name: 'Templates' }).click();
+    await detail.getByRole('button', { name: 'Back to templates' }).click();
   };
 
   await assertLayout({ width: 1280, height: 720 }, 12);
@@ -12326,7 +12327,10 @@ test('template browser keeps compact layouts, opens card details, and loads 12-c
   );
   await page.getByTestId(`template-browser-card-${clickSelectedCardId}`).click({ position: { x: 8, y: 8 } });
   await expect(page.getByTestId(`template-detail-${clickSelectedCardId}`)).toBeVisible();
-  await page.getByTestId(`template-detail-${clickSelectedCardId}`).getByRole('button', { name: 'Templates' }).click();
+  await page
+    .getByTestId(`template-detail-${clickSelectedCardId}`)
+    .getByRole('button', { name: 'Back to templates' })
+    .click();
 
   const firstBatchIds = await page
     .locator('[data-testid^="template-browser-card-"]')
@@ -14415,7 +14419,7 @@ test('approved retained examples show structured text and technical image compar
     'href',
     /\/template-gallery\/smollm2_rain_gauge\.json$/u,
   );
-  await textDetail.getByRole('button', { name: 'Templates', exact: true }).click();
+  await textDetail.getByRole('button', { name: 'Back to templates', exact: true }).click();
 
   await page.getByTestId('template-browser-category-all').click();
   await page.getByTestId('template-browser-search').fill('Synthetic Ramp');
@@ -14437,7 +14441,7 @@ test('approved retained examples show structured text and technical image compar
   });
   expect(visibleHint).toBe(true);
   await expect(depthDetail).toContainText('Depth accuracy remains unmeasured.');
-  await depthDetail.getByRole('button', { name: 'Templates', exact: true }).click();
+  await depthDetail.getByRole('button', { name: 'Back to templates', exact: true }).click();
 
   await page.getByTestId('template-browser-category-upscale').click();
   await page.getByTestId('template-browser-search').fill('Synthetic Gradient');
@@ -14581,7 +14585,7 @@ test('Whisper and LCM approved examples preserve their source requirements', asy
         expect(new URL(src!, FRONTEND_URL).pathname.endsWith('/' + galleryPath)).toBe(true);
       }
     }
-    await detail.getByRole('button', { name: 'Templates', exact: true }).click();
+    await detail.getByRole('button', { name: 'Back to templates', exact: true }).click();
   }
   expect(forbiddenRequests).toEqual([]);
 });
@@ -20910,7 +20914,7 @@ test('mocked Studio blocks missing models, marks loader red, and keeps local tab
   await expect(detailVideo).toHaveAttribute('controls', '');
   await page
     .getByTestId('template-detail-wan_vace_outpaint_reframe')
-    .getByRole('button', { name: 'Templates' })
+    .getByRole('button', { name: 'Back to templates' })
     .click();
   for (const [templateId, query] of [
     ['z_image_cinematic_contact_sheet', 'Cinematic Contact Sheet'],
@@ -20938,7 +20942,7 @@ test('mocked Studio blocks missing models, marks loader red, and keeps local tab
   );
   await page
     .getByTestId('template-detail-qwen_outpaint_aspect_template')
-    .getByRole('button', { name: 'Templates' })
+    .getByRole('button', { name: 'Back to templates' })
     .click();
   await templateSearch.fill('Quick Concept');
   await page.getByTestId('template-browser-use-z_image_quick_concept').click();
@@ -34617,7 +34621,7 @@ test('planning templates expose their notes without offering empty workflow crea
     await expect(detail.getByTestId(`template-browser-create-${id}`)).toBeDisabled();
     await expect(detail.getByTestId(`template-browser-create-${id}`)).toHaveText('Planning only');
     await expect(detail).toContainText('Planning template');
-    await detail.getByRole('button', { name: 'Templates', exact: true }).click();
+    await detail.getByRole('button', { name: 'Back to templates', exact: true }).click();
   }
   expect(await page.evaluate(() => window.__MODIFF_E2E__!.getState().studio.activeWorkflowTabId)).toBe(before);
 });

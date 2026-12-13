@@ -133,7 +133,8 @@ export function BlockOwnerChoices({
           node={pickerNode}
           actions={<VisualStageControls node={pickerNode} iconOnly />}
           value={(() => {
-            const value = loader.data.params.repo_id?.value ?? loader.data.params.model_id?.value;
+            const selector = loader.data.params.repo_id ?? loader.data.params.model_id;
+            const value = selector?.value ?? selector?.default;
             return typeof value === 'string'
               ? value
               : value && typeof value === 'object' && 'value' in value

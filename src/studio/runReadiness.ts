@@ -1,4 +1,5 @@
 import { hasAncillaryExecutionClaim, type PreparedExecutionScope } from '../workflow/prepareExecutionScope';
+import { orderedRunIssues } from './runIssuePresentation';
 import { inspectRequiredGraphInputs } from './requiredGraphInputs';
 import {
   selectedNodeWeightFormatArtifact,
@@ -801,7 +802,9 @@ export function getStudioMpsCompatibilityIssue(form: StudioFormState) {
 
 function getModelRepoFromNode(node: ReturnType<typeof useFlowStore.getState>['nodes'][number]) {
   const params = node.data.params || {};
-  const repoParam = params.reviewed_variant ?? params.repo_id ?? params.model_id;
+  const variant = repoValueFromParam(params.reviewed_variant?.value ?? params.reviewed_variant?.default);
+  if (variant.trim()) return variant;
+  const repoParam = params.repo_id ?? params.model_id;
   const value = repoParam?.value ?? repoParam?.default;
   return repoValueFromParam(value);
 }
@@ -919,7 +922,7 @@ function collectGraphModelIssues(graph = executableFlowGraph()): RunReadinessIss
         nodeId: node.id,
         nodeLabel: node.data.label || node.data.action,
         value: loaderRepo,
-        paramKey: node.data.params?.reviewed_variant ? 'reviewed_variant' : 'repo_id',
+        paramKey: repoValueFromParam(node.data.params?.reviewed_variant?.value) ? 'reviewed_variant' : 'repo_id',
         ...(selectedFormat
           ? { revision: selectedFormat.selection.revision, downloadFiles: [...selectedFormat.selection.downloadFiles] }
           : {}),
@@ -1369,13 +1372,15 @@ export function inspectCurrentGraph(): GraphInspectionSummary {
   );
   const issues = [
     ...collectUserBlockCompositionIssues(),
-    ...collectGraphStructureIssues(executionGraph),
-    ...inspectBlockMediaInputsV2(
-      visibleGraph.nodes,
-      executionGraph,
-      useNodesStore.getState().operationContracts,
-      useNodesStore.getState().nodesRegistry,
-    ),
+    ...orderedRunIssues([
+      ...collectGraphStructureIssues(executionGraph),
+      ...inspectBlockMediaInputsV2(
+        visibleGraph.nodes,
+        executionGraph,
+        useNodesStore.getState().operationContracts,
+        useNodesStore.getState().nodesRegistry,
+      ),
+    ]),
     ...collectGraphModelIssues(executionGraph),
     ...collectGraphDeviceOffloadIssues(executionGraph),
   ];
@@ -2029,9 +2034,8 @@ export function collectRunReadinessIssues(options: {
         category: 'hardware_fit',
         severity: 'info',
         blocking: false,
-        message: 'Graph validation does not establish Auto resource readiness.',
-        details:
-          'Run checks the exact workflow resource plan before submitting. Open Resources → Check Auto execution plan to inspect it now. Installed files alone do not qualify a recipe.',
+        message: 'Auto checks memory before running.',
+        details: 'For an estimate now, open Resources → Check Auto execution plan.',
       }),
     );
   }
@@ -2202,12 +2206,7 @@ export function collectRunReadinessIssues(options: {
     failure?.nodeId ? runtimeProgressTarget(flow.nodes, failure.nodeId, failure.nodeName) : null,
   );
   if (runtimeIssue) issues.push(runtimeIssue);
-  const unique = new Map<string, RunReadinessIssue>();
-  issues.forEach((item) => {
-    const key = `${item.nodeId ?? ''}:${item.repoId ?? ''}:${item.modelPath ?? ''}:${item.message}`;
-    if (!unique.has(key)) unique.set(key, item);
-  });
-  const collected = Array.from(unique.values());
+  const collected = orderedRunIssues(issues);
   if (studioState.form.resourceMode !== 'expert') return collected;
 
   // Expert/manual mode is intentionally diagnostic: policy, artifact,
@@ -2224,21 +2223,24 @@ export function collectRunReadinessIssues(options: {
     'block_media_input_missing',
     'operation_media_input_missing',
     'required_graph_input_missing',
+    'required_model_missing',
     'media_file_input_missing',
   ]);
-  return collected.map((item) => {
-    if (!item.blocking || hardSubmissionBlocks.has(item.code ?? '') || item.code?.startsWith('user_block_')) {
-      return item;
-    }
-    const manualModeDetails =
-      'Manual mode will submit this graph without managed Auto authority and report the backend/runtime result.';
-    return {
-      ...item,
-      severity: 'warning' as const,
-      blocking: false,
-      details: item.details ? `${item.details} ${manualModeDetails}` : manualModeDetails,
-    };
-  });
+  return orderedRunIssues(
+    collected.map((item) => {
+      if (!item.blocking || hardSubmissionBlocks.has(item.code ?? '') || item.code?.startsWith('user_block_')) {
+        return item;
+      }
+      const manualModeDetails =
+        'Manual mode will submit this graph without managed Auto authority and report the backend/runtime result.';
+      return {
+        ...item,
+        severity: 'warning' as const,
+        blocking: false,
+        details: item.details ? `${item.details} ${manualModeDetails}` : manualModeDetails,
+      };
+    }),
+  );
 }
 
 export function applyRunReadinessToGraph(issues: RunReadinessIssue[]) {

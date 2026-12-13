@@ -757,7 +757,8 @@ function TopBar() {
             <ChevronDown size={14} aria-hidden="true" />
           </ModiffButton>
         </ModiffMenuTrigger>
-        <ModiffMenuSurface anchor="bottom start" className="min-w-52" data-testid="topbar-export-menu">
+        <ModiffMenuSurface anchor="bottom start" className="min-w-52 max-w-xs" data-testid="topbar-export-menu">
+          <p className="px-3 py-2 text-xs font-semibold text-modiff-subtle-text">Workflow and result packages</p>
           <ModiffMenuAction
             onClick={handleWorkflowPackageExportClick}
             data-testid="topbar-export-workflow-package"
@@ -778,6 +779,12 @@ function TopBar() {
           >
             Latest output package
           </ModiffMenuAction>
+          <ModiffMenuSeparator />
+          <p className="px-3 py-2 text-xs leading-5 text-modiff-subtle-text">
+            {latestWorkflowOutput
+              ? 'Find saved media in Gallery.'
+              : 'No result yet. Connect an Export stage to write media, or open Gallery for existing files.'}
+          </p>
           <ModiffMenuAction
             onClick={handleOpenGalleryClick}
             data-testid="topbar-export-open-gallery"
@@ -787,6 +794,7 @@ function TopBar() {
           </ModiffMenuAction>
           <>
             <ModiffMenuSeparator />
+            <p className="px-3 py-2 text-xs font-semibold text-modiff-subtle-text">Graph files and services</p>
             <ModiffMenuAction
               onClick={handleRawWorkflowExportClick}
               data-testid="topbar-export-raw-workflow"

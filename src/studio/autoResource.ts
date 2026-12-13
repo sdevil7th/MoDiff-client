@@ -642,7 +642,11 @@ function candidateRepo(candidate: StudioAutoResourceCandidate | null | undefined
 }
 
 export function selectedHubRepo(node: FlowGraphNode) {
-  const raw = (node.data.params.reviewed_variant ?? node.data.params.model_id ?? node.data.params.repo_id)?.value;
+  const variant = node.data.params.reviewed_variant?.value;
+  const raw =
+    typeof variant === 'string' && variant.trim()
+      ? variant
+      : (node.data.params.model_id ?? node.data.params.repo_id)?.value;
   if (typeof raw === 'string') return raw.trim();
   return raw &&
     typeof raw === 'object' &&

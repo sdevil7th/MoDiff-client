@@ -329,7 +329,7 @@ const projectedStages: Partial<Record<VisualOperationGroup, string>> = {
   setup: 'model-setup',
   inputs: 'encode-inputs',
   imageInput: 'media-input',
-  output: 'export',
+
   composite: 'composite',
   references: 'references',
   mask: 'prepare-mask',
@@ -354,6 +354,18 @@ export function visualNodeTitle(catalog: VisualCatalog | null, node: NodeData, r
     if (!kind || visualStageHasNestedStructure(instance)) return original;
     const media = visualOperationGroupMedia({ data: node });
     if (original !== visualStagePresentation(kind, media).label) return original;
+    if (kind === 'output') {
+      // A playback file and a batch-selection output aren't exports. A writer
+      // may include its own preview, so inspect all actual members, in order of effect.
+      const members = new Set(
+        instance.effectiveGraph.nodes.map(({ data }) => `${String(data.module)}.${String(data.action)}`),
+      );
+      for (const id of ['export', 'preview']) {
+        const stage = catalog.stages.find((s) => s.id === id);
+        if (stage?.modes.some((mode) => !mode.awaitWire && members.has(mode.node))) return stage.label;
+      }
+      return original;
+    }
     if (kind === 'videoInput') {
       const loaders = instance.effectiveGraph.nodes.filter(
         ({ data }) => data.module === 'modules.Video' && data.action === 'Load',

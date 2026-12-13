@@ -1,3 +1,4 @@
+import { inputAction, orderedRunIssues } from '../studio/runIssuePresentation';
 import { enqueueSnackbar } from '../ui/snackbar';
 import { useState, type MouseEvent, type ReactNode } from 'react';
 import { Download, Eraser, FolderOpen, Gauge, RefreshCw, Search, Settings } from 'lucide-react';
@@ -319,18 +320,24 @@ export default function RunIssuesDialog() {
             The workflow changed. Close this dialog and check the current Run issues again.
           </p>
         )}
-        {issues.map((item) => (
+        {orderedRunIssues(issues).map((item) => (
           <IssueCard
             key={item.id}
             tone={issueTone(item.severity)}
             title={item.message}
             meta={
-              item.blocking ? 'Required before this run can start.' : 'This run can continue, but the setting is risky.'
+              item.missingInput
+                ? undefined
+                : item.blocking
+                  ? 'Required before this run can start.'
+                  : item.severity === 'info'
+                    ? 'For information'
+                    : 'Review this setting before running.'
             }
             testId={`run-issue-${item.id}`}
           >
             <div className="grid min-w-0 gap-2">
-              {item.details && <p className="whitespace-pre-wrap break-words">{item.details}</p>}
+              {item.details && !inputAction(item) && <p className="whitespace-pre-wrap break-words">{item.details}</p>}
             </div>
             <div className="mt-3 flex flex-wrap gap-2" onClickCapture={guardIssueAction}>
               {item.action === 'edit_studio_field' && item.fieldId && (
@@ -389,6 +396,23 @@ export default function RunIssuesDialog() {
               {item.action === 'select_image' && (
                 <ModiffButton icon={<FolderOpen size={15} />} disabled={!issueScopeCurrent} onClick={openStudio}>
                   Open Studio inputs
+                </ModiffButton>
+              )}
+              {item.action === 'inspect_node' && item.nodeId && inputAction(item) && (
+                <ModiffButton
+                  tone="primary"
+                  disabled={!issueScopeCurrent}
+                  onClick={() => {
+                    inspectNode(item.nodeId, 'issues');
+                    focusIssueTarget({
+                      kind: 'node',
+                      nodeId: item.nodeId!,
+                      fieldId: item.fieldId,
+                      picker: item.code === 'required_model_missing' ? 'model' : 'file',
+                    });
+                  }}
+                >
+                  {inputAction(item)}
                 </ModiffButton>
               )}
               {item.action === 'inspect_node' && (
@@ -625,7 +649,7 @@ function RunModal({
       title={title}
       footer={footer}
       panelClassName="max-w-xl"
-      bodyClassName="min-h-0"
+      bodyClassName="min-h-0 space-y-3"
       testId={testId}
     >
       {children}

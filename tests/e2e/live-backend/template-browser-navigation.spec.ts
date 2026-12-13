@@ -16,12 +16,26 @@ for (const width of [390, 1440]) {
     await expect(details).toHaveText('Details');
     await details.click();
     const panel = browser.getByTestId('template-detail-flux_control_canny');
-    const back = panel.getByRole('button', { name: 'Templates', exact: true });
+    const back = panel.getByRole('button', { name: 'Back to templates', exact: true });
     await expect(back).toBeFocused();
+    await expect(browser.getByTestId('template-browser-header')).toBeHidden();
+    await expect(browser.getByTestId('template-browser-gallery-scroll')).toBeHidden();
+    await expect(panel.getByTestId('template-browser-create-flux_control_canny')).toBeVisible();
+    if (width >= 1280 && process.env.MODIFF_INSTALLED_TEMPLATE_GALLERY === '1') {
+      const slider = panel.getByRole('slider');
+      await expect(slider).toBeVisible();
+      await slider.focus();
+      const position = (await slider.getAttribute('aria-valuenow')) ?? (await slider.inputValue());
+      await slider.press('ArrowRight');
+      await expect
+        .poll(async () => (await slider.getAttribute('aria-valuenow')) ?? (await slider.inputValue()))
+        .not.toBe(position);
+    }
     await back.press('Enter');
     await expect(details).toBeFocused();
     await details.press('Enter');
     await expect(panel).toBeVisible();
+    await back.click();
     const search = browser.getByRole('searchbox', { name: 'Search templates' });
     await search.fill('no-such-architecture-template-q42');
     await expect(panel).toHaveCount(0);

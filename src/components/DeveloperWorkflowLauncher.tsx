@@ -2,6 +2,9 @@ import { fixedImageWorkflowForm } from '../studio/workflowInference';
 import { ArrowUpRight } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useFlowStore } from '../stores/useFlowStore';
+import { visualOperationStageKind } from '../workflow/visualOperationGroupProjection';
+import { inspectCurrentGraph } from '../studio/runReadiness';
+import { isMediaSource } from '../studio/templateSourceFocus';
 import { useNodesStore } from '../stores/useNodeStore';
 import { isToolbarDialogOpen, useSettingsStore } from '../stores/useSettingsStore';
 import {
@@ -118,12 +121,33 @@ export default function DeveloperWorkflowLauncher({ embedded = false }: { embedd
         const { settleExampleWorkflowCanvas } = await import('../studio/exampleWorkflow');
         if (id !== useStudioStore.getState().activeWorkflowTabId || !(await settleExampleWorkflowCanvas())) return;
         useStudioStore.getState().renameWorkflowTab(id, workflowTaskLabel(task));
+        // This is a fresh draft only. Never change the viewport of a restored tab.
+        const live = useFlowStore.getState().nodes;
+        const blockers = inspectCurrentGraph().blockingIssues;
+        const needed =
+          blockers.find((issue) => issue.code === 'required_model_missing') ??
+          blockers.find((issue) => issue.missingInput);
+        const visible = live.filter((node) => !node.hidden && !node.parentId && !node.data.blockProjectionOwnerId);
+        const target =
+          visible.find((node) => node.id === needed?.nodeId) ??
+          visible.find(isMediaSource) ??
+          visible.find(
+            (node) =>
+              node.data.params?.prompt ||
+              (node.data.blockInstanceV2 && visualOperationStageKind(node.data.blockInstanceV2) === 'inputs'),
+          );
         const now = Date.now();
-        useSettingsStore
-          .getState()
-          .setWorkflowFocusRequest({ workflowTabId: id, nodeId: null, requestId: now, requestedAt: now });
+        useSettingsStore.getState().setWorkflowFocusRequest({
+          workflowTabId: id,
+          nodeId: target?.id ?? null,
+          templateSource: !!target,
+          requestId: now,
+          requestedAt: now,
+        });
       }
-      if (unbound) enqueueSnackbar(message, { variant: 'info', autoHideDuration: 8000 });
+      if (unbound && !inspectCurrentGraph().blockingIssues.some((item) => item.code === 'required_model_missing')) {
+        enqueueSnackbar(message, { variant: 'info', autoHideDuration: 8000 });
+      }
     } catch (e) {
       if (!controller.signal.aborted) setError(formatRequestError(e, 'Could not create this workflow.'));
     } finally {

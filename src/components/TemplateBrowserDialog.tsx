@@ -913,7 +913,7 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
         title={
           <span className="inline-flex items-center gap-2">
             <WandSparkles size={18} className="text-hf-yellow" />
-            Templates
+            {selectedTemplate ? 'Template details' : 'Templates'}
           </span>
         }
         panelClassName="!h-[92dvh] !w-[96vw] !max-h-[92dvh] !max-w-[96vw] sm:!w-[94vw] sm:!max-w-[94vw]"
@@ -924,8 +924,16 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
             <WorkflowEntryActions />
           </div>
         ) : null}
-        <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[190px_minmax(0,1fr)] lg:grid-rows-1">
-          <aside className="min-h-0 overflow-x-auto border-b border-modiff-border bg-modiff-bg p-2 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-3">
+        <div
+          className={cx(
+            'grid min-h-0 flex-1',
+            !selectedTemplate && 'grid-rows-[auto_minmax(0,1fr)] lg:grid-cols-[190px_minmax(0,1fr)] lg:grid-rows-1',
+          )}
+        >
+          <aside
+            hidden={!!selectedTemplate}
+            className="min-h-0 overflow-x-auto border-b border-modiff-border bg-modiff-bg p-2 lg:overflow-y-auto lg:border-b-0 lg:border-r lg:p-3"
+          >
             <div className="flex min-w-max gap-1 lg:grid lg:min-w-0" role="group" aria-label="Template categories">
               {visibleCategories.map((category) => {
                 const selected =
@@ -992,8 +1000,17 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
             </div>
           </aside>
 
-          <section className="@container grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] bg-modiff-surface">
-            <div className="border-b border-modiff-border bg-modiff-panel p-3" data-testid="template-browser-header">
+          <section
+            className={cx(
+              '@container grid min-h-0 min-w-0 bg-modiff-surface',
+              !selectedTemplate && 'grid-rows-[auto_minmax(0,1fr)]',
+            )}
+          >
+            <div
+              hidden={!!selectedTemplate}
+              className="border-b border-modiff-border bg-modiff-panel p-3"
+              data-testid="template-browser-header"
+            >
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                 <h1 className="hidden text-xl font-bold tracking-tight text-modiff-text sm:block">
                   {filter.category === 'recommended'
@@ -1085,15 +1102,10 @@ export default function TemplateBrowserDialog({ entry = false }: { entry?: boole
               </div>
             </div>
 
-            <div
-              className={cx(
-                'grid h-full min-h-0',
-                selectedTemplate && '@[1024px]:grid-cols-[minmax(0,1fr)_minmax(420px,28vw)]',
-              )}
-            >
+            <div className="grid h-full min-h-0 min-w-0">
               <div
                 ref={setGalleryScrollElement}
-                className={cx('@container min-h-0 overflow-y-auto p-3', selectedTemplate && 'hidden @[1024px]:block')}
+                className={cx('@container min-h-0 overflow-y-auto p-3', selectedTemplate && 'hidden')}
                 data-testid="template-browser-gallery-scroll"
               >
                 <div className="grid items-stretch gap-3 [grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr))]">
@@ -1573,10 +1585,10 @@ function TemplateRecipeDetail({
 
   return (
     <aside
-      className="min-h-0 overflow-y-auto bg-modiff-bg p-4 @[1024px]:border-l @[1024px]:border-modiff-border"
+      className="min-h-0 overflow-y-auto bg-modiff-bg p-3 sm:p-5 @[820px]:grid @[820px]:grid-cols-[minmax(0,1fr)_minmax(320px,34%)] @[820px]:grid-rows-[auto_minmax(0,1fr)] @[820px]:gap-x-5"
       data-testid={`template-detail-${template.id}`}
     >
-      <div className="mb-3 flex items-center justify-between gap-2">
+      <div className="mb-3 flex items-center justify-between gap-2 @[820px]:col-span-2">
         <ModiffButton
           ref={backButton}
           tone="ghost"
@@ -1585,11 +1597,25 @@ function TemplateRecipeDetail({
           title="Back to templates"
           onClick={onBack}
         >
-          Templates
+          Back to templates
         </ModiffButton>
       </div>
-
-      <div className="mt-4 grid gap-4">
+      <div className="mb-4 grid min-h-0 min-w-0 content-center overflow-auto rounded-lg bg-modiff-panel p-2 @[820px]:mb-0 @[820px]:h-full @[820px]:p-3">
+        {' '}
+        {afterPath || thumbnailPath ? (
+          <TemplateBrowserPreview
+            afterPath={afterPath}
+            beforePath={beforePath}
+            detail
+            mediaKind={template.outputKinds?.[0]}
+            slots={templateMediaSlots(template)}
+            thumbnailPath={thumbnailPath}
+          />
+        ) : (
+          <RecipePreviewPlaceholder status={previewStatus} />
+        )}
+      </div>{' '}
+      <div className="grid min-w-0 content-start gap-4 @[820px]:col-start-2 @[820px]:row-start-2 @[820px]:overflow-y-auto @[820px]:pr-2">
         <div>
           <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-modiff-border bg-modiff-panel px-2.5 py-1 text-xs font-semibold text-hf-yellow">
             <Layers3 size={12} />
@@ -1635,18 +1661,6 @@ function TemplateRecipeDetail({
             {createLabel}
           </ModiffButton>
         </div>
-        {afterPath || thumbnailPath ? (
-          <TemplateBrowserPreview
-            afterPath={afterPath}
-            beforePath={beforePath}
-            detail
-            mediaKind={template.outputKinds?.[0]}
-            slots={templateMediaSlots(template)}
-            thumbnailPath={thumbnailPath}
-          />
-        ) : (
-          <RecipePreviewPlaceholder status={previewStatus} />
-        )}
         {onOpenGenerator && (
           <ModiffButton disabled={disabled} onClick={onOpenGenerator}>
             Open original Wan and ACE-Step workflow
@@ -1861,7 +1875,14 @@ function TemplateBrowserPreview({
   }
 
   if (mediaKind === 'image' && beforePath && afterPath) {
-    return <ComparisonMedia afterPath={afterPath} beforePath={beforePath} detail={detail} />;
+    return (
+      <ComparisonMedia
+        key={JSON.stringify([beforePath, afterPath])}
+        afterPath={afterPath}
+        beforePath={beforePath}
+        detail={detail}
+      />
+    );
   }
 
   // A poster is honest browsing artwork, not current generation proof. When the
@@ -2010,6 +2031,8 @@ function ComparisonMedia({
   const [position, setPosition] = useState(50);
   const [dragging, setDragging] = useState(false);
   const comparisonRef = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState(false);
+
   const updateFromClientX = (element: HTMLElement, clientX: number) => {
     const bounds = element.getBoundingClientRect();
     if (bounds.width <= 0) return;
@@ -2017,6 +2040,22 @@ function ComparisonMedia({
     setPosition(Math.max(0, Math.min(100, nextPosition)));
   };
 
+  if (failed)
+    return (
+      <div
+        role="status"
+        className="grid aspect-video place-content-center justify-items-center gap-3 px-3 text-center text-sm text-modiff-subtle-text"
+      >
+        Comparison images unavailable
+        <ModiffButton
+          onClick={() => {
+            setFailed(false);
+          }}
+        >
+          Retry preview
+        </ModiffButton>
+      </div>
+    );
   return (
     <div className="relative aspect-video overflow-hidden rounded-modiff-panel border border-modiff-border bg-modiff-panel">
       <ImageCompareFrame
@@ -2027,9 +2066,7 @@ function ComparisonMedia({
         imageTo={afterPath}
         sliderPosition={position}
         onSliderPositionChange={setPosition}
-        onError={(event) => {
-          event.currentTarget.src = '/assets/modiff-icon-256.png';
-        }}
+        onError={() => setFailed(true)}
         onMouseDown={(event) => {
           setDragging(true);
           updateFromClientX(event.currentTarget, event.clientX);

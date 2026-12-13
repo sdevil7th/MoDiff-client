@@ -530,3 +530,57 @@ test('selected backend block contracts own required inputs; authored hints and c
     graph.edges = [];
   }
 });
+
+test('missing file reports join on the executable socket, never on a shared label or owner', async () => {
+  const { orderedRunIssues } = await server.ssrLoadModule('/src/studio/runIssuePresentation.ts');
+  const { inspectRequiredGraphInputs } = await server.ssrLoadModule('/src/studio/requiredGraphInputs.ts');
+  const f = fixture('');
+  f.instance.effectiveInterface.boundary.inputs = [];
+  f.instance.effectiveGraph.nodes = [{ nodeId: 'loadMask' }, { nodeId: 'other' }];
+  f.leaf.data.params.file.required = true;
+  f.graph.nodes.push({ ...structuredClone(f.leaf), id: projectionId('root', 'other') });
+  const generic = inspectRequiredGraphInputs(f.roots, f.graph, {});
+  const media = inspect(f.roots, f.graph);
+  const info = { id: 'preflight', message: 'Check at run', severity: 'info', blocking: false };
+  const warning = { id: 'warning', message: 'Check memory', severity: 'warning', blocking: false };
+  assert.equal(generic.length, 2);
+  assert.equal(media.length, 2);
+  const all = [info, ...generic, warning, ...media];
+  const joined = orderedRunIssues(all);
+  assert.deepEqual(
+    joined.map((x) => x.id),
+    [media[0].id, media[1].id, warning.id, info.id],
+  );
+  assert.equal(all[0], info);
+  f.leaf.data.params.file.value = ['sample.png'];
+  assert.equal(
+    orderedRunIssues([...inspectRequiredGraphInputs(f.roots, f.graph, {}), ...inspect(f.roots, f.graph)]).length,
+    1,
+  );
+});
+
+test('an unbound starter keeps its required model even with an optional registry selector', async () => {
+  const { inspectRequiredGraphInputs: check } = await server.ssrLoadModule('/src/studio/requiredGraphInputs.ts');
+  const param = { display: 'modelselect', type: 'str', required: true, value: { source: 'hub', value: '' } };
+  const loader = {
+    id: 'owner',
+    data: { module: 'modules.ModularDiffusers', action: 'ModelsLoader', params: { repo_id: param } },
+  };
+  const registry = { 'modules.ModularDiffusers.ModelsLoader': { params: { repo_id: { ...param, required: false } } } };
+  const supplier = {
+    id: 'supplier',
+    data: { module: 'test', action: 'Model', params: { model: { display: 'output', type: 'str' } } },
+  };
+  const graph = { nodes: [loader, supplier], edges: [] };
+  const issues = () => check(graph.nodes, graph, registry);
+  assert.equal(issues()[0]?.code, 'required_model_missing');
+  graph.edges.push({ source: 'supplier', target: 'owner', sourceHandle: 'model', targetHandle: 'repo_id' });
+  assert.deepEqual(issues(), []);
+  supplier.data.uiState = { disabled: true };
+  assert.equal(issues()[0]?.fieldId, 'repo_id');
+  param.value.value = 'publisher/checkpoint';
+  assert.deepEqual(issues(), []);
+  param.value.value = '';
+  param.required = false;
+  assert.deepEqual(issues(), []);
+});

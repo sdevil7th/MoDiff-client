@@ -269,6 +269,8 @@ export default function FileBrowserField(field: FieldProps) {
         </div>
         <GraphIconButton
           label="Open file browser"
+          data-run-picker="file"
+          data-run-field={props.fieldKey}
           size="dense"
           className="ml-1 shrink-0 hover:text-hf-yellow"
           disabled={props.disabled || uploadCount > 0}

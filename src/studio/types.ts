@@ -515,6 +515,9 @@ export type RunReadinessIssueAction =
   | 'inspect_node';
 
 export type RunReadinessIssue = {
+  /** Lowered identity is separate from the visible inspection target. */
+  missingInput?: readonly [nodeId: string, field: string];
+  inputAction?: string;
   id: string;
   code?: string;
   category: RunReadinessIssueCategory;

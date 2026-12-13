@@ -31,6 +31,7 @@ import {
 } from '../studio/graphBridge';
 import { StudioImageReferenceTray } from './StudioImageReferenceTray';
 import { StudioCommandPalette } from './StudioCommandPalette';
+import { WorkflowStages } from './WorkflowStages';
 import { StudioControlledWorkflows } from './StudioControlledWorkflows';
 import { StudioMaskEditor } from './StudioMaskEditor';
 import { StudioParameterExplainers } from './StudioParameterExplainers';
@@ -851,7 +852,11 @@ export default function StudioPanel() {
                       title={customGraphMode ? graphModel?.repo : undefined}
                       className="truncate text-base font-bold text-hf-yellow"
                     >
-                      {customGraphMode ? customGraphModelText : selectedModelName}
+                      {customGraphMode
+                        ? runReadiness.blockingIssues.some((item) => item.code === 'required_model_missing')
+                          ? 'Model needed'
+                          : customGraphModelText
+                        : selectedModelName}
                     </h3>
                     {!customGraphMode && (
                       <StudioIconButton title={selectedModelInfo}>
@@ -923,6 +928,14 @@ export default function StudioPanel() {
                 meta={runReadiness.primaryIssue?.message}
                 testId="studio-run-readiness"
                 onClick={runReadiness.issues.length > 0 ? handleReviewRunIssues : undefined}
+              />
+            )}
+            {!templateGraphPreparing && (
+              <WorkflowStages
+                key={`stages-${activeWorkflowTabId}`}
+                tab={activeWorkflowTabId}
+                nodes={graphNodes}
+                blockers={runReadiness.blockingIssues}
               />
             )}
             {inspectExactNode && graphNodes.length > 0 ? (

@@ -223,17 +223,17 @@ export function ModiffDialog({
   return (
     <Dialog open={dialogOpen} onClose={dismissible ? onClose : () => undefined} className="relative z-50">
       <DialogBackdrop className="fixed inset-0 bg-modiff-dialog-backdrop/70" />
-      <div className="fixed inset-0 flex items-center justify-center p-4">
+      <div className="fixed inset-0 flex items-center justify-center p-2 sm:p-4">
         <DialogPanel
           data-testid={testId}
           tabIndex={dismissible ? undefined : 0}
           className={cx(
-            'flex max-h-[90dvh] w-full flex-col overflow-hidden rounded-modiff-panel border border-modiff-border bg-modiff-surface shadow-modiff-node',
+            'flex max-h-[90dvh] min-w-0 w-full flex-col overflow-hidden rounded-modiff-panel border border-modiff-border bg-modiff-surface shadow-modiff-node',
             !hasPanelWidth && 'max-w-3xl',
             panelClassName,
           )}
         >
-          <header className="flex shrink-0 items-start justify-between gap-3 border-b border-modiff-border bg-modiff-panel px-4 py-3">
+          <header className="flex max-h-[28dvh] shrink-0 items-start overflow-y-auto overscroll-contain [overflow-wrap:anywhere] justify-between gap-3 border-b border-modiff-border bg-modiff-panel px-4 py-3">
             <div className="min-w-0 flex-1">
               <DialogTitle className="text-modiff-modal-title font-semibold text-modiff-text">{title}</DialogTitle>
               {description ? (
@@ -251,7 +251,7 @@ export function ModiffDialog({
             {children}
           </div>
           {footer ? (
-            <footer className="flex shrink-0 flex-wrap justify-end gap-2 border-t border-modiff-border bg-modiff-panel px-4 py-3">
+            <footer className="flex max-h-[32dvh] shrink-0 overflow-y-auto overscroll-contain flex-wrap justify-end gap-2 border-t border-modiff-border bg-modiff-panel px-4 py-3">
               {footer}
             </footer>
           ) : null}

@@ -41,12 +41,16 @@ export function inspectRequiredGraphInputs(
       // Like ordinary required sockets, an unannotated literal file editor is
       // mandatory on a normally validated node. Keep raw/immutable definitions
       // intact and respect explicit optionality and dynamic skip validation.
+      // The task starter can deliberately clear an otherwise optional picker.
+      // An installed registry default must not satisfy that explicit requirement.
+      const modelRequired = param.display === 'modelselect' && saved.required === true;
       const required =
-        requirements?.[field]?.required ??
-        blockRequirements?.get(field) ??
-        conditionalInputRequired(node, param, registry, graph.edges) ??
-        (param.display === 'filebrowser' &&
-          (saved.required ?? !(definition?.skipParamsCheck ?? node.data.skipParamsCheck)));
+        modelRequired ||
+        (requirements?.[field]?.required ??
+          blockRequirements?.get(field) ??
+          conditionalInputRequired(node, param, registry, graph.edges) ??
+          (param.display === 'filebrowser' &&
+            (saved.required ?? !(definition?.skipParamsCheck ?? node.data.skipParamsCheck))));
       if (
         !required ||
         param.disabled ||
@@ -91,18 +95,24 @@ export function inspectRequiredGraphInputs(
         : (owners.get(node.id) ?? runtimeProgressTarget(visible, node.id) ?? node.id);
       issues.push({
         id: `required-input:${node.id}:${field}`,
-        code: 'required_graph_input_missing',
+        code: param.display === 'modelselect' ? 'required_model_missing' : 'required_graph_input_missing',
+        missingInput: [node.id, field],
         category: 'graph',
         severity: 'error',
         blocking: true,
         action: 'inspect_node',
         nodeId: target,
         ...(target === node.id ? { fieldId: field } : {}),
-        message: `${nodeDisplayLabel(node.data)} needs ${saved.label || field} before running.`,
+        message:
+          param.display === 'modelselect'
+            ? 'Choose a model before running.'
+            : `${nodeDisplayLabel(node.data)} needs ${saved.label || field} before running.`,
         details:
-          param.display === 'filebrowser'
-            ? `Select the required media file in ${saved.label || field}. Expand the Block if the Load node is inside it.`
-            : `Connect an enabled compatible source to ${field}, or provide its declared value. Expand the Block to inspect the affected node.`,
+          param.display === 'modelselect'
+            ? 'Open the model picker on this stage or connect a compatible model source.'
+            : param.display === 'filebrowser'
+              ? `Select the required media file in ${saved.label || field}. Expand the Block if the Load node is inside it.`
+              : `Connect an enabled compatible source to ${field}, or provide its declared value. Expand the Block to inspect the affected node.`,
       });
     }
   }
