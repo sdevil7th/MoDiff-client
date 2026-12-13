@@ -154,6 +154,9 @@ async function inspect(page, mode) {
       .waitFor({ state: 'attached' });
   await card.getByRole('button', { name: 'Node help', exact: true }).waitFor();
   await page.waitForLoadState('networkidle');
+  // An earlier page-level idle event can predate a lazy field on this card.
+  // Comparing its placeholder with the mounted control would hide the real contract.
+  await expect(card.locator('[data-node-layout-pending]:visible')).toHaveCount(0, { timeout: 30000 });
   return card.evaluate((el) => {
     const controls = [...el.querySelectorAll('button,input:not([type="hidden"]),[role=switch],textarea,select')].filter(
       (x) => x.offsetWidth && x.offsetHeight,
