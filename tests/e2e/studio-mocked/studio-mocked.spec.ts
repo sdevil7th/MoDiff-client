@@ -38766,9 +38766,14 @@ test('Model Setup keeps model actions, runtime controls and long values legible 
   expect(geometry[0].right).toBeLessThanOrEqual(geometry[1].left);
   expect(geometry[1].right).toBeLessThanOrEqual(geometry[2].left);
   await expect(picker).toHaveAttribute('title', /FLUX/i);
-  const value = picker.locator('span.truncate');
-  await expect(value).toHaveCSS('text-overflow', 'ellipsis');
-  await expect(value).toHaveCSS('white-space', 'nowrap');
+  const value = picker.getByText(/FLUX\.1 dev \(Modular Diffusers\)/i);
+  const checkpoint = picker.locator('span[title]');
+  await expect(checkpoint).toHaveAttribute('title', /FLUX/i);
+  for (const line of [value, checkpoint]) {
+    await expect(line).toBeVisible();
+    await expect(line).toHaveCSS('text-overflow', 'ellipsis');
+    await expect(line).toHaveCSS('white-space', 'nowrap');
+  }
   expect(await picker.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
   const device = card
     .locator('[data-field-label]')
