@@ -25639,7 +25639,9 @@ test('previous video and audio renders open in-app without replacing the current
   await expect(mediaViewer).toBeVisible();
   await expect(mediaViewer.getByTestId('media-viewer-video')).toBeVisible();
   await expect(emptyVideo).toBeVisible();
-  await mediaViewer.getByRole('button', { name: 'Close media viewer' }).click();
+  const viewerDialog = page.getByRole('dialog').filter({ has: mediaViewer });
+  await expect(viewerDialog.getByRole('button', { name: /^Close/ })).toHaveCount(1);
+  await viewerDialog.getByRole('button', { name: 'Close media viewer' }).click();
   await expect(mediaViewer).toHaveCount(0);
   await videoStage.getByTitle(/frames from|Video from/).click();
   await expect(mediaViewer).toBeVisible();
@@ -40539,6 +40541,7 @@ test('mocked Gallery opens every ordered collection image before and after histo
       const button = preview.getByRole('button', { name: `Show image ${index}` });
       await expect(button).toBeInViewport({ ratio: 0.98 });
       await expect(button).toHaveAttribute('aria-current', 'true');
+      await expect(button).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
     };
     await activeThumbnail(1);
     await expect(preview.getByRole('button', { name: /^Close/ })).toHaveCount(1);

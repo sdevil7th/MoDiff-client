@@ -239,8 +239,8 @@ function LightboxDialog({ opener, onClose }: { opener: LightboxOpener; onClose: 
                 aria-label={`Show image ${index + 1}`}
                 onClick={() => setLbIndex(index)}
                 className={cx(
-                  'h-full max-w-full flex-none border-2 border-transparent p-0 first:ml-auto last:mr-auto',
-                  lbIndex === index && 'border-hf-yellow',
+                  'h-full max-w-full flex-none border-2 p-0 first:ml-auto last:mr-auto',
+                  lbIndex === index ? 'border-hf-yellow' : 'border-transparent',
                 )}
               >
                 <img

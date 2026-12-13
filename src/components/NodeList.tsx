@@ -820,8 +820,8 @@ export function HuggingFaceNodeGroups({
         key={section.id}
         data-testid={`node-group-${normalizedTestId(section.label)}`}
         className={cx(
-          'mb-1 rounded-modiff-compact border border-transparent transition-colors',
-          isOpen && 'border-modiff-border bg-modiff-surface-hover/40',
+          'mb-1 rounded-modiff-compact border transition-colors',
+          isOpen ? 'border-modiff-border bg-modiff-surface-hover/40' : 'border-transparent',
         )}
       >
         <TreeButtonRow
@@ -1081,8 +1081,8 @@ function NodeGroupList({
       <div
         data-testid="node-group-User-Nodes"
         className={cx(
-          'mb-1 rounded-modiff-compact border border-transparent transition-colors',
-          userBlocksOpen && 'border-modiff-border bg-modiff-surface-hover/40',
+          'mb-1 rounded-modiff-compact border transition-colors',
+          userBlocksOpen ? 'border-modiff-border bg-modiff-surface-hover/40' : 'border-transparent',
         )}
       >
         <TreeButtonRow
@@ -1161,8 +1161,8 @@ function NodeGroupList({
               key={group}
               data-testid={`node-group-${normalizedTestId(group)}`}
               className={cx(
-                'mb-1 rounded-modiff-compact border border-transparent transition-colors',
-                isOpen && 'border-modiff-border bg-modiff-surface-hover/40',
+                'mb-1 rounded-modiff-compact border transition-colors',
+                isOpen ? 'border-modiff-border bg-modiff-surface-hover/40' : 'border-transparent',
               )}
             >
               <TreeButtonRow
