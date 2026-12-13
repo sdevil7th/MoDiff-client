@@ -276,55 +276,61 @@ export default function OperationModelPicker({
   }
 
   const reviewFooter = review ? (
-    <section className="w-full space-y-2" aria-label="Review model selection" data-testid="model-selection-review">
-      <div>
-        <p className="font-semibold text-modiff-text">Review selection</p>
-        <p className="text-sm text-modiff-subtle-text">
-          Apply {choiceLabel(review.choice)} to this workflow, or keep the current model.
-        </p>
+    <section
+      className="flex max-h-[calc(52dvh-2rem)] w-full flex-col gap-2"
+      aria-label="Review model selection"
+      data-testid="model-selection-review"
+    >
+      <div className="min-h-0 space-y-2 overflow-y-auto overscroll-contain px-1">
+        <div>
+          <p className="font-semibold text-modiff-text">Review selection</p>
+          <p className="text-sm text-modiff-subtle-text">
+            Apply {choiceLabel(review.choice)} to this workflow, or keep the current model.
+          </p>
+        </div>
+        {review.plan.review.changes.length ? (
+          <ModiffDisclosure
+            label={`What will change (${review.plan.review.changes.length})`}
+            buttonClassName="px-0 py-1 text-sm"
+            panelClassName="pt-1"
+          >
+            <ul className="list-inside list-disc text-sm text-modiff-subtle-text">
+              {review.plan.review.changes.map((message, index) => (
+                <li key={index}>{message}</li>
+              ))}
+            </ul>
+          </ModiffDisclosure>
+        ) : null}
+        {review.plan.review.preserved.length ? (
+          <ModiffDisclosure
+            label={`Values and connections kept (${review.plan.review.preserved.length})`}
+            buttonClassName="px-0 py-1 text-sm"
+            panelClassName="pt-1"
+          >
+            <ul className="list-inside list-disc text-sm text-modiff-subtle-text">
+              {review.plan.review.preserved.map((message, index) => (
+                <li key={index}>{message}</li>
+              ))}
+            </ul>
+          </ModiffDisclosure>
+        ) : null}
+        {review.plan.review.attention.length ? (
+          <ModiffDisclosure
+            key={review.choice.id}
+            defaultOpen
+            label={`Needs attention (${review.plan.review.attention.length})`}
+            buttonClassName="px-0 py-1 text-sm"
+            panelClassName="pt-1"
+          >
+            <ul className="list-inside list-disc text-sm text-modiff-subtle-text">
+              {review.plan.review.attention.map((message, index) => (
+                <li key={index}>{message}</li>
+              ))}
+            </ul>
+          </ModiffDisclosure>
+        ) : null}
       </div>
-      {review.plan.review.changes.length ? (
-        <ModiffDisclosure
-          label={`What will change (${review.plan.review.changes.length})`}
-          buttonClassName="px-0 py-1 text-sm"
-          panelClassName="pt-1"
-        >
-          <ul className="list-inside list-disc text-sm text-modiff-subtle-text">
-            {review.plan.review.changes.map((message, index) => (
-              <li key={index}>{message}</li>
-            ))}
-          </ul>
-        </ModiffDisclosure>
-      ) : null}
-      {review.plan.review.preserved.length ? (
-        <ModiffDisclosure
-          label={`Values and connections kept (${review.plan.review.preserved.length})`}
-          buttonClassName="px-0 py-1 text-sm"
-          panelClassName="pt-1"
-        >
-          <ul className="list-inside list-disc text-sm text-modiff-subtle-text">
-            {review.plan.review.preserved.map((message, index) => (
-              <li key={index}>{message}</li>
-            ))}
-          </ul>
-        </ModiffDisclosure>
-      ) : null}
-      {review.plan.review.attention.length ? (
-        <ModiffDisclosure
-          key={review.choice.id}
-          defaultOpen
-          label={`Needs attention (${review.plan.review.attention.length})`}
-          buttonClassName="px-0 py-1 text-sm"
-          panelClassName="pt-1"
-        >
-          <ul className="list-inside list-disc text-sm text-modiff-subtle-text">
-            {review.plan.review.attention.map((message, index) => (
-              <li key={index}>{message}</li>
-            ))}
-          </ul>
-        </ModiffDisclosure>
-      ) : null}
-      <div className="flex flex-wrap justify-end gap-2">
+      <div className="flex shrink-0 flex-wrap justify-end gap-2">
         <ModiffButton onClick={() => setReview(null)}>Keep current model</ModiffButton>
         <ModiffButton
           tone="primary"
@@ -395,7 +401,13 @@ export default function OperationModelPicker({
         {actions}
       </div>
       {open ? (
-        <ModiffDialog open onClose={close} title="Choose model" panelClassName="max-w-3xl" footer={reviewFooter}>
+        <ModiffDialog
+          open
+          onClose={close}
+          title="Choose model"
+          panelClassName="max-w-3xl [&>footer]:max-h-[52dvh]"
+          footer={reviewFooter}
+        >
           <div className="space-y-3">
             <p className="text-sm text-modiff-subtle-text">
               {effective ? (

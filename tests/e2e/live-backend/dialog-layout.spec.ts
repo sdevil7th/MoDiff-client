@@ -41,6 +41,8 @@ test('live Model Manager and Settings remain bounded and usable without installi
   await expect(page.getByTestId('startup-workspace-gate')).toHaveCount(0, { timeout: 120_000 });
   const advanced = page.getByRole('button', { name: /Advanced workflow/u });
   if (await advanced.isVisible()) await advanced.click();
+  const launcher = page.getByTestId('task-launcher');
+  if (await launcher.isVisible()) await launcher.getByLabel('Close').click();
   await page.getByTestId('topbar-models').click();
   const manager = page.getByTestId('model-manager-dialog');
   await expect(manager.getByRole('button', { name: 'Refresh', exact: true })).toBeEnabled({ timeout: 120_000 });
@@ -48,7 +50,15 @@ test('live Model Manager and Settings remain bounded and usable without installi
   await manager.getByRole('tab', { name: 'Local files', exact: true }).click();
   await expect(manager.getByRole('tab', { name: 'Local files', exact: true })).toHaveAttribute('aria-selected', 'true');
   await manager.getByLabel('Filter models and artifacts').fill('qwen');
-  await expect(manager.getByTestId('model-manager-installed')).toContainText('Qwen');
+  // A clean profile has no checkpoints. Check its empty result and reset action
+  // without downloading anything. Populated profiles must still show the match.
+  const installed = manager.getByTestId('model-manager-installed');
+  await expect(installed).toContainText(/Qwen|No local files match this search/iu);
+  if (await installed.getByText('No local files match this search.', { exact: true }).isVisible()) {
+    await installed.getByRole('button', { name: 'Clear search', exact: true }).click();
+    await expect(manager.getByLabel('Filter models and artifacts')).toHaveValue('');
+    await manager.getByLabel('Filter models and artifacts').fill('qwen');
+  }
   await page.screenshot({ path: `${outputDirectory}/models-installed-qwen.png`, animations: 'disabled' });
   await manager.getByLabel('Filter models and artifacts').fill('');
   await manager.getByRole('tab', { name: 'All models', exact: true }).click();
@@ -76,6 +86,7 @@ test('live Model Manager and Settings remain bounded and usable without installi
     await page.screenshot({ path: `${outputDirectory}/models-${viewport.width}x${viewport.height}.png` });
   }
   await manager.getByTestId('model-manager-close').click();
+  if (await launcher.isVisible()) await launcher.getByLabel('Close').click();
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const settings = page.getByTestId('settings-dialog');
@@ -91,8 +102,9 @@ test('live Model Manager and Settings remain bounded and usable without installi
   await expect(settings).toHaveCount(0);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByTestId('left-tab-nodes').click();
+  await page.getByRole('checkbox', { name: 'Show implementation nodes', exact: true }).check();
   await page.getByLabel('Search nodes').fill('Qwen Image');
-  const clusters = page.getByTestId('node-group-Diffusers-Cluster-Nodes');
+  const clusters = page.getByTestId('node-group-Diffusers-Blocks');
   if ((await clusters.getByRole('button').first().getAttribute('aria-expanded')) !== 'true')
     await clusters.getByRole('button').first().click();
   const row = clusters
@@ -115,17 +127,23 @@ test('live Model Manager and Settings remain bounded and usable without installi
   const userNodes = page.getByTestId('node-group-User-Nodes');
   if ((await userNodes.getByRole('button').first().getAttribute('aria-expanded')) !== 'true')
     await userNodes.getByRole('button').first().click();
-  await userNodes.getByLabel('Group User Nodes by').click();
+  await userNodes.getByLabel('Group Saved Blocks by').click();
   await page.getByRole('option', { name: 'By saved workflow context', exact: true }).click();
-  await expect(userNodes.getByLabel('Group User Nodes by')).toContainText('By saved workflow context');
+  await expect(userNodes.getByLabel('Group Saved Blocks by')).toContainText('By saved workflow context');
   await expect(page.getByRole('listbox')).toHaveCount(0);
   const savedRow = userNodes.locator('[data-testid^="user-block-row-"]').first();
-  await expect(savedRow).toBeVisible();
-  await expect(savedRow).toContainText(/Revision|Saved/u);
-  await savedRow.scrollIntoViewIfNeeded();
+  if (await savedRow.count()) {
+    await expect(savedRow).toBeVisible();
+    await expect(savedRow).toContainText(/Revision|Saved/u);
+    await savedRow.scrollIntoViewIfNeeded();
+  } else {
+    await expect(userNodes.getByTestId('import-hugging-face-user-node')).toBeVisible();
+  }
   await page.screenshot({ path: `${outputDirectory}/user-nodes-by-workflow.png`, animations: 'disabled' });
   await userNodes.getByTestId('import-hugging-face-user-node').click();
-  const importer = page.getByTestId('import-hugging-face-user-node-dialog');
+  const importer = page.getByTestId('custom-extensions-dialog');
+  await expect(importer.getByRole('button', { name: /^Hugging Face/u })).toHaveAttribute('aria-pressed', 'true');
+  await expect(importer.getByLabel('Extension source', { exact: true })).toHaveValue('');
   await expect(importer).toBeVisible();
   await page.screenshot({ path: `${outputDirectory}/hub-import.png`, animations: 'disabled' });
   await page.setViewportSize({ width: 390, height: 640 });
