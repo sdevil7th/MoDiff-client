@@ -132,10 +132,11 @@ test('Qwen nested connection replacement uses exact leaf identity through collap
   const dismissNotifications = page.getByTitle('Clear finished notifications', { exact: true });
   checkpoint('workspace ready');
   const advanced = page.getByRole('button', { name: /Advanced workflow/u });
-  if (await advanced.isVisible().catch(() => false)) await advanced.click();
-  if (await dismissNotifications.isVisible()) await dismissNotifications.click();
   const launcher = page.getByTestId('task-launcher');
   await launcher.getByRole('button', { name: 'Empty workflow', exact: true }).click({ timeout: 45_000 });
+  // Restored notifications sit behind the modal even when Playwright considers them visible.
+  await expect(launcher).toHaveCount(0);
+  if (await dismissNotifications.isVisible()) await dismissNotifications.click();
   if (await advanced.isVisible().catch(() => false)) await advanced.click();
   const search = page.getByLabel('Search nodes');
   if (!(await search.isVisible())) await page.getByTestId('left-tab-nodes').click();
