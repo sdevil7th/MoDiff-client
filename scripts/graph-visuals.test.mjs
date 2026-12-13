@@ -7714,9 +7714,15 @@ test('Auto canvas renders the exact workflow graph instead of a projected facade
   ]);
   assert.match(workflowSource, /isUserBlockExpandedInstance\(\{ nodes, edges \}, node\.id\)/);
   assert.match(workflowSource, /huggingFaceClusterInstance\?\.presentation\.expanded === true/);
-  assert.match(
-    workflowSource,
-    /workflowFocusRequest\.templateSource\s*\? \{ padding: 0\.12, maxZoom: 1\.1, duration: 0 \}\s*: \{ padding: 0\.5, duration: 240 \}\),\s*\}\)\.finally\(clearCurrentFocus\)/,
+  // Template focus reserves headroom for the toolbar. The 1280×720 Inpaint
+  // browser test checks the actual gap against the selected card.
+  const focusOptions = workflowSource
+    .match(/workflowFocusRequest\.templateSource[\s\S]*?\.finally\(clearCurrentFocus\)/)?.[0]
+    .replace(/^\s*\/\/.*$/gmu, '')
+    .replace(/\s+/gu, ' ');
+  assert.equal(
+    focusOptions,
+    "workflowFocusRequest.templateSource ? { padding: { x: 0.12, top: '64px', bottom: '16px' }, maxZoom: 1.1, duration: 0, } : { padding: 0.5, duration: 240 }), }).finally(clearCurrentFocus)",
   );
   assert.match(workflowSource, /workflowFocusRequest === workflowFocusRequest\) setWorkflowFocusRequest\(null\)/);
   assert.match(workflowSource, /nodesDraggable[\s\S]*nodesConnectable[\s\S]*elementsSelectable/);
