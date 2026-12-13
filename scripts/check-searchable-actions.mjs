@@ -196,6 +196,11 @@ async function verifyMode(page, mode) {
   const original = await download(page);
   assert.equal(original.nodes.length, 1);
   assert(hasPreset(original.nodes[0], mode), identity(mode));
+  // A fast export can beat the loader's first server-side field action.
+  // The reviewed built-in image, audio and video cards must already be pinned.
+  if (/^modules\.Diffusers(?:Image|Audio|Video)\.LoadPipeline$/.test(mode.node)) {
+    assert.match(settingsOf(original.nodes[0]).revision, /^[0-9a-f]{40}$/, identity(mode));
+  }
   const before = await inspect(page, mode);
   assert.deepEqual(before.unnamed, []);
   await reopen(page, original);
