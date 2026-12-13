@@ -60,7 +60,7 @@ test('fresh documented custom package enables and reloads through the rendered U
     await waitForCanvas();
     await expect(page.getByTestId('startup-workspace-gate')).toBeHidden({ timeout: 90_000 });
     const launcher = page.getByTestId('task-launcher');
-    if (await launcher.isVisible()) await launcher.getByRole('button', { name: 'Empty workflow', exact: true }).click();
+    await launcher.getByLabel('Close').click();
     await expect.poll(() => page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph().nodes.length)).toBe(0);
     await expect(page.getByTestId('startup-workspace-gate')).toBeHidden({ timeout: 90_000 });
     await page.getByTestId('left-tab-nodes').click();
@@ -131,17 +131,26 @@ test('fresh documented custom package enables and reloads through the rendered U
     await fill(ids.text, 'Text', 'a lighthouse at night');
     await fill(ids.custom, 'Prompt', inlinePrompt);
     await fill(ids.custom, 'Prefix', 'Ink painting:');
-    await fill(ids.exported, 'File', `{PATH:data}/exports/${name}_{HASH:6}.txt`);
+    await fill(ids.exported, 'Output filename', `{PATH:data}/exports/${name}_{HASH:6}.txt`);
     await node(ids.exported).locator('[data-key="format"]').getByRole('button').click();
     await page.getByRole('option', { name: 'text', exact: true }).click();
     await expect(handle(ids.custom, 'prompt_input')).toHaveAttribute('aria-label', 'Input Prompt Input, string');
     await expect(handle(ids.custom, 'result')).toHaveAttribute('aria-label', 'Output Prompt, string');
     await expect(handle(ids.exported, 'value')).toHaveAttribute('aria-label', 'Input Data, any');
+    // Opening a field or finishing a run may have focused a single stage.
+    // Fit before taking connector coordinates and wait for the layout to settle.
+    const fitForWiring = async () => {
+      const fit = page.getByRole('button', { name: 'Fit workflow in view', exact: true });
+      await fit.click();
+      await expect(fit).toHaveAttribute('aria-busy', 'false');
+    };
+    await fitForWiring();
     await connect(page, handle(ids.custom, 'result'), handle(ids.exported, 'value'));
     await expect
       .poll(async () => (await readGraph()).edges)
       .toMatchObject([{ source: ids.custom, sourceHandle: 'result', target: ids.exported, targetHandle: 'value' }]);
     const connectPrompt = async () => {
+      await fitForWiring();
       await connect(page, handle(ids.text, 'output'), handle(ids.custom, 'prompt_input'));
       await expect
         .poll(async () => (await readGraph()).edges)
