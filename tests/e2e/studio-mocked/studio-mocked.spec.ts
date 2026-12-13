@@ -34129,6 +34129,12 @@ for (const [task, , count, output] of [
       page.locator('.react-flow__viewport').evaluate((element) => getComputedStyle(element).transform);
     if (task === 'text_to_image') {
       const pane = page.locator('.react-flow').first();
+      // New workflows start at the first useful stage. Fit is the explicit
+      // overview action. Reopening must preserve the user's later focus.
+      const focusedCard = pane.locator('.react-flow__node.selected').first();
+      await expect(focusedCard).toBeInViewport();
+      await expect(focusedCard.locator('header').first()).toBeInViewport();
+      await page.getByRole('button', { name: 'Fit workflow in view', exact: true }).click();
       await expect
         .poll(() =>
           pane.evaluate((canvas) => {
