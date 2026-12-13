@@ -45,6 +45,11 @@ test('production cache busting gives static and dynamic imports the same module 
   assert.ok(code.includes('"https://example.com/state.js"'));
 });
 
+test('Playwright visibility checks do not generate Tailwind rules in the shipped shell', () => {
+  const css = readFileSync(new URL('../dist/assets/index.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /:is\(data-node-layout-pending\)/);
+});
+
 test('the built shell has one versioned URL per emitted JavaScript and CSS module', () => {
   const directory = new URL('../dist/assets/', import.meta.url);
   const files = readdirSync(directory).filter((name) => /\.(?:js|css)$/.test(name));
