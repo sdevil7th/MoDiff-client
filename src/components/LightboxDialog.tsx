@@ -11,7 +11,7 @@ import {
   type SyntheticEvent,
   type TouchEvent,
 } from 'react';
-import { ChevronLeft, ChevronRight, Copy, Download, ExternalLink, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Copy, Download, ExternalLink } from 'lucide-react';
 import { useSettingsStore, type LightboxOpener } from '../stores/useSettingsStore';
 import { enqueueSnackbar } from '../ui/snackbar';
 import { cx } from '../utils/classNames';
@@ -43,6 +43,11 @@ function LightboxDialog({ opener, onClose }: { opener: LightboxOpener; onClose: 
   const [dimensions, setDimensions] = useState<Record<number, string>>({});
   const [sliderPosition, setSliderPosition] = useState(50);
   const [isDraggingComparison, setIsDraggingComparison] = useState(false);
+  const activeThumbnail = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    activeThumbnail.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [lbIndex, images]);
+
   const comparisonRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -67,9 +72,10 @@ function LightboxDialog({ opener, onClose }: { opener: LightboxOpener; onClose: 
   }, []);
 
   useEffect(() => {
-    if (!opener) return undefined;
+    if (!opener || images.length < 2) return undefined;
 
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
         setLbIndex((prev) => (prev - 1 + images.length) % images.length);
@@ -105,6 +111,7 @@ function LightboxDialog({ opener, onClose }: { opener: LightboxOpener; onClose: 
     <ModiffDialog
       open
       onClose={onClose}
+      closeLabel="Close preview"
       title={
         opener.comparison
           ? 'A/B image comparison'
@@ -197,9 +204,6 @@ function LightboxDialog({ opener, onClose }: { opener: LightboxOpener; onClose: 
             >
               <ExternalLink size={18} />
             </LightboxActionButton>
-            <LightboxActionButton label="Close preview" onClick={onClose}>
-              <X size={20} />
-            </LightboxActionButton>
           </div>
           {images.length > 1 && (
             <>
@@ -225,15 +229,17 @@ function LightboxDialog({ opener, onClose }: { opener: LightboxOpener; onClose: 
           </div>
         </div>
         {images.length > 1 && (
-          <div className="flex h-32 w-full flex-none items-center justify-center gap-2 overflow-x-auto overflow-y-hidden bg-modiff-panel/90 p-3">
+          <div className="flex h-32 w-full flex-none items-center gap-2 overflow-x-auto overflow-y-hidden bg-modiff-panel/90 p-3">
             {images.map((image, index) => (
               <ModiffButton
                 key={`${image.url}-${index}`}
                 tone="ghost"
+                ref={lbIndex === index ? activeThumbnail : null}
+                aria-current={lbIndex === index || undefined}
                 aria-label={`Show image ${index + 1}`}
                 onClick={() => setLbIndex(index)}
                 className={cx(
-                  'h-full flex-none border-2 border-transparent p-0',
+                  'h-full max-w-full flex-none border-2 border-transparent p-0 first:ml-auto last:mr-auto',
                   lbIndex === index && 'border-hf-yellow',
                 )}
               >

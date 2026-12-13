@@ -40532,6 +40532,22 @@ test('mocked Gallery opens every ordered collection image before and after histo
       await gallery.getByTestId('gallery-view-grid').click();
     }
     await gallery.getByTestId('gallery-open-0').click();
+    const viewport = page.viewportSize()!;
+    await page.setViewportSize({ width: 300, height: 580 });
+    const preview = page.getByRole('dialog', { name: /^Image \d of 3$/ });
+    const activeThumbnail = async (index: number) => {
+      const button = preview.getByRole('button', { name: `Show image ${index}` });
+      await expect(button).toBeInViewport({ ratio: 0.98 });
+      await expect(button).toHaveAttribute('aria-current', 'true');
+    };
+    await activeThumbnail(1);
+    await expect(preview.getByRole('button', { name: /^Close/ })).toHaveCount(1);
+    await page.keyboard.press('ArrowLeft');
+    await activeThumbnail(3);
+    await page.screenshot({ path: test.info().outputPath('preview-narrow.png'), animations: 'disabled' });
+    await page.keyboard.press('ArrowRight');
+    await activeThumbnail(1);
+    await page.setViewportSize(viewport);
     for (let index = 0; index < 3; index += 1) {
       const dialog = page.getByRole('dialog', {
         name: `Image ${index + 1} of 3`,
