@@ -6,7 +6,7 @@ import { formatResourceBytes as size } from '../studio/runtimeResources';
 import { ModiffButton, ModiffDisclosure, ProgressBar } from '../ui';
 import { formatRequestError, requestJson } from '../utils/requestJson';
 
-type CachedModel = { id: string; size: number; revisions: { hash: string; size: number }[] };
+type CachedModel = { id: string; type: string; size: number; revisions: { hash: string; size: number }[] };
 type Props = {
   models: CachedModel[];
   busy: boolean;
@@ -110,8 +110,8 @@ export default function ModelStoragePanel({ models, busy, onCleanup, onReview }:
             ))}
           </div>
           <p className="text-modiff-subtle-text">
-            Use is based on model names in loaded result history. A workflow may still need these files. Matching IDs
-            are only a clue. Removing a revision can also remove unique files.
+            Use reflects loaded results only. Workflows may still need these files. Removing a revision can delete
+            unique files.
           </p>
           {rows.length === 0 ? (
             <span role="status">No matching cached models.</span>

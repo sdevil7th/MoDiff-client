@@ -5999,6 +5999,7 @@ test('storage summaries reject invalid values and isolate cache candidates from 
   const { readModelStorage, storageRows } = await server.ssrLoadModule('/src/studio/modelStorage.ts');
   const response = {
     indexedBytes: 9,
+    indexedRepos: ['team/A', 'team/B'],
     possibleDuplicateBytes: 3,
     possibleDuplicateRepos: ['team/A'],
     cacheFreeBytes: null,
@@ -6009,6 +6010,7 @@ test('storage summaries reject invalid values and isolate cache candidates from 
   assert.deepEqual(readModelStorage(response), response);
   for (const patch of [
     { indexedBytes: -1 },
+    { indexedRepos: null },
     { partial: null },
     { possibleDuplicateBytes: 22 },
     { possibleDuplicateRepos: [null] },
@@ -6016,8 +6018,10 @@ test('storage summaries reject invalid values and isolate cache candidates from 
   ])
     assert.throws(() => readModelStorage({ ...response, ...patch }));
   const rows = [
-    { id: 'team/B', size: 8 },
-    { id: 'team/A', size: 12 },
+    { id: 'team/B', type: 'model', size: 8 },
+    { id: 'team/A', type: 'model', size: 12 },
+    { id: 'team/A', type: 'dataset', size: 42 },
+    { id: 'team/outside', type: 'model', size: 123 },
   ];
   assert.deepEqual(
     storageRows(rows, 'all', response, new Set()).map((m) => m.id),

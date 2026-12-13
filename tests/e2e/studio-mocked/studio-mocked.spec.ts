@@ -18252,6 +18252,7 @@ test('mocked Model Manager keeps navigation usable while filtering and refreshin
         sameDrive: false,
         partial: false,
         indexedBytes: 4 * 2 ** 30,
+        indexedRepos: ['Tongyi-MAI/Z-Image-Turbo'],
         possibleDuplicateBytes: 2 ** 30,
         possibleDuplicateRepos: ['Tongyi-MAI/Z-Image-Turbo'],
       },
@@ -18260,6 +18261,7 @@ test('mocked Model Manager keeps navigation usable while filtering and refreshin
   const storage = dialog.getByRole('region', { name: 'Storage on this machine' });
   await storage.getByRole('button', { name: 'Check storage' }).click();
   await expect(storage).toContainText('Separate from the cache');
+  await expect(storage.getByRole('button', { name: /Review files/u })).toHaveCount(1);
   await storage.getByRole('button', { name: 'Possible duplicates' }).click();
   await expect(storage).toContainText('Z-Image-Turbo');
   await storage

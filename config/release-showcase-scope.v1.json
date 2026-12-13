@@ -4,7 +4,7 @@
   "name": "Registered showcase preview without AMD-cloud backlog",
   "dataset": {
     "repository": "sourav-das/modiff-template-gallery",
-    "revision": "1067ae476a2491705fd3fe0b342554edb6eb46dc"
+    "revision": "2665007be6e2f914d83b94655acf1ecf1f5cd792"
   },
   "originalCampaign": {
     "total": 89,
@@ -593,19 +593,19 @@
     {
       "id": "wan_21_t2v_13b_seed_vault",
       "category": "supplementary-only",
-      "reason": "Private approval covers the six-shot assembly, including the cab and wagon continuity limitations.",
+      "reason": "Published as a supplementary six-shot assembly with the reviewed train continuity limitations.",
       "countedAsComplete": false
     },
     {
       "id": "wan_22_i2v_seed_vault",
       "category": "supplementary-only",
-      "reason": "The one-cut export is approved for private qualification.",
+      "reason": "Published as a supplementary one-cut export with a reviewed 5.2% motion measurement.",
       "countedAsComplete": false
     },
     {
       "id": "wan_22_ti2v_5b_seed_vault",
       "category": "supplementary-only",
-      "reason": "The Gallery publishes the approved performance. The export from the editable sound mix was approved privately.",
+      "reason": "The supplementary Gallery export uses the editable station and guitar mix.",
       "countedAsComplete": false
     },
     {
@@ -1233,5 +1233,5 @@
       "countedAsComplete": false
     }
   ],
-  "profileHash": "sha256:canonical-json:33acdbd2c9089fac5d6cbe3486801e338b41bd43037d4679dcd0fa60d6396e35"
+  "profileHash": "sha256:canonical-json:9593f0eba3c15b82ba2a1266dd272cc3b3e506c0d68f2b73616e713427832bd3"
 }
