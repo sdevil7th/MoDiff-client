@@ -43,28 +43,48 @@ test('every node library segment exposes a nested browse hierarchy and search re
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto('/');
   await ready(page);
-  const advanced = page.getByRole('button', { name: /Advanced workflow/u });
-  if (await advanced.isVisible()) await advanced.click();
-  const auto = page.getByRole('radio', { name: 'Creator', exact: true });
-  if ((await auto.getAttribute('aria-checked')) === 'true')
-    await page.getByRole('radio', { name: 'Developer', exact: true }).click();
+  const launcher = page.getByTestId('task-launcher');
+  await expect(launcher).toBeVisible({ timeout: 60_000 });
+  await launcher.getByLabel('Close').click();
+  await expect(launcher).toBeHidden();
   await page.getByTestId('left-tab-nodes').click();
-  await page.getByRole('tab', { name: 'Advanced', exact: true }).click();
+  // The everyday stage list and the optional implementation tree share a panel.
+  const search = page.getByLabel('Search nodes', { exact: true });
+  await expect(page.getByTestId('stage-add-media-input')).toBeVisible();
+  await search.fill('Save Image');
+  await expect(page.getByTestId('stage-add-export')).toContainText('Save Image');
+  await search.clear();
+  await page.getByRole('checkbox', { name: 'Show implementation nodes', exact: true }).check();
+  await page.getByRole('checkbox', { name: 'Show experimental nodes', exact: true }).check();
+  // Current catalogs expose media, model, data and 3D actions by stage.
+  // The nested implementation tree remains available for library entries.
   const paths: Record<string, string[]> = {};
+  await page.getByRole('button', { name: 'Show task stages', exact: true }).click();
+  const library = page.getByRole('region', { name: 'Workflow stages', exact: true });
+  for (const title of ['Setup & inputs', 'Generate', 'Process', 'Outputs', 'Specialist stages']) {
+    const group = library.getByRole('region', { name: title, exact: true });
+    const stages = group.locator('[data-testid^="stage-add-"]');
+    await expect(stages.first()).toBeVisible();
+    paths[title] = await stages.allTextContents();
+  }
+  for (const id of [
+    'process-image',
+    'process-audio',
+    'model-component',
+    'text-data',
+    'render-3d',
+    'generate-text',
+    'process-video',
+    'transcribe-audio',
+  ]) {
+    await expect(library.getByTestId('stage-add-' + id)).toBeVisible();
+  }
   for (const segment of [
     'Diffusers-Blocks',
     'Transformers-Blocks',
     'Modular-Diffusers-implementation',
     'Diffusers-components',
     'User-Nodes',
-    'Image',
-    'Audio',
-    'Models-Components',
-    'Data-Utilities',
-    '3D',
-    'Text',
-    'Video',
-    'Transformers',
   ]) {
     const group = page.getByTestId(`node-group-${segment}`);
     const button = group.getByRole('button').first();

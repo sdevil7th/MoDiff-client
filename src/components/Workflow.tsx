@@ -663,7 +663,13 @@ function Workflow({ toolsHost }: { toolsHost: HTMLElement | null }) {
       void fitView({
         nodes: wide && companion ? [{ id: targetId }, { id: companion }] : [{ id: targetId }],
         ...(workflowFocusRequest.templateSource
-          ? { padding: 0.12, maxZoom: 1.1, duration: 0 }
+          ? {
+              // Leave space for the 40px selection toolbar, its 12px gap,
+              // and the 8px canvas inset even when a tall card fills the view.
+              padding: { x: 0.12, top: '64px', bottom: '16px' },
+              maxZoom: 1.1,
+              duration: 0,
+            }
           : { padding: 0.5, duration: 240 }),
       }).finally(clearCurrentFocus);
       return;

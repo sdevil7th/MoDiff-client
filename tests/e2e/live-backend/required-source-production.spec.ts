@@ -64,6 +64,29 @@ test('Inpaint counts each socket once and offers the correct editor at laptop he
   await expect(status).toContainText(/Run blocked/u);
   const count = await stages.getByRole('button', { name: /Choose model/u }).count();
   await expect(status).toContainText(`${count + 2} issues`);
+  // A centred tall card can leave too little room on either side of the
+  // selection, forcing the action bar over the last row of socket labels.
+  const toolbar = page.getByTestId('selection-toolbar');
+  await expect(toolbar).toBeVisible();
+  await expect
+    .poll(
+      () =>
+        toolbar.evaluate((element) => {
+          const bar = element.getBoundingClientRect();
+          const selected = [...document.querySelectorAll('.react-flow__node.selected')];
+          return (
+            selected.length > 0 &&
+            selected.every((node) => {
+              const card = node.getBoundingClientRect();
+              return (
+                bar.bottom <= card.top || bar.top >= card.bottom || bar.right <= card.left || bar.left >= card.right
+              );
+            })
+          );
+        }),
+      { timeout: 5000 },
+    )
+    .toBe(true);
   await status.click();
   const issues = page.getByTestId('run-issues-dialog');
   const source = issues.getByRole('button', { name: 'Choose source image', exact: true });

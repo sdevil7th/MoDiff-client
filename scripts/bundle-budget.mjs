@@ -501,8 +501,8 @@ const SOURCE_LICENSES = new URL('../public/THIRD_PARTY_LICENSES.txt', import.met
 // limits cover the measured 588052/770086/381105 bytes.
 const MAX_STARTUP_CHUNK_GZIP_BYTES =
   // The shared readiness and viewport changes move the main shell from
-  // 595272 to 595924 gzip bytes against the previously shipped package.
-  652 +
+  // 595272 to 595953 gzip bytes against the previously shipped package.
+  681 +
   // Shared imports for private template opening move the shell from 595802 to 595872 gzip bytes.
   70 +
   // Restoration field gating moves the existing shell from 595746 to 595802 gzip bytes.
@@ -880,8 +880,8 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
-  // The same four startup chunks move from 777437 to 778102 gzip bytes.
-  665 +
+  // The same four startup chunks move from 777437 to 778133 gzip bytes.
+  696 +
   // The same four startup assets move from 777834 to 777906 gzip bytes.
   72 +
   // The same build moves total startup from 777781 to 777834 gzip bytes.
@@ -1316,9 +1316,9 @@ const MAX_DEFERRED_CHUNK_GZIP_BYTES = 64 * 1024;
 // The template feature, panel layouts and conditional controls are loaded with their existing surfaces. 361671 to 367446 gzip bytes.
 const MAX_DEFERRED_GZIP_BYTES =
   // Studio stages, comparison recovery and Gallery import remain on demand.
-  // 97 -> 98 deferred modules, 433116 -> 435744 gzip bytes. Preserve prior
+  // 97 -> 98 deferred modules, 433116 -> 435793 gzip bytes. Preserve prior
   // headroom and the per-module ceiling.
-  2628 +
+  2677 +
   // Continue editing loads version history and the compatible editor picker on demand.
   // Paired production builds measure 428037 to 433254 deferred gzip bytes.
   // Preserve existing headroom, startup limits and the per-chunk ceiling.
