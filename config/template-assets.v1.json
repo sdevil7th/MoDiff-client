@@ -11625,6 +11625,33 @@
       "height": 256
     },
     {
+      "path": "template-gallery/showcases/final-mise-en-place-replay.v1.json",
+      "size": 479,
+      "sha256": "sha256:bytes:f2c17a32cafba4cb422cd4f3021263673ab3a8c5020ea07a28fb4ba7985c0633",
+      "contentType": "application/json",
+      "purposes": [
+        "runtime"
+      ]
+    },
+    {
+      "path": "template-gallery/showcases/final-mise-en-place-replay.v1.mp4",
+      "size": 2938527,
+      "sha256": "sha256:bytes:88ee8de5d250647155e155645a107139c6f6cf27154b0d1c10a6b924b422ff2f",
+      "contentType": "video/mp4",
+      "purposes": [
+        "runtime"
+      ]
+    },
+    {
+      "path": "template-gallery/showcases/final-mise-en-place-replay.v1.poster.webp",
+      "size": 47886,
+      "sha256": "sha256:bytes:9142563826b3045aca13baaa23fabc3967d28149b3562faaab18666ee574171b",
+      "contentType": "image/webp",
+      "purposes": [
+        "runtime"
+      ]
+    },
+    {
       "path": "template-gallery/showcases/flux3-kolkata-bride.v1.json",
       "size": 5475,
       "sha256": "sha256:bytes:64a51a70baec5b4a99937ac3952e458450c7d699669b6f31241106da33f70b55",
@@ -11976,6 +12003,60 @@
       "size": 78849,
       "sha256": "sha256:bytes:55f0a5eaf4b2356630482ea6603843c4001882f24ab68251bc1a01a4004ee711",
       "contentType": "image/jpeg",
+      "purposes": [
+        "runtime"
+      ]
+    },
+    {
+      "path": "template-gallery/showcases/subway-musician-replay.v1.json",
+      "size": 500,
+      "sha256": "sha256:bytes:940d548ef75b0f972f03599f6060cb5664363d31a42d5edbe4553924dad4a98a",
+      "contentType": "application/json",
+      "purposes": [
+        "runtime"
+      ]
+    },
+    {
+      "path": "template-gallery/showcases/subway-musician-replay.v1.mp4",
+      "size": 41081911,
+      "sha256": "sha256:bytes:4af69dad493143b35234b7fc0ddaee589e20f6fc7c2f5726efc3f6f3bc8ef9c8",
+      "contentType": "video/mp4",
+      "purposes": [
+        "runtime"
+      ]
+    },
+    {
+      "path": "template-gallery/showcases/subway-musician-replay.v1.poster.webp",
+      "size": 122610,
+      "sha256": "sha256:bytes:189c87c0e874cfb7d25588a10acbf0d56b802b4542a61f2962d03ceef6273d3f",
+      "contentType": "image/webp",
+      "purposes": [
+        "runtime"
+      ]
+    },
+    {
+      "path": "template-gallery/showcases/winter-delivery-replay.v1.json",
+      "size": 500,
+      "sha256": "sha256:bytes:e4e01bb17fc0b277aabfd840c56eb33f8cf0ba99a77d3b0e497e155c1678f11b",
+      "contentType": "application/json",
+      "purposes": [
+        "runtime"
+      ]
+    },
+    {
+      "path": "template-gallery/showcases/winter-delivery-replay.v1.mp4",
+      "size": 33403615,
+      "sha256": "sha256:bytes:34182fbf88d5cbda1eaada79ad6ceb9b3a8c2fafbfed769978d00d9b44cf5fb6",
+      "contentType": "video/mp4",
+      "purposes": [
+        "runtime"
+      ]
+    },
+    {
+      "path": "template-gallery/showcases/winter-delivery-replay.v1.poster.webp",
+      "size": 119424,
+      "sha256": "sha256:bytes:7deff600c419c3a86d9e8a2b1eea614b68ec8a6dfb56733120c7f3b725ce6e20",
+      "contentType": "image/webp",
       "purposes": [
         "runtime"
       ]
@@ -12587,9 +12668,9 @@
       "height": 1024
     }
   ],
-  "assetSetId": "sha256:canonical-json:cdf7d20291dab1f05b0fc33824eed8c26f1f366a0c0cf8cfc85e25b7c808341d",
+  "assetSetId": "sha256:canonical-json:98c8de3de537779509675101ba5b2acae8819d5073737d63674d40effc27ec3e",
   "status": "ready",
-  "assetCount": 1301,
-  "totalBytes": 1338352361,
+  "assetCount": 1310,
+  "totalBytes": 1416067813,
   "missingAssets": []
 }

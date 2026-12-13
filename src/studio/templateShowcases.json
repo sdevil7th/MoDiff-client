@@ -245,5 +245,50 @@
       "height": 2048,
       "recordSHA256": "864b0e509c2c60c85ddd833a4e171ba65ebfe14ab2a0c05819396057b447d644"
     }
+  ],
+  "templateExports": [
+    {
+      "id": "winter-delivery-replay.v1",
+      "title": "The Winter Delivery",
+      "status": "approved",
+      "templateId": "wan_21_t2v_13b_seed_vault",
+      "templateLockHash": "tpl_c17e1da0",
+      "graphHash": "sha256:canonical-graph-v1:59022d5f5080468e0b0c81e3eb4c696dc97d83941048121f188521ab79ec2be4",
+      "outputPath": "/template-gallery/showcases/winter-delivery-replay.v1.mp4",
+      "posterPath": "/template-gallery/showcases/winter-delivery-replay.v1.poster.webp",
+      "recordPath": "/template-gallery/showcases/winter-delivery-replay.v1.json",
+      "mediaSHA256": "34182fbf88d5cbda1eaada79ad6ceb9b3a8c2fafbfed769978d00d9b44cf5fb6",
+      "posterSHA256": "7deff600c419c3a86d9e8a2b1eea614b68ec8a6dfb56733120c7f3b725ce6e20",
+      "recordSHA256": "e4e01bb17fc0b277aabfd840c56eb33f8cf0ba99a77d3b0e497e155c1678f11b"
+    },
+    {
+      "id": "final-mise-en-place-replay.v1",
+      "title": "Final Mise en Place",
+      "status": "approved",
+      "templateId": "wan_22_i2v_seed_vault",
+      "templateLockHash": "tpl_545d6d6e",
+      "graphHash": "sha256:canonical-graph-v1:696fca6c9acbe35a236dc0316b73c2af9023a7aeeab77d4c66e8744a2c6ea361",
+      "outputPath": "/template-gallery/showcases/final-mise-en-place-replay.v1.mp4",
+      "posterPath": "/template-gallery/showcases/final-mise-en-place-replay.v1.poster.webp",
+      "recordPath": "/template-gallery/showcases/final-mise-en-place-replay.v1.json",
+      "mediaSHA256": "88ee8de5d250647155e155645a107139c6f6cf27154b0d1c10a6b924b422ff2f",
+      "posterSHA256": "9142563826b3045aca13baaa23fabc3967d28149b3562faaab18666ee574171b",
+      "recordSHA256": "f2c17a32cafba4cb422cd4f3021263673ab3a8c5020ea07a28fb4ba7985c0633"
+    },
+    {
+      "id": "subway-musician-replay.v1",
+      "title": "Subway Musician",
+      "status": "approved",
+      "templateId": "wan_22_ti2v_5b_seed_vault",
+      "templateLockHash": "tpl_61947b6a",
+      "inputContractHash": "tic_10f988ba",
+      "graphHash": "sha256:canonical-graph-v1:2827ecd0075205d1fd363615a8ea7922d434f557c89e16b8f04385d31c37d1ce",
+      "outputPath": "/template-gallery/showcases/subway-musician-replay.v1.mp4",
+      "posterPath": "/template-gallery/showcases/subway-musician-replay.v1.poster.webp",
+      "recordPath": "/template-gallery/showcases/subway-musician-replay.v1.json",
+      "mediaSHA256": "4af69dad493143b35234b7fc0ddaee589e20f6fc7c2f5726efc3f6f3bc8ef9c8",
+      "posterSHA256": "189c87c0e874cfb7d25588a10acbf0d56b802b4542a61f2962d03ceef6273d3f",
+      "recordSHA256": "940d548ef75b0f972f03599f6060cb5664363d31a42d5edbe4553924dad4a98a"
+    }
   ]
 }

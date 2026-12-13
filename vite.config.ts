@@ -52,6 +52,16 @@ function templateShowcaseDisplayPlugin(): Plugin {
           status,
           featuredTemplateId,
         })),
+        templateExports: registry.templateExports.map(
+          ({ id, status, templateId, templateLockHash, inputContractHash, posterPath }) => ({
+            id,
+            status,
+            templateId,
+            templateLockHash,
+            inputContractHash,
+            posterPath,
+          }),
+        ),
         workflowAssets: registry.workflowAssets.map(
           ({
             id,

@@ -11,6 +11,8 @@ import { imageUrlLightboxOpener } from '../utils/mediaViewer';
 import { runtimeProgressTarget } from '../studio/userBlocks';
 import {
   attentionSummary,
+  attentionAdvice,
+  attentionChange,
   observedProviderName,
   previousAttentionRun,
   readAttentionObservations,
@@ -21,6 +23,7 @@ import {
 import {
   FieldFrame,
   ImageFrame,
+  ProgressBar,
   ModiffButton,
   ModiffDisclosure,
   ModiffFieldShell,
@@ -87,29 +90,34 @@ function AttentionDeviceCheck({ device, requested }: { device?: string; requeste
         </p>
       )}
       {result && (
-        <ModiffDisclosure defaultOpen label={result.deviceName + ' · device check'} panelClassName="grid gap-2 p-2">
-          <p className="text-xs text-modiff-subtle-text">
-            Small {result.dtype} attention operations in the execution worker.
+        <>
+          <p role="status" className="break-words text-xs">
+            {attentionAdvice(result, requested)}
           </p>
-          {result.cases.map((row) => (
-            <div key={row.requested + String(row.masked)} className="grid gap-0.5 text-xs">
-              <strong>
-                {observedProviderName(row.requested)} · {row.masked ? 'masked' : 'unmasked'}
-              </strong>
-              <span>
-                {row.status === 'passed'
-                  ? row.providers.map(observedProviderName).join(' + ') || 'Kernel unverified'
-                  : row.status}
-                {row.matchesMath === true
-                  ? ' · matches math reference'
-                  : row.matchesMath === false
-                    ? ' · differs from math reference'
-                    : ''}
-              </span>
-              {row.reason && <span className="break-words text-modiff-subtle-text">{row.reason}</span>}
-            </div>
-          ))}
-        </ModiffDisclosure>
+          <ModiffDisclosure defaultOpen label={result.deviceName + ' · device check'} panelClassName="grid gap-2 p-2">
+            <p className="text-xs text-modiff-subtle-text">
+              Small {result.dtype} attention operations in the execution worker.
+            </p>
+            {result.cases.map((row) => (
+              <div key={row.requested + String(row.masked)} className="grid gap-0.5 text-xs">
+                <strong>
+                  {observedProviderName(row.requested)} · {row.masked ? 'masked' : 'unmasked'}
+                </strong>
+                <span>
+                  {row.status === 'passed'
+                    ? row.providers.map(observedProviderName).join(' + ') || 'Kernel unverified'
+                    : row.status}
+                  {row.matchesMath === true
+                    ? ' · matches math reference'
+                    : row.matchesMath === false
+                      ? ' · differs from math reference'
+                      : ''}
+                </span>
+                {row.reason && <span className="break-words text-modiff-subtle-text">{row.reason}</span>}
+              </div>
+            ))}
+          </ModiffDisclosure>
+        </>
       )}
     </div>
   );
@@ -189,6 +197,37 @@ function ComparisonResult({ label, run, output }: { label: string; run: SessionR
   );
 }
 
+function RunDifference({ before, current }: { before: SessionRun; current: SessionRun }) {
+  const changes = attentionChange(before, current);
+  const a = before.peakAcceleratorBytes,
+    b = current.peakAcceleratorBytes;
+  if (!changes.length) return null;
+  return (
+    <div className="grid min-w-0 gap-1">
+      {a && b && a > 0 && b > 0 && Number.isFinite(a) && Number.isFinite(b) ? (
+        <>
+          <span>Peak device allocation</span>
+          {[a, b].map((value, index) => {
+            const label = index ? 'Current' : 'Previous';
+            return (
+              <div key={label} className="grid gap-1">
+                <div className="flex flex-wrap justify-between gap-1">
+                  {label}
+                  <strong>{(value / 2 ** 30).toFixed(2)} GiB</strong>
+                </div>
+                <div aria-hidden="true">
+                  <ProgressBar value={(value * 100) / Math.max(a, b)} tone={index ? 'success' : 'default'} />
+                </div>
+              </div>
+            );
+          })}
+        </>
+      ) : null}
+      <strong>{changes.join(' · ')}</strong>
+    </div>
+  );
+}
+
 function AttentionLastRun({ nodeId }: { nodeId: string }) {
   const tabId = useStudioStore((state) => state.activeWorkflowTabId);
   const arm = useAttentionVerificationStore((state) => (tabId ? state.armed[tabId] : undefined));
@@ -252,6 +291,27 @@ function AttentionLastRun({ nodeId }: { nodeId: string }) {
           {arm ? 'Verification armed' : 'Verify on next run'}
         </ModiffButton>
       </div>
+      {run?.task_id && run.status === 'completed' && (
+        <ModiffDisclosure
+          label="Compare with previous run"
+          onOpenChange={(open) => setCompareTask(open ? run.task_id : undefined)}
+          panelClassName="grid min-w-0 gap-1 p-2 text-xs"
+        >
+          {previous ? (
+            <>
+              <RunDifference before={previous.priorRun} current={run} />
+              <span className="break-all">Previous run {previous.priorRun.task_id}</span>
+              <div className="grid min-w-0 grid-cols-2 gap-2">
+                <ComparisonResult label="Previous output" run={previous.priorRun} output={previous.priorOutput} />
+                <ComparisonResult label="Current output" run={run} output={previous.currentOutput} />
+              </div>
+              <span>Matching submitted graph settings apart from attention. Cache warmth can affect timing.</span>
+            </>
+          ) : (
+            <span>No earlier traced run with matching saved inputs in this workflow’s session history.</span>
+          )}
+        </ModiffDisclosure>
+      )}
       {run?.task_id && (
         <ModiffDisclosure
           key={run.task_id}
@@ -291,26 +351,6 @@ function AttentionLastRun({ nodeId }: { nodeId: string }) {
             </div>
           ))}
           {error && <p role="status">{error}</p>}
-          {run.status === 'completed' && (
-            <ModiffDisclosure
-              label="Compare with previous run"
-              onOpenChange={(open) => setCompareTask(open ? run.task_id : undefined)}
-              panelClassName="grid gap-1 p-2"
-            >
-              {previous ? (
-                <>
-                  <span className="break-all">Previous run {previous.priorRun.task_id}</span>
-                  <div className="grid min-w-0 grid-cols-2 gap-2">
-                    <ComparisonResult label="Previous output" run={previous.priorRun} output={previous.priorOutput} />
-                    <ComparisonResult label="Current output" run={run} output={previous.currentOutput} />
-                  </div>
-                  <span>Matching submitted graph settings apart from attention. Cache warmth can affect timing.</span>
-                </>
-              ) : (
-                <span>No earlier traced run with matching saved inputs in this workflow’s session history.</span>
-              )}
-            </ModiffDisclosure>
-          )}
         </ModiffDisclosure>
       )}
     </div>
@@ -450,6 +490,12 @@ export default function AttentionField({
                 onValueChange={onChange}
               />
             </ModiffFieldShell>
+          )}
+          {value === 'auto' && (
+            <p className="text-xs text-modiff-subtle-text">Let PyTorch choose a compatible provider.</p>
+          )}
+          {value === '_native_flash' && (
+            <p className="text-xs text-modiff-subtle-text">Stops if the denoiser cannot use PyTorch FlashAttention.</p>
           )}
           {value === 'inherit' && (
             <p className="text-xs text-modiff-subtle-text">Uses the pipeline’s attention setting.</p>

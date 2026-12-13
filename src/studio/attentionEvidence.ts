@@ -188,7 +188,11 @@ function comparisonInputs(output: StudioOutput) {
 }
 
 export function previousAttentionRun(run: SessionRun, runs: SessionRun[], outputs: StudioOutput[]) {
-  if (!run.workflow_tab_id || !run.attentionObservations?.some((row) => row.coverage === 'first_forward')) return;
+  const measured = (item: SessionRun) =>
+    item.status === 'completed' &&
+    !!item.attentionObservations?.length &&
+    item.attentionObservations.every((row) => row.status === 'observed' && row.coverage === 'first_forward');
+  if (!run.workflow_tab_id || !measured(run)) return;
   const output = outputs.find((item) => item.taskId === run.task_id && item.workflowTabId === run.workflow_tab_id);
   const reference = output && comparisonInputs(output);
   if (!reference) return;
@@ -196,10 +200,9 @@ export function previousAttentionRun(run: SessionRun, runs: SessionRun[], output
   for (const other of runs) {
     if (
       other.id === run.id ||
-      other.status !== 'completed' ||
+      !measured(other) ||
       other.workflow_tab_id !== run.workflow_tab_id ||
-      (other.completedAtMs ?? other.createdAtMs) >= completed ||
-      !other.attentionObservations?.some((row) => row.coverage === 'first_forward')
+      (other.completedAtMs ?? other.createdAtMs) >= completed
     )
       continue;
     const prior = outputs.find(
@@ -252,4 +255,59 @@ export function readAttentionProbe(value: unknown): AttentionProbe {
   )
     throw new Error('The worker returned an unreadable attention check.');
   return value as AttentionProbe;
+}
+
+type Metrics = Pick<SessionRun, 'peakAcceleratorBytes' | 'durationMs'>;
+
+export function attentionChange(before: Metrics, current: Metrics): string[] {
+  const change = (key: keyof Metrics) => {
+    const a = before[key],
+      b = current[key];
+    return a && b && a > 0 && b > 0 && Number.isFinite(a) && Number.isFinite(b) ? b - a : undefined;
+  };
+  const peak = change('peakAcceleratorBytes');
+  const time = change('durationMs');
+  const text: string[] = [];
+  if (peak !== undefined)
+    text.push(
+      peak === 0
+        ? 'Same peak allocation'
+        : (Math.abs(peak) < 0.005 * 2 ** 30 ? '<0.01' : (Math.abs(peak) / 2 ** 30).toFixed(2)) +
+            ' GiB ' +
+            (peak < 0 ? 'lower' : 'higher') +
+            ' peak',
+    );
+  if (time !== undefined)
+    text.push(
+      time === 0
+        ? 'Same elapsed time'
+        : (Math.abs(time) < 50 ? '<0.1' : (Math.abs(time) / 1000).toFixed(1)) +
+            ' s ' +
+            (time < 0 ? 'faster' : 'slower'),
+    );
+  return text;
+}
+
+export function attentionAdvice(probe: AttentionProbe, requested: string) {
+  const target = requested === 'inherit' ? 'auto' : requested;
+  const rows = probe.cases.filter((r) => r.requested === target);
+  const passed = rows.filter((r) => r.status === 'passed' && r.matchesMath === true && r.providers.length);
+  if (!rows.length) return 'Selected provider not probed. Verify on the next run.';
+  if (!passed.length)
+    return target === 'auto'
+      ? 'Automatic could not be verified. Check the device details below.'
+      : 'Try Automatic and verify on the next run.';
+  const modes = new Set(passed.map((r) => r.masked));
+  const scope = modes.size === 2 ? 'masked and unmasked' : modes.has(true) ? 'masked only' : 'unmasked only';
+  const providers = [...new Set(passed.flatMap((row) => row.providers))].map(observedProviderName);
+  return (
+    (requested === 'inherit' ? 'Automatic check · ' : '') +
+    providers.join(' + ') +
+    ' · ' +
+    scope +
+    '. ' +
+    (modes.size < 2 && target !== 'auto'
+      ? 'Use Automatic for other inputs.'
+      : 'Verify on the next run to check your model.')
+  );
 }

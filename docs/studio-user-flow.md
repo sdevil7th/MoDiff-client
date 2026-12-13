@@ -22,6 +22,8 @@ Open **Model Setup → Runtime settings → Attention** on a supported Diffusers
 
 **Check this device** runs small masked and unmasked operations in the execution worker. Results show which providers it observed and whether the output matched a math reference. **Verify on next run** instead traces the first denoiser forward in an actual workflow. An output-cache hit keeps verification armed for fresh sampling. Open **Run details** to see the requested provider, the operators observed per denoiser, the source of a cached result and available timings. Older records can show **Exact kernel unverified**. **Compare with previous run** looks for a traced run with matching submitted inputs in the same workflow's session history.
 
+On Apple Silicon, **Check this device** measures automatic Metal attention against CPU math. A device check can pass even when the selected model uses another provider. **Compare with previous run** shows the difference in measured peak allocation and elapsed time only for completed, traced runs. The timing includes other work, so a decrease cannot be attributed to one setting alone.
+
 For a matched pair, compare the two recorded images, sampling phases, elapsed time and available memory readings. File-backed inputs need matching content hashes. The comparison requires the same recorded worker and submitted settings except for attention. The process read counter measures operating-system I/O and can include cached reads. Earlier runs can omit these measurements.
 
 ## Choose How To Start
@@ -78,6 +80,8 @@ The view switch controls presentation; Resources controls planning. The Run menu
 - **Templates** browses curated workflow recipes.
 - **Gallery** shows retained outputs and imported media. Use **Restore workflow** on a saved result to reopen its graph.
 - **Models** summarizes supported, installed, missing, and downloading artifacts.
+  Choose **Local files → Check storage** for the Hub cache and the drive holding app data. Two repositories can contain the same text encoder or decoder. Matching file IDs and sizes indicate possible duplicates. Already shared files count once. The list orders repositories by size. Its sizes can include shared data, so they are not a prediction of reclaimed space.
+  **No recorded use** looks only at model names in loaded results. Saved workflows and secondary components can still require a model. Use **Review files** to check revisions and dependencies before confirming any removal. **Review partial files** checks unfinished downloads separately. Check storage again after changing the cache.
 - **Workflows** browses backend workflow files.
 
 The editor has one **Nodes** library. It starts with generic nodes,

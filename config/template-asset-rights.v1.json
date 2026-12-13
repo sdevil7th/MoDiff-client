@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "assetSetId": "sha256:canonical-json:cdf7d20291dab1f05b0fc33824eed8c26f1f366a0c0cf8cfc85e25b7c808341d",
+  "assetSetId": "sha256:canonical-json:98c8de3de537779509675101ba5b2acae8819d5073737d63674d40effc27ec3e",
   "records": [
     {
       "path": "template-gallery/ace_step_audio_continuation.wav",
@@ -30924,6 +30924,75 @@
       "provenanceTemplateId": "shap_e_traffic_cone_turntable"
     },
     {
+      "path": "template-gallery/showcases/final-mise-en-place-replay.v1.json",
+      "sha256": "sha256:bytes:f2c17a32cafba4cb422cd4f3021263673ab3a8c5020ea07a28fb4ba7985c0633",
+      "publishDecision": "approved",
+      "holdReason": null,
+      "creatorOrRightsholder": "MoDiff project maintainers, as confirmed by workspace maintainer",
+      "creationMethod": "Redacted technical recipe and review",
+      "sourceUrl": "https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B-Diffusers/tree/596658fd9ca6b7b71d5057529bbf319ecbc61d74",
+      "sourceRevision": "Wan-AI/Wan2.2-I2V-A14B-Diffusers@596658fd9ca6b7b71d5057529bbf319ecbc61d74",
+      "sourceLicense": "Maintainer-authorized original file with recorded model terms retained",
+      "modelTerms": [
+        "Publisher model terms at https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B-Diffusers/tree/596658fd9ca6b7b71d5057529bbf319ecbc61d74"
+      ],
+      "aiGenerated": false,
+      "humanLikenessConsent": "not-applicable",
+      "marks": [],
+      "requiredAttribution": [],
+      "assetLicense": "Apache-2.0",
+      "reviewedBy": "MoDiff workspace maintainer",
+      "reviewedAt": "2026-12-13",
+      "humanApprovalPacketSHA256": "191540186dff3804c272fa9359243631a613c62e2b435e90c3ed0dd735ce29c3",
+      "provenanceTemplateId": "wan_22_i2v_seed_vault"
+    },
+    {
+      "path": "template-gallery/showcases/final-mise-en-place-replay.v1.mp4",
+      "sha256": "sha256:bytes:88ee8de5d250647155e155645a107139c6f6cf27154b0d1c10a6b924b422ff2f",
+      "publishDecision": "approved",
+      "holdReason": null,
+      "creatorOrRightsholder": "MoDiff project maintainers, as confirmed by workspace maintainer",
+      "creationMethod": "Approved template export of Final Mise en Place",
+      "sourceUrl": "https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B-Diffusers/tree/596658fd9ca6b7b71d5057529bbf319ecbc61d74",
+      "sourceRevision": "Wan-AI/Wan2.2-I2V-A14B-Diffusers@596658fd9ca6b7b71d5057529bbf319ecbc61d74",
+      "sourceLicense": "Maintainer-authorized original file with recorded model terms retained",
+      "modelTerms": [
+        "Publisher model terms at https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B-Diffusers/tree/596658fd9ca6b7b71d5057529bbf319ecbc61d74"
+      ],
+      "aiGenerated": true,
+      "humanLikenessConsent": "synthetic",
+      "marks": [],
+      "requiredAttribution": [],
+      "assetLicense": "Apache-2.0",
+      "reviewedBy": "MoDiff workspace maintainer",
+      "reviewedAt": "2026-12-13",
+      "humanApprovalPacketSHA256": "191540186dff3804c272fa9359243631a613c62e2b435e90c3ed0dd735ce29c3",
+      "provenanceTemplateId": "wan_22_i2v_seed_vault"
+    },
+    {
+      "path": "template-gallery/showcases/final-mise-en-place-replay.v1.poster.webp",
+      "sha256": "sha256:bytes:9142563826b3045aca13baaa23fabc3967d28149b3562faaab18666ee574171b",
+      "publishDecision": "approved",
+      "holdReason": null,
+      "creatorOrRightsholder": "MoDiff project maintainers, as confirmed by workspace maintainer",
+      "creationMethod": "Still from Approved template export of Final Mise en Place",
+      "sourceUrl": "https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B-Diffusers/tree/596658fd9ca6b7b71d5057529bbf319ecbc61d74",
+      "sourceRevision": "Wan-AI/Wan2.2-I2V-A14B-Diffusers@596658fd9ca6b7b71d5057529bbf319ecbc61d74",
+      "sourceLicense": "Maintainer-authorized original file with recorded model terms retained",
+      "modelTerms": [
+        "Publisher model terms at https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B-Diffusers/tree/596658fd9ca6b7b71d5057529bbf319ecbc61d74"
+      ],
+      "aiGenerated": true,
+      "humanLikenessConsent": "synthetic",
+      "marks": [],
+      "requiredAttribution": [],
+      "assetLicense": "Apache-2.0",
+      "reviewedBy": "MoDiff workspace maintainer",
+      "reviewedAt": "2026-12-13",
+      "humanApprovalPacketSHA256": "191540186dff3804c272fa9359243631a613c62e2b435e90c3ed0dd735ce29c3",
+      "provenanceTemplateId": "wan_22_i2v_seed_vault"
+    },
+    {
       "path": "template-gallery/showcases/flux3-kolkata-bride.v1.json",
       "sha256": "sha256:bytes:64a51a70baec5b4a99937ac3952e458450c7d699669b6f31241106da33f70b55",
       "publishDecision": "approved",
@@ -31734,6 +31803,147 @@
       "reviewedAt": "2026-12-03",
       "humanApprovalPacketSHA256": "0c0f075f6190905e204e5f3de99df4597d0ed6ddd0d701680e0a341e4d51b980",
       "provenanceTemplateId": "wan_22_ti2v_5b_seed_vault"
+    },
+    {
+      "path": "template-gallery/showcases/subway-musician-replay.v1.json",
+      "sha256": "sha256:bytes:940d548ef75b0f972f03599f6060cb5664363d31a42d5edbe4553924dad4a98a",
+      "publishDecision": "approved",
+      "holdReason": null,
+      "creatorOrRightsholder": "MoDiff project maintainers, as confirmed by workspace maintainer",
+      "creationMethod": "Redacted technical recipe and review",
+      "sourceUrl": "https://huggingface.co/ACE-Step/acestep-v15-xl-turbo-diffusers/tree/200ba991ae448051e14b0183157e35c2d27c9fb0",
+      "sourceRevision": "ACE-Step/acestep-v15-xl-turbo-diffusers@200ba991ae448051e14b0183157e35c2d27c9fb0 | Wan-AI/Wan2.2-TI2V-5B-Diffusers@b8fff7315c768468a5333511427288870b2e9635",
+      "sourceLicense": "Maintainer-authorized original file with recorded model terms retained",
+      "modelTerms": [
+        "ACE-Step/acestep-v15-xl-turbo-diffusers: MIT; https://huggingface.co/ACE-Step/acestep-v15-xl-turbo-diffusers/tree/200ba991ae448051e14b0183157e35c2d27c9fb0",
+        "Wan-AI/Wan2.2-TI2V-5B-Diffusers: Apache-2.0; https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers/tree/b8fff7315c768468a5333511427288870b2e9635"
+      ],
+      "aiGenerated": false,
+      "humanLikenessConsent": "not-applicable",
+      "marks": [],
+      "requiredAttribution": [],
+      "assetLicense": "Apache-2.0",
+      "reviewedBy": "MoDiff workspace maintainer",
+      "reviewedAt": "2026-12-13",
+      "humanApprovalPacketSHA256": "191540186dff3804c272fa9359243631a613c62e2b435e90c3ed0dd735ce29c3",
+      "provenanceTemplateId": "wan_22_ti2v_5b_seed_vault"
+    },
+    {
+      "path": "template-gallery/showcases/subway-musician-replay.v1.mp4",
+      "sha256": "sha256:bytes:4af69dad493143b35234b7fc0ddaee589e20f6fc7c2f5726efc3f6f3bc8ef9c8",
+      "publishDecision": "approved",
+      "holdReason": null,
+      "creatorOrRightsholder": "MoDiff project maintainers, as confirmed by workspace maintainer",
+      "creationMethod": "Approved template export of Subway Musician",
+      "sourceUrl": "https://huggingface.co/ACE-Step/acestep-v15-xl-turbo-diffusers/tree/200ba991ae448051e14b0183157e35c2d27c9fb0",
+      "sourceRevision": "ACE-Step/acestep-v15-xl-turbo-diffusers@200ba991ae448051e14b0183157e35c2d27c9fb0 | Wan-AI/Wan2.2-TI2V-5B-Diffusers@b8fff7315c768468a5333511427288870b2e9635",
+      "sourceLicense": "Maintainer-authorized original file with recorded model terms retained",
+      "modelTerms": [
+        "ACE-Step/acestep-v15-xl-turbo-diffusers: MIT; https://huggingface.co/ACE-Step/acestep-v15-xl-turbo-diffusers/tree/200ba991ae448051e14b0183157e35c2d27c9fb0",
+        "Wan-AI/Wan2.2-TI2V-5B-Diffusers: Apache-2.0; https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers/tree/b8fff7315c768468a5333511427288870b2e9635"
+      ],
+      "aiGenerated": true,
+      "humanLikenessConsent": "synthetic",
+      "marks": [],
+      "requiredAttribution": [],
+      "assetLicense": "Apache-2.0",
+      "reviewedBy": "MoDiff workspace maintainer",
+      "reviewedAt": "2026-12-13",
+      "humanApprovalPacketSHA256": "191540186dff3804c272fa9359243631a613c62e2b435e90c3ed0dd735ce29c3",
+      "provenanceTemplateId": "wan_22_ti2v_5b_seed_vault"
+    },
+    {
+      "path": "template-gallery/showcases/subway-musician-replay.v1.poster.webp",
+      "sha256": "sha256:bytes:189c87c0e874cfb7d25588a10acbf0d56b802b4542a61f2962d03ceef6273d3f",
+      "publishDecision": "approved",
+      "holdReason": null,
+      "creatorOrRightsholder": "MoDiff project maintainers, as confirmed by workspace maintainer",
+      "creationMethod": "Still from Approved template export of Subway Musician",
+      "sourceUrl": "https://huggingface.co/ACE-Step/acestep-v15-xl-turbo-diffusers/tree/200ba991ae448051e14b0183157e35c2d27c9fb0",
+      "sourceRevision": "ACE-Step/acestep-v15-xl-turbo-diffusers@200ba991ae448051e14b0183157e35c2d27c9fb0 | Wan-AI/Wan2.2-TI2V-5B-Diffusers@b8fff7315c768468a5333511427288870b2e9635",
+      "sourceLicense": "Maintainer-authorized original file with recorded model terms retained",
+      "modelTerms": [
+        "ACE-Step/acestep-v15-xl-turbo-diffusers: MIT; https://huggingface.co/ACE-Step/acestep-v15-xl-turbo-diffusers/tree/200ba991ae448051e14b0183157e35c2d27c9fb0",
+        "Wan-AI/Wan2.2-TI2V-5B-Diffusers: Apache-2.0; https://huggingface.co/Wan-AI/Wan2.2-TI2V-5B-Diffusers/tree/b8fff7315c768468a5333511427288870b2e9635"
+      ],
+      "aiGenerated": true,
+      "humanLikenessConsent": "synthetic",
+      "marks": [],
+      "requiredAttribution": [],
+      "assetLicense": "Apache-2.0",
+      "reviewedBy": "MoDiff workspace maintainer",
+      "reviewedAt": "2026-12-13",
+      "humanApprovalPacketSHA256": "191540186dff3804c272fa9359243631a613c62e2b435e90c3ed0dd735ce29c3",
+      "provenanceTemplateId": "wan_22_ti2v_5b_seed_vault"
+    },
+    {
+      "path": "template-gallery/showcases/winter-delivery-replay.v1.json",
+      "sha256": "sha256:bytes:e4e01bb17fc0b277aabfd840c56eb33f8cf0ba99a77d3b0e497e155c1678f11b",
+      "publishDecision": "approved",
+      "holdReason": null,
+      "creatorOrRightsholder": "MoDiff project maintainers, as confirmed by workspace maintainer",
+      "creationMethod": "Redacted technical recipe and review",
+      "sourceUrl": "https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B-Diffusers/tree/0fad780a534b6463e45facd96134c9f345acfa5b",
+      "sourceRevision": "Wan-AI/Wan2.1-T2V-1.3B-Diffusers@0fad780a534b6463e45facd96134c9f345acfa5b",
+      "sourceLicense": "Maintainer-authorized original file with recorded model terms retained",
+      "modelTerms": [
+        "Wan-AI/Wan2.1-T2V-1.3B-Diffusers: Apache-2.0; https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B-Diffusers/tree/0fad780a534b6463e45facd96134c9f345acfa5b"
+      ],
+      "aiGenerated": false,
+      "humanLikenessConsent": "not-applicable",
+      "marks": [],
+      "requiredAttribution": [],
+      "assetLicense": "Apache-2.0",
+      "reviewedBy": "MoDiff workspace maintainer",
+      "reviewedAt": "2026-12-13",
+      "humanApprovalPacketSHA256": "191540186dff3804c272fa9359243631a613c62e2b435e90c3ed0dd735ce29c3",
+      "provenanceTemplateId": "wan_21_t2v_13b_seed_vault"
+    },
+    {
+      "path": "template-gallery/showcases/winter-delivery-replay.v1.mp4",
+      "sha256": "sha256:bytes:34182fbf88d5cbda1eaada79ad6ceb9b3a8c2fafbfed769978d00d9b44cf5fb6",
+      "publishDecision": "approved",
+      "holdReason": null,
+      "creatorOrRightsholder": "MoDiff project maintainers, as confirmed by workspace maintainer",
+      "creationMethod": "Approved template export of The Winter Delivery",
+      "sourceUrl": "https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B-Diffusers/tree/0fad780a534b6463e45facd96134c9f345acfa5b",
+      "sourceRevision": "Wan-AI/Wan2.1-T2V-1.3B-Diffusers@0fad780a534b6463e45facd96134c9f345acfa5b",
+      "sourceLicense": "Maintainer-authorized original file with recorded model terms retained",
+      "modelTerms": [
+        "Wan-AI/Wan2.1-T2V-1.3B-Diffusers: Apache-2.0; https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B-Diffusers/tree/0fad780a534b6463e45facd96134c9f345acfa5b"
+      ],
+      "aiGenerated": true,
+      "humanLikenessConsent": "not-applicable",
+      "marks": [],
+      "requiredAttribution": [],
+      "assetLicense": "Apache-2.0",
+      "reviewedBy": "MoDiff workspace maintainer",
+      "reviewedAt": "2026-12-13",
+      "humanApprovalPacketSHA256": "191540186dff3804c272fa9359243631a613c62e2b435e90c3ed0dd735ce29c3",
+      "provenanceTemplateId": "wan_21_t2v_13b_seed_vault"
+    },
+    {
+      "path": "template-gallery/showcases/winter-delivery-replay.v1.poster.webp",
+      "sha256": "sha256:bytes:7deff600c419c3a86d9e8a2b1eea614b68ec8a6dfb56733120c7f3b725ce6e20",
+      "publishDecision": "approved",
+      "holdReason": null,
+      "creatorOrRightsholder": "MoDiff project maintainers, as confirmed by workspace maintainer",
+      "creationMethod": "Still from Approved template export of The Winter Delivery",
+      "sourceUrl": "https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B-Diffusers/tree/0fad780a534b6463e45facd96134c9f345acfa5b",
+      "sourceRevision": "Wan-AI/Wan2.1-T2V-1.3B-Diffusers@0fad780a534b6463e45facd96134c9f345acfa5b",
+      "sourceLicense": "Maintainer-authorized original file with recorded model terms retained",
+      "modelTerms": [
+        "Wan-AI/Wan2.1-T2V-1.3B-Diffusers: Apache-2.0; https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B-Diffusers/tree/0fad780a534b6463e45facd96134c9f345acfa5b"
+      ],
+      "aiGenerated": true,
+      "humanLikenessConsent": "not-applicable",
+      "marks": [],
+      "requiredAttribution": [],
+      "assetLicense": "Apache-2.0",
+      "reviewedBy": "MoDiff workspace maintainer",
+      "reviewedAt": "2026-12-13",
+      "humanApprovalPacketSHA256": "191540186dff3804c272fa9359243631a613c62e2b435e90c3ed0dd735ce29c3",
+      "provenanceTemplateId": "wan_21_t2v_13b_seed_vault"
     },
     {
       "path": "template-gallery/smollm2_rain_gauge.json",

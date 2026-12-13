@@ -1315,6 +1315,9 @@ const MAX_DEFERRED_CHUNK_GZIP_BYTES = 64 * 1024;
 // 357,530 to 361,671 bytes, including the shared workflow-file picker.
 // The template feature, panel layouts and conditional controls are loaded with their existing surfaces. 361671 to 367446 gzip bytes.
 const MAX_DEFERRED_GZIP_BYTES =
+  // Local files loads a separate storage review (1,977 gzip bytes).
+  // Give only that panel a 2 KiB allowance, checked independently below.
+  2048 +
   // Studio stages, comparison recovery and Gallery import remain on demand.
   // 97 -> 98 deferred modules, 433116 -> 435793 gzip bytes. Preserve prior
   // headroom and the per-module ceiling.
@@ -1543,6 +1546,9 @@ const publicAsset = ({ file, rawBytes, gzipBytes }) => ({ file, rawBytes, gzipBy
 const publicAssets = assets.map(publicAsset);
 const startupAssets = assets.filter((asset) => startupNames.has(asset.name));
 const deferredAssets = assets.filter((asset) => !startupNames.has(asset.name));
+const storagePanel = deferredAssets.find((asset) => asset.name === 'ModelStoragePanel.js');
+if (!storagePanel || storagePanel.gzipBytes > 2048)
+  failures.push('Storage review must remain a deferred module of at most 2 KiB gzip');
 for (const name of ['SourceEditor.js', 'SourceBackup.js', 'ConnectedSourceEditor.js']) {
   if (startupNames.has(name)) failures.push(`${name} must stay outside application startup`);
 }

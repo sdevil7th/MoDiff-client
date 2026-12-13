@@ -27,6 +27,9 @@ entry binds both file hashes. Template cards use the current recipe’s approved
 placeholder when the manifest has no matching result. In a template’s detail
 view, **Model showcase** opens the supplementary media and links its own consumed
 prompt, ordered inputs, model pins, settings and accepted limitations.
+The `templateExports` list connects the reviewed Winter Delivery, Final Mise en Place and editable Subway Musician exports to the exact template settings and bundled inputs. Each has an MP4, a poster and a redacted record of the graph hash and limitations. Changing the recipe invalidates this display match. These entries preserve the existing execution receipts. The earlier Subway sound edit remains available as a separate showcase.
+Templates without a public example explain the difference between a private example, user-supplied material and a temporary download error.
+
 The MiniMax green-centre perfume showcase is an ordered-reference material edit;
 its blue-centre text-to-image source is separately registered.
 

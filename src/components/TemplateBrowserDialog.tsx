@@ -21,7 +21,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { enqueueSnackbar } from '../ui/snackbar';
-import { editedTemplateExample, getTemplateShowcase } from '../studio/templateShowcases';
+import { editedTemplateExample, reviewedTemplateExport, getTemplateShowcase } from '../studio/templateShowcases';
 import { useNodesStore } from '../stores/useNodeStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { isWorkflowOperationCancelled, useStudioStore } from '../stores/useStudioStore';
@@ -1343,7 +1343,10 @@ function TemplateBrowserCard({
     beforePath,
     mediaPath: cardMediaPath,
     thumbnailPath,
-  } = { ...getTemplateCardMedia(template, manifest, { currentRecipeOnly: true }), ...editedTemplateExample(template) };
+  } = {
+    ...getTemplateCardMedia(template, manifest, { currentRecipeOnly: true }),
+    ...(reviewedTemplateExport(template) ?? editedTemplateExample(template)),
+  };
   const detailsButton = useRef<HTMLButtonElement>(null);
   const hasUsageRestrictions = acknowledgementRequiredForTemplate(template).length > 0;
 
@@ -1393,7 +1396,7 @@ function TemplateBrowserCard({
             thumbnailPath={thumbnailPath}
           />
         ) : (
-          <RecipePreviewPlaceholder status={previewStatus} />
+          <RecipePreviewPlaceholder status={previewStatus} template={template} />
         )}
       </div>
 
@@ -1555,7 +1558,8 @@ function TemplateRecipeDetail({
   }, [template.id]);
   const currentEntry = findManifestEntry(template, manifest, { requireCardPreview: false });
   const showcase = getTemplateShowcase(template.id);
-  const edited = editedTemplateExample(template);
+  const replay = reviewedTemplateExport(template);
+  const edited = replay ?? editedTemplateExample(template);
   const previousEntry = currentEntry
     ? undefined
     : findHistoricalTemplateManifestEntry(template, manifest, { requireCardPreview: false });
@@ -1612,7 +1616,7 @@ function TemplateRecipeDetail({
             thumbnailPath={thumbnailPath}
           />
         ) : (
-          <RecipePreviewPlaceholder status={previewStatus} />
+          <RecipePreviewPlaceholder status={previewStatus} template={template} detail />
         )}
       </div>{' '}
       <div className="grid min-w-0 content-start gap-4 @[820px]:col-start-2 @[820px]:row-start-2 @[820px]:overflow-y-auto @[820px]:pr-2">
@@ -1668,7 +1672,9 @@ function TemplateRecipeDetail({
         )}
         {edited && (
           <a className="text-xs text-modiff-blue underline" href={edited.recordPath} target="_blank" rel="noreferrer">
-            Reviewed soundtrack edit · View the recording and mix settings
+            {replay
+              ? 'View the reviewed export and known limitations'
+              : 'Reviewed soundtrack edit · View the recording and mix settings'}
           </a>
         )}
         {beforePath && !afterPath && (
@@ -1817,15 +1823,32 @@ function TemplateRecipeDetail({
 type RecipePreviewStatus = 'loading' | 'missing' | 'unavailable';
 const previewStatusLabel: Record<RecipePreviewStatus, string> = {
   loading: 'Loading preview…',
-  missing: 'No approved preview for this recipe',
+  missing: 'No public preview',
   unavailable: 'Preview temporarily unavailable',
 };
 
-function RecipePreviewPlaceholder({ status }: { status: RecipePreviewStatus }) {
+function RecipePreviewPlaceholder({
+  status,
+  template,
+  detail = false,
+}: {
+  status: RecipePreviewStatus;
+  template: StudioTemplate;
+  detail?: boolean;
+}) {
+  const adapter = template.evidencePolicy === 'user_supplied' && template.inputRequirements?.loraAdapter;
+  const hint = adapter
+    ? 'Choose your own trained LoRA to use this workflow.'
+    : status === 'missing'
+      ? 'This workflow has no public example for its current settings.'
+      : status === 'unavailable'
+        ? 'Check the connection and reopen Templates.'
+        : null;
   return (
     <div className="grid aspect-video place-content-center justify-items-center gap-2 rounded-modiff-panel border border-modiff-border bg-modiff-panel p-3 text-sm text-modiff-subtle-text">
       <Image aria-hidden="true" size={24} />
-      {previewStatusLabel[status]}
+      <strong>{adapter ? 'Your LoRA required' : previewStatusLabel[status]}</strong>
+      {detail && hint && <span className="text-center text-xs">{hint}</span>}
     </div>
   );
 }
@@ -2260,7 +2283,9 @@ function MediaSlotView({
               onError={() => setFailedPath(usablePath)}
             />
           ) : (
-            <p className="text-center text-xs font-semibold text-modiff-subtle-text">No preview yet</p>
+            <p className="text-center text-xs font-semibold text-modiff-subtle-text">
+              {path ? 'Preview unavailable' : 'No preview yet'}
+            </p>
           )}
         </div>
       ) : usablePath && !isJson ? (

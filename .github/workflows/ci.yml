@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: sdevil7th/MoDiff
-          ref: b361a40ddd785c63b01c8a66078de4f239e86e90
+          ref: 706a93dd14678f1e22177f0701c1b4009a924787
           path: MoDiff
           persist-credentials: false
       - name: Verify the pinned backend supports native setup
@@ -96,7 +96,7 @@ jobs:
         with:
           repository: sdevil7th/MoDiff
           # Match the immutable backend revision in the Client quality job.
-          ref: b361a40ddd785c63b01c8a66078de4f239e86e90
+          ref: 706a93dd14678f1e22177f0701c1b4009a924787
           path: MoDiff
           persist-credentials: false
       - name: Verify the pinned backend supports native setup
@@ -130,6 +130,34 @@ jobs:
       - name: Build the production client
         id: browser_build
         run: npm run build
+      - name: Test searchable actions on an isolated packaged backend
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARD_COUNT: ${{ strategy.job-total }}
+          MODIFF_LIVE_BACKEND_URL: http://127.0.0.1:19201
+          MODIFF_NODE_UX_ISOLATED: '1'
+          HF_HUB_OFFLINE: '1'
+          TRANSFORMERS_OFFLINE: '1'
+          UV_OFFLINE: '1'
+        run: |
+          set -eu
+          profile="$(mktemp -d "$RUNNER_TEMP/studio-actions.XXXXXX")"
+          export MODIFF_BACKEND_DIR="$profile/app" MODIFF_MANAGED_ROOT="$profile/managed" HF_HOME="$profile/hub"
+          mkdir -p "$MODIFF_BACKEND_DIR" "$HF_HOME"
+          git -C ../MoDiff archive HEAD | tar -x -C "$MODIFF_BACKEND_DIR"
+          mv "$MODIFF_BACKEND_DIR/web" "$profile/previous-web"
+          cp -R dist "$MODIFF_BACKEND_DIR/web"
+          printf '[server]\nhost=127.0.0.1\nport=19201\n[huggingface]\nonline_status=Offline\ncache_dir=%s\n' "$HF_HOME/hub" > "$MODIFF_BACKEND_DIR/config.ini"
+          (cd "$MODIFF_BACKEND_DIR" && exec "$MODIFF_BACKEND_PYTHON" -B main.py --worker) > "$profile/worker.log" 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for attempt in {1..90}; do
+            if ! kill -0 "$pid" 2>/dev/null; then tail -60 "$profile/worker.log"; exit 1; fi
+            if curl --silent --fail --max-time 3 "$MODIFF_LIVE_BACKEND_URL/" >/dev/null; then break; fi
+            sleep 2
+          done
+          curl --fail --silent --max-time 10 "$MODIFF_LIVE_BACKEND_URL/" | cmp - dist/index.html
+          node scripts/check-searchable-actions.mjs
       - name: Run shared controls
         if: matrix.shard == 1
         env:

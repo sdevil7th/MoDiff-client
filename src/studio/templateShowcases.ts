@@ -1,4 +1,4 @@
-import { featured, workflowAssets } from './templateShowcases.json';
+import { featured, workflowAssets, templateExports } from './templateShowcases.json';
 import { resolveTemplateAssetUrl } from './templateAssets';
 import { getTemplateInputContractHash, getTemplateLockHash } from './templateExactness';
 import type { StudioTemplate, StudioTemplateId } from './types';
@@ -15,6 +15,20 @@ function showcasePaths(id: string, extension: 'webp' | 'mp4') {
 export function getTemplateShowcase(templateId: StudioTemplateId) {
   const entry = featured.find((asset) => asset.featuredTemplateId === templateId);
   return entry?.status === 'approved' ? { title: entry.title, ...showcasePaths(entry.id, 'webp') } : undefined;
+}
+
+/** Public display files for a verified replay. The release checker owns the actual run proof. */
+export function reviewedTemplateExport(template: StudioTemplate) {
+  const entry = templateExports.find((row) => row.templateId === template.id && row.status === 'approved');
+  if (
+    !entry ||
+    entry.templateLockHash !== getTemplateLockHash(template) ||
+    entry.inputContractHash !== getTemplateInputContractHash(template)
+  )
+    return undefined;
+  const { mediaPath, recordPath } = showcasePaths(entry.id, 'mp4');
+  const thumbnailPath = resolveTemplateAssetUrl(entry.posterPath);
+  return mediaPath && thumbnailPath && recordPath ? { mediaPath, thumbnailPath, recordPath } : undefined;
 }
 
 /** An approved post-production edit can illustrate its receiving recipe without replacing a run receipt. */

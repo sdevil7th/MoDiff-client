@@ -34,6 +34,26 @@ test('accepted showcase bytes have unique, immutable review identities and only 
   }
   const workflowIds = registry.workflowAssets.map((row) => row.id);
   assert.equal(new Set(workflowIds).size, workflowIds.length);
+  const replayIds = registry.templateExports.map((r) => r.templateId);
+  assert.equal(new Set(replayIds).size, 3);
+  for (const row of registry.templateExports) {
+    assert.equal(row.status, 'approved');
+    assert.match(row.graphHash, /^sha256:canonical-graph-v1:[a-f0-9]{64}$/u);
+    const base = '/template-gallery/showcases/' + row.id;
+    for (const [path, extension, hash] of [
+      [row.outputPath, '.mp4', row.mediaSHA256],
+      [row.recordPath, '.json', row.recordSHA256],
+      [row.posterPath, '.poster.webp', row.posterSHA256],
+    ]) {
+      assert.equal(path, base + extension);
+      const ref = assets.assets.find((a) => a.path === path.slice(1));
+      const approved = rights.records.find((a) => a.path === path.slice(1));
+      assert.equal(approved.publishDecision, 'approved');
+      assert.equal(approved.provenanceTemplateId, row.templateId);
+      assert.equal(ref.sha256, approved.sha256);
+      assert.equal(ref.sha256, 'sha256:bytes:' + hash);
+    }
+  }
   for (const row of registry.workflowAssets) {
     assert.equal(row.status, 'approved');
     assert.equal(row.mediaKind, 'video');
@@ -71,7 +91,7 @@ test('featured media never replaces current-template exactness or the actual def
   try {
     const { STUDIO_TEMPLATES } = await server.ssrLoadModule('/src/studio/templates.ts');
     const exact = await server.ssrLoadModule('/src/studio/templateExactness.ts');
-    const { getTemplateShowcase, editedTemplateExample } = await server.ssrLoadModule(
+    const { getTemplateShowcase, editedTemplateExample, reviewedTemplateExport } = await server.ssrLoadModule(
       '/src/studio/templateShowcases.ts',
     );
     const manifest = exact.parseTemplateGalleryManifest(
@@ -96,6 +116,19 @@ test('featured media never replaces current-template exactness or the actual def
     const other = STUDIO_TEMPLATES.find((t) => t.id === 'flux2_dev_text_to_image');
     assert.equal(getTemplateShowcase(other.id), undefined);
     const subway = STUDIO_TEMPLATES.find((t) => t.id === 'wan_22_ti2v_5b_seed_vault');
+    for (const id of ['wan_21_t2v_13b_seed_vault', 'wan_22_i2v_seed_vault', subway.id]) {
+      const template = STUDIO_TEMPLATES.find((t) => t.id === id);
+      const result = reviewedTemplateExport(template);
+      assert.ok(result.mediaPath.endsWith('-replay.v1.mp4'));
+      assert.ok(result.thumbnailPath.endsWith('-replay.v1.poster.webp'));
+      assert.equal(
+        reviewedTemplateExport({
+          ...template,
+          workflowBlockSettings: { ...template.workflowBlockSettings, videoPromptWindows: [{ prompt: 'different' }] },
+        }),
+        undefined,
+      );
+    }
     const edited = editedTemplateExample(subway);
     assert.ok(edited.mediaPath.endsWith('/subway-musician-passing-vehicle.v1.mp4'));
     assert.ok(edited.thumbnailPath.endsWith('.poster.jpg'));
@@ -103,6 +136,7 @@ test('featured media never replaces current-template exactness or the actual def
     const differentLayer = structuredClone(subway);
     differentLayer.inputBindings[0].defaultAssets[0].runtimeSha256 = 'sha256:bytes:' + '0'.repeat(64);
     assert.equal(editedTemplateExample(differentLayer), undefined);
+    assert.equal(reviewedTemplateExport(differentLayer), undefined);
     assert.equal(editedTemplateExample({ ...subway, workflowBlockSettings: {} }), undefined);
   } finally {
     await server.close();

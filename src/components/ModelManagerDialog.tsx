@@ -120,6 +120,7 @@ const inventoryViews = [
 ] as const;
 type InventoryView = (typeof inventoryViews)[number]['value'];
 
+const ModelStoragePanel = lazy(() => import('./ModelStoragePanel'));
 const CustomExtensionsPanel = lazy(() => import('./CustomExtensionsPanel'));
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -1307,6 +1308,20 @@ function ModelManagerDialog({
 
             {inventoryView === 'all' || inventoryView === 'installed' ? (
               <InventorySection count={localEntryCount} testId="model-manager-installed" title="Local files">
+                {inventoryView === 'installed' && (
+                  <Suspense fallback={null}>
+                    <ModelStoragePanel
+                      models={hfCache.filter(
+                        (m) =>
+                          !cacheSearch.trim() ||
+                          modelItemText(m).toLowerCase().includes(cacheSearch.trim().toLowerCase()),
+                      )}
+                      busy={isLoading}
+                      onCleanup={prepareHfIncompleteCleanup}
+                      onReview={prepareHfModelDeletion}
+                    />
+                  </Suspense>
+                )}
                 {visibleInstalledGroups.length === 0 ? (
                   <div className="rounded-modiff-compact border border-modiff-border bg-modiff-bg p-3 text-xs text-modiff-subtle-text">
                     {cacheSearch

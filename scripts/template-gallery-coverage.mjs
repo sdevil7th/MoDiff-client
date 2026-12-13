@@ -1,4 +1,4 @@
-import { privateDisposition } from './gallery-disposition.mjs';
+import { privateDisposition, verifiedVideoExport, reviewedMotionObservation } from './gallery-disposition.mjs';
 import { readPrivateGalleryReviews } from './template-asset-release-contract.mjs';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
@@ -54,6 +54,9 @@ const privateReviews = readPrivateGalleryReviews(root, source, assets, manifest)
 const nativeReviews = read(join(root, 'config/native-template-reviews.v1.json')).reviews;
 const unavailable = new Set(source.unavailableAssets ?? []);
 const publicHashes = new Set(assets.assets.filter((a) => !unavailable.has(a.path)).map((a) => a.sha256));
+const exports = read(join(root, 'src/studio/templateShowcases.json')).templateExports;
+const rights = new Map(read(join(root, 'config/template-asset-rights.v1.json')).records.map((r) => [r.path, r]));
+const byPath = new Map(assets.assets.map((r) => [r.path, r]));
 const rows = [];
 for (const template of runtime.templates) {
   const checkedInMedia =
@@ -84,7 +87,40 @@ for (const template of runtime.templates) {
       }
     }
   }
+  const entry = exports.find((e) => e.templateId === template.id);
+  let reviewedExport = false;
+  let motionObservation;
+  if (entry) {
+    const recordPath = '/template-gallery/showcases/' + entry.id + '.json';
+    if (
+      !/^[a-z0-9][a-z0-9.-]*$/u.test(entry.id) ||
+      entry.recordPath !== recordPath ||
+      currentEvidence ||
+      template.example?.mediaType !== 'video' ||
+      !verifiedVideoExport({
+        template,
+        runtime,
+        contract,
+        privateReviews,
+        nativeReviews,
+        exports,
+        fileHash: publicMediaSha256,
+        assets: byPath,
+        rights,
+        unavailable,
+        record: read(publicMediaPath(recordPath)),
+      })
+    ) {
+      throw new Error('Unverified public template export ' + template.id);
+    }
+    const decoded = await decodedMediaHash(publicMediaPath(entry.outputPath), 'video');
+    const findings = catalogMediaErrors(decoded, template, 'video');
+    motionObservation = reviewedMotionObservation(entry, findings);
+    if (findings.length && !motionObservation) throw new Error(template.id + ' ' + findings.join(', '));
+    reviewedExport = true;
+  }
   const motionPreview =
+    reviewedExport ||
     template.example?.mediaType !== 'video' ||
     Boolean(
       nativePreview
@@ -120,6 +156,8 @@ for (const template of runtime.templates) {
     qualificationNotes: template.example?.notes ?? null,
     mediaType: template.example?.mediaType ?? 'image',
     assetBacked,
+    reviewedExport,
+    motionObservation,
     privateEvidence: currentEvidence
       ? null
       : privateDisposition({ template, runtime, contract, privateReviews, nativeReviews, publicHashes }),
@@ -137,11 +175,11 @@ for (const template of runtime.templates) {
 const supportedRows = rows.filter((row) => row.qualificationStatus === 'supported');
 const blockedRows = rows.filter((row) => row.qualificationStatus === 'blocked');
 const userSuppliedRows = rows.filter((row) => row.qualificationStatus === 'user_supplied');
-const missing = supportedRows.filter((row) => !row.assetBacked && !row.privateEvidence);
+const missing = supportedRows.filter((row) => !row.assetBacked && !row.reviewedExport && !row.privateEvidence);
 const videoRows = supportedRows.filter((row) => row.mediaType === 'video');
 const missingMotionPreviews = videoRows.filter((row) => !row.motionPreview);
 const report = {
-  schemaVersion: 4,
+  schemaVersion: 5,
   privateEvidence: supportedRows
     .filter((row) => row.privateEvidence)
     .map((row) => ({ id: row.templateId, kind: row.privateEvidence })),
@@ -150,11 +188,15 @@ const report = {
   planningBlocked: blockedRows.length,
   userSupplied: userSuppliedRows.length,
   assetBacked: supportedRows.filter((row) => row.assetBacked).length,
+  reviewedExports: supportedRows
+    .filter((r) => r.reviewedExport)
+    .map((r) => ({ id: r.templateId, motionObservation: r.motionObservation })),
+  publicPreviews: supportedRows.filter((r) => r.assetBacked || r.reviewedExport).length,
   videoTemplates: videoRows.length,
   motionPreviews: videoRows.length - missingMotionPreviews.length,
   missingMotionPreviewCount: missingMotionPreviews.length,
   missingMotionPreviews,
-  queuedPending: supportedRows.filter((row) => !row.assetBacked && row.queued).length,
+  queuedPending: supportedRows.filter((row) => !row.assetBacked && !row.reviewedExport && row.queued).length,
   uncovered: missing.length,
   blocked: blockedRows,
   userSuppliedTemplates: userSuppliedRows,

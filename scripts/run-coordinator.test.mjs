@@ -5972,3 +5972,58 @@ test('shared visual controls dispatch each declared native callback and reject u
   );
   assert.equal(calls.length, 2);
 });
+
+test('memory comparisons require valid observed numbers and keep the sign of a regression', async () => {
+  const { attentionChange, attentionAdvice } = await server.ssrLoadModule('/src/studio/attentionEvidence.ts');
+  const previous = { peakAcceleratorBytes: 4 * 2 ** 30, durationMs: 4500 };
+  const current = { peakAcceleratorBytes: 3 * 2 ** 30, durationMs: 5500 };
+  assert.deepEqual(attentionChange(previous, current), ['1.00 GiB lower peak', '1.0 s slower']);
+  assert.deepEqual(attentionChange(current, previous), ['1.00 GiB higher peak', '1.0 s faster']);
+  assert.deepEqual(attentionChange(previous, { durationMs: NaN, peakAcceleratorBytes: 0 }), []);
+  assert.deepEqual(attentionChange(current, current), ['Same peak allocation', 'Same elapsed time']);
+  const probe = {
+    cases: [
+      { requested: 'flash', masked: true, status: 'unavailable', providers: [] },
+      { requested: 'flash', masked: false, status: 'passed', matchesMath: true, providers: ['flash'] },
+    ],
+  };
+  assert.match(attentionAdvice(probe, 'flash'), /unmasked only/i);
+  assert.match(attentionAdvice({ ...probe, cases: probe.cases.slice(0, 1) }, 'flash'), /automatic/i);
+  assert.match(
+    attentionAdvice({ ...probe, cases: [{ ...probe.cases[1], matchesMath: false }] }, 'flash'),
+    /automatic/i,
+  );
+  assert.match(attentionAdvice(probe, 'different'), /not probed/i);
+});
+test('storage summaries reject invalid values and isolate cache candidates from recorded use', async () => {
+  const { readModelStorage, storageRows } = await server.ssrLoadModule('/src/studio/modelStorage.ts');
+  const response = {
+    indexedBytes: 9,
+    possibleDuplicateBytes: 3,
+    possibleDuplicateRepos: ['team/A'],
+    cacheFreeBytes: null,
+    dataFreeBytes: 20,
+    sameDrive: null,
+    partial: false,
+  };
+  assert.deepEqual(readModelStorage(response), response);
+  for (const patch of [
+    { indexedBytes: -1 },
+    { partial: null },
+    { possibleDuplicateBytes: 22 },
+    { possibleDuplicateRepos: [null] },
+    { cacheFreeBytes: Infinity },
+  ])
+    assert.throws(() => readModelStorage({ ...response, ...patch }));
+  const rows = [
+    { id: 'team/B', size: 8 },
+    { id: 'team/A', size: 12 },
+  ];
+  assert.deepEqual(
+    storageRows(rows, 'all', response, new Set()).map((m) => m.id),
+    ['team/A', 'team/B'],
+  );
+  assert.deepEqual(storageRows(rows, 'unused', response, new Set(['team/A'])), [rows[0]]);
+  assert.deepEqual(storageRows(rows, 'duplicates', response, new Set()), [rows[1]]);
+  assert.equal(rows[0].id, 'team/B');
+});

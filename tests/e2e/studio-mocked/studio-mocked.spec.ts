@@ -178,7 +178,7 @@ test('approved workflow showcase plays under Example workflows without creating 
   await page.route(/\/src\/studio\/templateShowcases\.json(?:\?.*)?$/u, (route) =>
     route.fulfill({
       contentType: 'application/javascript',
-      body: `export const featured = []; export const workflowAssets = ${JSON.stringify([asset])};`,
+      body: `export const featured = []; export const templateExports = []; export const workflowAssets = ${JSON.stringify([asset])};`,
     }),
   );
   await page.route('**/showcases/test-workflow-video.v1.mp4', (route) =>
@@ -12054,7 +12054,7 @@ test('delayed template previews show loading, approved artwork and honest privat
 
   const hero = page.getByTestId('template-browser-card-lumina2_larch_on_glacial_pond');
   await expect(hero).toContainText('Loading preview…');
-  await expect(hero).not.toContainText('No approved preview');
+  await expect(hero).not.toContainText('No public preview');
   await hero.getByRole('button', { name: /^View details for /u }).click();
   const detail = page.getByTestId('template-detail-lumina2_larch_on_glacial_pond');
   await expect(detail).toContainText('Loading preview…');
@@ -12065,7 +12065,7 @@ test('delayed template previews show loading, approved artwork and honest privat
   await detail.getByRole('button', { name: 'Back to templates', exact: true }).click();
   await page.getByTestId('template-browser-category-adapters').click();
   const privateCard = page.getByTestId('template-browser-card-flux_lora_ghibli_story');
-  await expect(privateCard).toContainText('No approved preview for this recipe');
+  await expect(privateCard).toContainText('No public preview');
 });
 
 test('temporarily unavailable template previews recover when the browser reopens', async ({ page }) => {
@@ -12082,7 +12082,7 @@ test('temporarily unavailable template previews recover when the browser reopens
   const hero = page.getByTestId('template-browser-card-lumina2_larch_on_glacial_pond');
   await expect(hero).toContainText('Preview temporarily unavailable');
   expect(attempts).toBe(2);
-  await expect(hero).not.toContainText('No approved preview');
+  await expect(hero).not.toContainText('No public preview');
   await page.getByTestId('template-browser-dialog').getByRole('button', { name: 'Close' }).click();
   await openTemplateBrowser(page);
   await expect(hero.getByRole('img')).toHaveAttribute('src', /lumina2_larch_on_glacial_pond/u);
@@ -17136,9 +17136,7 @@ test('mocked Studio keeps model health contextual while exposing every authored 
   await page.getByTestId('template-browser-category-adapters').click();
   await expect(page.getByTestId('template-browser-use-flux_lora_oil_painting')).toBeVisible();
   await expect(page.getByTestId('template-browser-use-flux_lora_retro_comic')).toBeVisible();
-  await expect(page.getByTestId('template-browser-card-flux_lora_ghibli_story')).toContainText(
-    'No approved preview for this recipe',
-  );
+  await expect(page.getByTestId('template-browser-card-flux_lora_ghibli_story')).toContainText('No public preview');
   await expect(page.getByTestId('template-usage-warning-flux_lora_ghibli_story')).toBeVisible();
   await expect(page.getByTestId('template-usage-warning-flux_lora_oil_painting')).toBeVisible();
   await expect(page.getByTestId('template-browser-create-card-flux_lora_ghibli_story')).toContainText('Review terms');
@@ -18246,6 +18244,31 @@ test('mocked Model Manager keeps navigation usable while filtering and refreshin
   const initialPlanCalls = planCalls;
   const installedTab = dialog.getByRole('tab', { name: 'Local files', exact: true });
   await installedTab.click();
+  await page.route('**/model_cache/storage*', (route) =>
+    route.fulfill({
+      json: {
+        cacheFreeBytes: 2 ** 30,
+        dataFreeBytes: 2 ** 31,
+        sameDrive: false,
+        partial: false,
+        indexedBytes: 4 * 2 ** 30,
+        possibleDuplicateBytes: 2 ** 30,
+        possibleDuplicateRepos: ['Tongyi-MAI/Z-Image-Turbo'],
+      },
+    }),
+  );
+  const storage = dialog.getByRole('region', { name: 'Storage on this machine' });
+  await storage.getByRole('button', { name: 'Check storage' }).click();
+  await expect(storage).toContainText('Separate from the cache');
+  await storage.getByRole('button', { name: 'Possible duplicates' }).click();
+  await expect(storage).toContainText('Z-Image-Turbo');
+  await storage
+    .getByRole('button', { name: /Review files/u })
+    .first()
+    .click();
+  await expect(storage.getByText(/Check dependencies/u)).toBeVisible();
+  await storage.getByRole('button', { name: 'No recorded use' }).click();
+  await expect(storage.getByRole('button', { name: 'No recorded use' })).toHaveAttribute('aria-pressed', 'true');
   await expect(dialog.getByTestId('model-manager-supported')).toHaveCount(0);
   const search = dialog.getByLabel('Filter models and artifacts');
   await search.fill('not-an-installed-repository');
@@ -20863,7 +20886,7 @@ test('mocked Studio blocks missing models, marks loader red, and keeps local tab
         async () =>
           (await card.locator('img, video').count()) > 0 ||
           (await card
-            .getByText(/No preview yet|No approved preview for this recipe/u)
+            .getByText(/No preview yet|No public preview/u)
             .first()
             .isVisible()),
       )
@@ -38731,6 +38754,7 @@ test('Model Setup keeps model actions, runtime controls and long values legible 
   );
   await card.getByRole('button', { name: 'Check this device' }).click();
   await expect(card.getByText('PyTorch memory-efficient SDPA · matches math reference')).toBeVisible();
+  await expect(card.getByText(/unmasked only.*Verify on the next run/u)).toBeVisible();
   await expect(card.getByText('Exact kernel unverified', { exact: true })).toBeVisible();
   await card.getByRole('button', { name: 'Test GPU · device check' }).click();
   await testInfo.attach('Attention at normal width', { body: await card.screenshot(), contentType: 'image/png' });
