@@ -155,6 +155,7 @@ test('Qwen nested connection replacement uses exact leaf identity through collap
   checkpoint('root inserted');
   await root.getByLabel('Expand block', { exact: true }).click();
   await page.getByTestId('arrange-graph').click();
+  await expect(page.getByTestId('arrange-graph')).toBeEnabled();
   const original = (await snapshot(page)).instance;
   await expect
     .poll(async () => (await snapshot(page)).nodes.some((node) => node.semanticId === 'container:denoise'))
@@ -229,6 +230,7 @@ test('Qwen nested connection replacement uses exact leaf identity through collap
   // while the user connects to the ancestor's still-visible boundary socket.
   await page.getByRole('button', { name: 'Expand Qwen Image Auto Decode Step', exact: true }).click();
   await page.getByTestId('arrange-graph').click();
+  await expect(page.getByTestId('arrange-graph')).toBeEnabled();
   await replaceFromPrompt();
   await expectWriter('prompt');
   changed = (await snapshot(page)).instance;
@@ -246,6 +248,7 @@ test('Qwen nested connection replacement uses exact leaf identity through collap
   // Restore the executable route using the ordinary denoiser output socket.
   // The temporary bypass above intentionally tested editing, not model output.
   await page.getByTestId('arrange-graph').click();
+  await expect(page.getByTestId('arrange-graph')).toBeEnabled();
   checkpoint('arranged after refresh');
   await dragWire(
     page,

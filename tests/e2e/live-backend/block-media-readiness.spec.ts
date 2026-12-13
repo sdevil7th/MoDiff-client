@@ -29,9 +29,11 @@ test('required Fill media is diagnosed before Run, Fix opens the input, picker r
   await page.waitForFunction(() => Boolean(window.__MODIFF_E2E__), null, { timeout: 120_000 });
   await expect(page.getByTestId('startup-workspace-gate')).toHaveCount(0, { timeout: 120_000 });
   const advanced = page.getByRole('button', { name: /Empty workflow/u });
-  if (await advanced.isVisible()) await advanced.click();
+  await advanced.click({ timeout: 60_000 });
+  await expect(page.getByTestId('task-launcher')).toHaveCount(0);
   await page.getByTestId('workflow-tab-new').click();
-  if (await advanced.isVisible()) await advanced.click();
+  await advanced.click();
+  await expect(page.getByTestId('task-launcher')).toHaveCount(0);
   const entry = await page.evaluate(async () => {
     const { useHuggingFaceNodeLibraryStore } = await import('/src/stores/useHuggingFaceNodeLibraryStore.ts');
     const { buildHuggingFaceCatalogSections } = await import('/src/studio/huggingFaceNodeCatalog.ts');

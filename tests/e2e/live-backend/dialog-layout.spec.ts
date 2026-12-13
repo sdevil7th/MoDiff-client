@@ -163,8 +163,16 @@ test('live Model Manager and Settings remain bounded and usable without installi
   await page.keyboard.press('Escape');
   await expect(workflowSave).toHaveCount(0);
   await page.getByTestId('topbar-gallery').click();
-  await page.getByTestId('gallery-download-menu-0').click();
-  await page.getByTestId('gallery-download-image-0').click();
+  // Text and JSON download immediately. A mixed history needs an image for the format dialog.
+  const image = page
+    .getByRole('article')
+    .filter({ has: page.getByRole('button', { name: 'Open full size' }) })
+    .first();
+  await expect(image, 'Seed the isolated Gallery with an image before testing image export').toBeVisible();
+  await image.getByRole('button', { name: 'Download', exact: true }).click();
+  const downloadImage = page.getByTitle('Download image', { exact: true });
+  await expect(downloadImage).toBeVisible();
+  await downloadImage.click();
   const exporter = page.getByTestId('media-export-dialog');
   await expect(exporter).toBeVisible();
   await expect(exporter.getByLabel('Download format')).toBeEnabled();

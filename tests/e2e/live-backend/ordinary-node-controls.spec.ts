@@ -48,7 +48,9 @@ async function addNode(page: Page, key: string) {
 
 async function arrange(page: Page) {
   await page.getByLabel('Search nodes', { exact: true }).fill('');
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  const arrangeButton = page.getByRole('button', { name: 'Arrange graph', exact: true });
+  await arrangeButton.click();
+  await expect(arrangeButton).toBeEnabled();
 }
 
 async function reopen(page: Page, title: string) {

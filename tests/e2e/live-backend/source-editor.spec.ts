@@ -6,6 +6,10 @@ import type { Locator, Page } from '@playwright/test';
 
 test.setTimeout(300000);
 
+// Chrome over macOS SSH can leave the audio clock stalled with no output device.
+// Use its silent output sink. The source, level meter, recorder and decoder still run.
+if (process.platform === 'darwin') test.use({ launchOptions: { args: ['--disable-audio-output'] } });
+
 for (const [extension, fixture, action] of [
   ['png', 'color=c=blue:size=96x64', 'Edit image and guides'],
   ['mp4', 'testsrc2=size=96x64:rate=12:duration=1', 'Edit clip'],
@@ -549,9 +553,13 @@ test('recording starts on demand, stops on cancel and supplies a playable WAV', 
   await card.getByRole('button', { name: 'Record audio' }).click();
   await dialog.getByRole('button', { name: 'Start recording' }).click();
   await expect.poll(states).toEqual(['ended', 'live']);
-  // Allow the browser encoder to produce a short real recording.
+  // Microphone access can precede the first audio packet, especially on a cold audio device.
+  await expect
+    .poll(() => dialog.getByRole('meter').evaluate((meter: HTMLMeterElement) => meter.value))
+    .toBeGreaterThan(0);
   await page.waitForTimeout(420);
   await dialog.getByRole('button', { name: 'Stop recording' }).click();
+  await expect(dialog.getByRole('button', { name: 'Keep take' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Keep take' }).click();
   await expect.poll(states).toEqual(['ended', 'ended']);
   await expect(card.getByRole('button', { name: 'Edit audio' })).toBeVisible();
