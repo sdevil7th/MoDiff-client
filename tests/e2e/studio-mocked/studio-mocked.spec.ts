@@ -37062,16 +37062,36 @@ function developerHubExtensionFixture() {
   };
 }
 
-test('source entry adds a Hub URL in one action and keeps the graph unchanged', async ({ page }) => {
+test('source entry reviews a Hub URL then authorizes its pinned copy without changing the graph', async ({ page }) => {
   await openDeveloperWorkflows(page);
   const before = await page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph());
   const additions: unknown[] = [];
-  const extension = { ...developerHubExtensionFixture(), enabled: true, status: 'enabled', canDisable: true };
+  const extension = developerHubExtensionFixture();
+  let enabled = false;
   await page.route('**/custom_modules**', async (route) => {
-    if (new URL(route.request().url()).pathname.endsWith('/add')) {
-      additions.push(route.request().postDataJSON());
-      await route.fulfill({ json: { modules: [extension], module: extension } });
-    } else await route.fulfill({ json: { modules: [] } });
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith('/review') || path.endsWith('/activate')) additions.push(route.request().postDataJSON());
+    if (path.endsWith('/activate')) enabled = true;
+    const module = {
+      ...extension,
+      enabled,
+      status: enabled ? 'enabled' : 'disabled',
+      nodeCount: enabled ? 1 : 0,
+      canDisable: enabled,
+      canEnable: !enabled,
+    };
+    await route.fulfill({
+      json: {
+        modules: enabled ? [module] : [],
+        module,
+        token: path.endsWith('/review') ? 'pinned' : undefined,
+        backend: 'test',
+        previous: {},
+        source: { 'block.py': '# reviewed snapshot' },
+        previousDependencies: [],
+        conflicts: [],
+      },
+    });
   });
   await page.getByRole('button', { name: 'Add from Hugging Face', exact: true }).click();
   const dialog = page.getByTestId('custom-extensions-dialog');
@@ -37080,16 +37100,21 @@ test('source entry adds a Hub URL in one action and keeps the graph unchanged', 
     .fill('https://huggingface.co/example/prompt/tree/review');
   await dialog.getByRole('button', { name: 'Advanced options', exact: true }).click();
   await dialog.getByLabel('Extension module name').fill('HubPrompt');
-  await dialog.getByRole('button', { name: 'Add node', exact: true }).last().click();
-  await expect(dialog.getByRole('status')).toContainText('Added and enabled');
+  await dialog.getByRole('button', { name: 'Review source', exact: true }).click();
+  await expect(dialog).toContainText(extension.revision);
   expect(additions).toEqual([
-    { kind: 'hub', source: 'https://huggingface.co/example/prompt/tree/review', name: 'HubPrompt', consent: true },
+    { kind: 'hub', source: 'https://huggingface.co/example/prompt/tree/review', name: 'HubPrompt' },
   ]);
+  expect(enabled).toBe(false);
+  await dialog.getByRole('button', { name: 'Enable in library' }).click();
+  await expect(dialog).toContainText('is available in Custom nodes.');
+  expect(additions[1]).toEqual({ token: 'pinned', codeHash: extension.codeHash, consent: true });
+  expect(additions).toHaveLength(2);
   expect(await page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph())).toEqual(before);
   await expect(dialog.getByRole('checkbox')).toHaveCount(0);
 });
 
-test('closing an intentional import does not insert nodes or reopen the modal after completion', async ({ page }) => {
+test('closing a pending review does not insert nodes or reopen the modal after completion', async ({ page }) => {
   await openDeveloperWorkflows(page);
   const before = await page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph());
   let release!: () => void;
@@ -37099,7 +37124,7 @@ test('closing an intentional import does not insert nodes or reopen the modal af
   let started = false;
   let completed = false;
   await page.route('**/custom_modules**', async (route) => {
-    if (new URL(route.request().url()).pathname.endsWith('/add')) {
+    if (new URL(route.request().url()).pathname.endsWith('/review')) {
       started = true;
       await gate;
       completed = true;
@@ -37109,7 +37134,7 @@ test('closing an intentional import does not insert nodes or reopen the modal af
   await page.getByRole('button', { name: 'Add from Hugging Face', exact: true }).click();
   const dialog = page.getByTestId('custom-extensions-dialog');
   await dialog.getByLabel('Extension source', { exact: true }).fill('example/old');
-  await dialog.getByRole('button', { name: 'Add node', exact: true }).last().click();
+  await dialog.getByRole('button', { name: 'Review source', exact: true }).last().click();
   await expect.poll(() => started).toBe(true);
   await expect(dialog.getByLabel('Extension source', { exact: true })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
@@ -37125,7 +37150,7 @@ test('custom import reports dependency and Python errors without enabling or alt
   let failure = 'Missing dependency: missing-package==1.0';
   let calls = 0;
   await page.route('**/custom_modules**', async (route) => {
-    if (new URL(route.request().url()).pathname.endsWith('/add')) {
+    if (new URL(route.request().url()).pathname.endsWith('/review')) {
       calls++;
       await route.fulfill({ status: 400, json: { error: true, message: failure } });
     } else await route.fulfill({ json: { modules: [] } });
@@ -37133,7 +37158,7 @@ test('custom import reports dependency and Python errors without enabling or alt
   await page.getByRole('button', { name: 'Add from Hugging Face', exact: true }).click();
   const dialog = page.getByTestId('custom-extensions-dialog');
   await dialog.getByLabel('Extension source', { exact: true }).fill('example/broken');
-  const add = dialog.getByRole('button', { name: 'Add node', exact: true }).last();
+  const add = dialog.getByRole('button', { name: 'Review source', exact: true }).last();
   await add.click();
   await expect(dialog.getByRole('alert')).toContainText('missing-package==1.0');
   await expect(dialog.getByRole('status')).toHaveCount(0);
