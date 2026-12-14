@@ -5,6 +5,7 @@ export { pixelColours };
 export type Point = [number, number];
 export type Stroke = Partial<import('./magicSelection').SelectionSettings> & {
   tool: string;
+  file?: string;
   layer: string;
   points: Point[];
   width: number;
@@ -33,6 +34,7 @@ export type RequestedOutput = 'mask' | 'guide' | 'first' | 'last';
 export type Recipe = {
   editorTool?: string;
   regionLayout?: boolean;
+  protectSelection?: boolean;
   depth?: { file: string; low: number; high: number; invert: boolean };
   poseSource?: string;
   pose?: {

@@ -94,12 +94,16 @@ for (const entry of ['Media Input', 'saved Architecture template'] as const) {
     await inspect.click();
     async function pixels() {
       return dialog.getByAltText('Exact edit mask').evaluate(async (el: HTMLImageElement) => {
-        await el.decode();
+        // The preview can be replaced while a previous image is decoding.
+        // Sample a stable copy, then let expect.poll compare the actual pixels.
+        const sample = new Image();
+        sample.src = el.src;
+        await sample.decode();
         const canvas = document.createElement('canvas');
         canvas.width = 400;
         canvas.height = 260;
         const ctx = canvas.getContext('2d')!;
-        ctx.drawImage(el, 0, 0);
+        ctx.drawImage(sample, 0, 0);
         return [10, 80, 140, 300].map((x) => ctx.getImageData(x, 120, 1, 1).data[0]);
       });
     }

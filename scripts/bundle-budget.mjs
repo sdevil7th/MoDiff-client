@@ -1320,6 +1320,10 @@ const MAX_DEFERRED_CHUNK_GZIP_BYTES = 64 * 1024;
 // 357,530 to 361,671 bytes, including the shared workflow-file picker.
 // The template feature, panel layouts and conditional controls are loaded with their existing surfaces. 361671 to 367446 gzip bytes.
 const MAX_DEFERRED_GZIP_BYTES =
+  // Only the lazy source editor and edit workflow helpers grew. Measured
+  // 450700 -> 456427 gzip bytes. Keep the same 502-byte headroom and all
+  // startup, membership and individual chunk limits.
+  5727 +
   // The source editor adds Magic Select, including the active-region overlay.
   // Paired builds measure 448468 -> 450700 deferred gzip bytes. Preserve the
   // existing headroom, startup limits and independent 64 KiB chunk ceiling.

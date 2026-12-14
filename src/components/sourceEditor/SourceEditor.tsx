@@ -227,7 +227,7 @@ export default function SourceEditor({
           {kind !== 'record' && (
             <div className="mr-auto min-w-0 self-center text-sm text-modiff-subtle-text">
               {importCount > 0 ? (
-                <span role="status">Finish the file import before applying this edit.</span>
+                <span role="status">Finish or discard the pending operation before applying.</span>
               ) : destinations.length ? (
                 <Choice
                   label="Apply to"

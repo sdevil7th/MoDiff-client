@@ -35,6 +35,12 @@ function seedVideoFrameRate(source: ReturnType<typeof createOperationStarter>['n
 
 /** Add ordinary typed output nodes, without turning metadata into execution permission. */
 export function createWorkflowDraft(starter: OperationStarter, registry: Record<string, NodeData>) {
+  const { graph, notices } = createWorkflowParts(starter, registry);
+  return { graph: groupNewOperationGraph(graph), notices };
+}
+
+/** Prepare the existing typed starter before folding for display. */
+export function createWorkflowParts(starter: OperationStarter, registry: Record<string, NodeData>) {
   const graph = createOperationStarter(starter, { x: 80, y: 120 });
   const notices: string[] = [];
   const sources = [...graph.nodes];
@@ -191,12 +197,10 @@ export function createWorkflowDraft(starter: OperationStarter, registry: Record<
   if (!outputCount)
     notices.push('No compatible output node is registered. Connect a Preview, Save or Export node before running.');
   return {
-    graph: groupNewOperationGraph(
-      refreshPromptEnhancementParents(
-        graph,
-        starter.authoring,
-        sources.map((node) => node.id),
-      ),
+    graph: refreshPromptEnhancementParents(
+      graph,
+      starter.authoring,
+      sources.map((node) => node.id),
     ),
     notices,
   };

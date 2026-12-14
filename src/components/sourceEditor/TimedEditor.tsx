@@ -186,6 +186,7 @@ export function TimedEditor({
       <div className="min-w-0 space-y-3">
         {video ? (
           <VideoRegions
+            source={source}
             pictureAspect={videoAspect}
             activeTool={activeTool}
             tracking={activeTool === 'track'}

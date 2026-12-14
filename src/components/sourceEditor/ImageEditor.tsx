@@ -15,6 +15,9 @@ import { Choice, Numeric } from './Fields';
 import { ImportAsset } from './ImportAsset';
 import { ImportedMask } from './ImportedMask';
 import { WandSparkles } from 'lucide-react';
+import { useObjectSelection } from './useObjectSelection';
+import { SelectionWorkflowPanel } from './SelectionWorkflowPanel';
+import { ObjectMarks, ObjectPanel } from './ObjectSelection';
 import { MagicSelectSettings, SelectionOverlay, SelectionToolbar } from './MagicSelect';
 import {
   adjustClick,
@@ -58,6 +61,7 @@ function DrawingEditor({
   sourceImageCount,
   activeTool,
   lastRegion,
+  onDepthWorkflowOpened,
   rememberRegion,
 }: ImageEditorProps & { lastRegion: string; rememberRegion: (id: string) => void }) {
   const regionMode = activeTool === 'regional-prompt' || activeTool === 'mask';
@@ -82,12 +86,32 @@ function DrawingEditor({
   const [opacity, setOpacity] = useState(1);
   const [tolerance, setTolerance] = useState(16);
   const [subtract, setSubtract] = useState(false);
-  const [maskOnly, setMaskOnly] = useState(false);
+  const [inspectMask, setMaskOnly] = useState(false);
   const [zoom, setZoom] = useState(1);
   const draft = useRef<Point[] | null>(null);
   const [line, setLine] = useState<Point[]>([]);
   const region = recipe.regions.find((r) => r.id === layer) ?? (regionMode ? recipe.regions[0] : undefined);
-  const magic = chosenTool === 'magic-v1' && Boolean(region);
+  const smart = chosenTool === 'smart' && Boolean(region);
+  const magic = (chosenTool === 'magic-v1' || smart) && Boolean(region);
+  const object = useObjectSelection(smart, source, recipe, region?.id ?? '');
+  const maskOnly = inspectMask && !object.proposal;
+  const suggestion = smart && object.proposal && 'png' in object.proposal ? object.proposal.png : undefined;
+  function acceptMask(file: string) {
+    if (!region) return;
+    const next = operation === 'replace' ? resetSelection(recipe, region.id) : recipe;
+    const stroke: Stroke = {
+      file,
+      tool: 'accepted-mask-v1',
+      layer: region.id,
+      points: [],
+      width: 1,
+      opacity: 1,
+      color: pixelColours.ink,
+      tolerance: 0,
+      subtract: (operation === 'subtract') !== Boolean(next.regions.find((r) => r.id === region.id)?.invert),
+    };
+    change({ ...next, strokes: [...next.strokes, stroke] });
+  }
   const lastClick = region && latestClick(recipe, region.id);
   const settings = lastClick ?? defaults;
   const {
@@ -124,6 +148,10 @@ function DrawingEditor({
   function magicClick(point: Point, keys: { altKey: boolean; shiftKey: boolean }) {
     if (!region) return;
     setError('');
+    if (smart) {
+      object.mark(point, keys.altKey);
+      return;
+    }
     change(selectPoint(recipe, region.id, point, settings, operationFor(operation, keys)));
   }
   function finish(e: PointerEvent<SVGSVGElement>) {
@@ -196,16 +224,28 @@ function DrawingEditor({
           {(!activeTool || regionMode) && <StudioButton onClick={addRegion}>Add region</StudioButton>}
           {region && (
             <StudioChip
-              active={magic}
-              aria-pressed={magic}
-              title={magic ? 'Return to brush' : 'Select by colour and edges'}
+              active={magic && !smart}
+              aria-pressed={magic && !smart}
+              title={magic && !smart ? 'Return to brush' : 'Select by colour and edges'}
               className="gap-1"
               onClick={() => {
-                setTool(magic ? 'brush' : 'magic-v1');
+                setTool(magic && !smart ? 'brush' : 'magic-v1');
                 setError('');
               }}
             >
               <WandSparkles size={15} aria-hidden="true" /> Magic Select
+            </StudioChip>
+          )}
+          {region && (
+            <StudioChip
+              active={smart}
+              aria-pressed={smart}
+              onClick={() => {
+                setMaskOnly(false);
+                setTool(smart ? 'brush' : 'smart');
+              }}
+            >
+              Smart Object
             </StudioChip>
           )}
           {magic && <StudioButton onClick={() => setTool('brush')}>Brush</StudioButton>}
@@ -265,7 +305,9 @@ function DrawingEditor({
                   }
                   src={preview}
                 />
-                {region && !maskOnly && selection ? (
+                {suggestion && !maskOnly ? (
+                  <SelectionOverlay url={suggestion} protect={operation === 'subtract' || region?.role === 'protect'} />
+                ) : region && !maskOnly && selection ? (
                   <SelectionOverlay url={selection} protect={region.role === 'protect'} />
                 ) : (
                   region &&
@@ -281,7 +323,11 @@ function DrawingEditor({
                 )}
                 <svg
                   aria-label={
-                    magic ? 'Magic Select. Move with arrow keys and press Enter to select.' : 'Draw on the source'
+                    smart
+                      ? 'Smart Object. Move with arrow keys and press Enter to mark a point.'
+                      : magic
+                        ? 'Magic Select. Move with arrow keys and press Enter to select.'
+                        : 'Draw on the source'
                   }
                   tabIndex={magic ? 0 : undefined}
                   className="absolute inset-0 h-full w-full touch-none cursor-crosshair focus-visible:outline focus-visible:outline-modiff-focus"
@@ -351,6 +397,7 @@ function DrawingEditor({
                     setLine([]);
                   }}
                 >
+                  {smart && <ObjectMarks marks={object.marks} width={picture.width} height={picture.height} />}
                   {region?.objectBox && !maskOnly && tool.startsWith('object-') && (
                     <g fill="none" stroke="var(--color-hf-yellow)" pointerEvents="none">
                       <rect
@@ -409,9 +456,13 @@ function DrawingEditor({
         {(error || previewError) && <p role="alert">{error || previewError}</p>}
         {magic && (
           <p className="text-sm text-modiff-subtle-text" aria-busy={pending}>
-            {pending
-              ? 'Updating selection…'
-              : 'Shift + click to add · Alt + click to subtract · Reset clears this region only.'}
+            {smart
+              ? suggestion
+                ? 'Check the proposed outline. Use selection to commit it to the current region.'
+                : 'Click to mark the subject. Alt + click to exclude. Choose Find object.'
+              : pending
+                ? 'Updating selection…'
+                : 'Shift + click to add · Alt + click to subtract · Reset clears this region only.'}
           </p>
         )}
         {picture && !(outlineMode && compare) && (
@@ -419,7 +470,9 @@ function DrawingEditor({
             <span className="text-sm">
               {picture.width} × {picture.height} px
             </span>
-            {region && <ModiffCheckbox label="Inspect exact mask" checked={maskOnly} onCheckedChange={setMaskOnly} />}
+            {region && !suggestion && (
+              <ModiffCheckbox label="Inspect exact mask" checked={maskOnly} onCheckedChange={setMaskOnly} />
+            )}
             <StudioButton onClick={() => setZoom(zoom === 1 ? 2 : 1)}>
               {zoom === 1 ? 'Zoom in' : 'Fit canvas'}
             </StudioButton>
@@ -481,7 +534,8 @@ function DrawingEditor({
           )}
           {region && (
             <>
-              {magic && (
+              {smart && <ObjectPanel state={object} accept={() => void object.acceptImage(acceptMask)} />}
+              {magic && !smart && (
                 <MagicSelectSettings
                   value={settings}
                   hasClick={!!lastClick}
@@ -491,6 +545,22 @@ function DrawingEditor({
                     if (adjusted !== recipe) change(adjusted, gesture);
                   }}
                 />
+              )}
+              {regionMode && (
+                <div hidden={Boolean(object.proposal || object.busy)}>
+                  <SelectionWorkflowPanel
+                    key={activeTool}
+                    source={source}
+                    recipe={recipe}
+                    regional={activeTool === 'regional-prompt'}
+                    close={onDepthWorkflowOpened}
+                  />
+                </div>
+              )}
+              {recipe.protectSelection && (
+                <StudioButton onClick={() => change({ ...recipe, protectSelection: false })}>
+                  Editing outside selection · Restore normal mask
+                </StudioButton>
               )}
               <ModiffFieldShell label="Region name">
                 <ModiffInput
@@ -523,8 +593,8 @@ function DrawingEditor({
                     change={(strength) => updateRegion({ strength })}
                   />
                   <p className="text-sm text-modiff-subtle-text">
-                    The Regional prompts output pairs each prompt with its exact mask. You can export this data. A
-                    sampler must explicitly support masked text conditioning to use it.
+                    Use Edit with a model for one pass per prompted region. Regional prompts also exports the text and
+                    masks together.
                   </p>
                   <ModiffCheckbox
                     label="Also expose layout boxes"

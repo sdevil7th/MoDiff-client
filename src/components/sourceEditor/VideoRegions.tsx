@@ -1,4 +1,6 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useObjectSelection } from './useObjectSelection';
+import { ObjectMarks, ObjectPanel, ProposalActions } from './ObjectSelection';
 import { Choice, Numeric } from './Fields';
 import { ImportedMask, type ImportedRegion } from './ImportedMask';
 import { ModiffFieldShell, ModiffInput, ModiffCheckbox, StudioButton } from '../../ui';
@@ -14,6 +16,7 @@ export type VideoRegion = ImportedRegion & {
   role: 'edit' | 'protect';
   interpolate: boolean;
   followMotion?: boolean;
+  matchOutline?: boolean;
   direction?: 'forward' | 'backward' | 'both';
   grow?: number;
   feather?: number;
@@ -34,6 +37,7 @@ function rectAt(region: VideoRegion, time: number): number[] | null {
 }
 export function VideoRegions({
   children,
+  source,
   pictureAspect,
   recipe,
   change,
@@ -45,6 +49,7 @@ export function VideoRegions({
   activeTool = '',
 }: {
   children: ReactNode;
+  source: string | null;
   pictureAspect: number;
   recipe: Recipe;
   change: (v: Recipe) => void;
@@ -64,6 +69,25 @@ export function VideoRegions({
   const regions = recipe.videoRegions ?? [],
     region = regions.find((r) => r.id === selected) ?? regions.find((r) => r.role === 'edit') ?? regions[0];
   const showRegions = !activeTool || activeTool === 'track';
+  const picking = showRegions && !!region && (tool === 'edge' || tool === 'smart');
+  const object = useObjectSelection(picking, source, recipe, region?.id ?? '', time);
+  const proposal = picking && object.proposal && 'contour' in object.proposal ? object.proposal : undefined;
+  function accept() {
+    if (!region || !proposal) return;
+    const { contour, time: at } = proposal;
+    const xs = contour.filter((_, i) => i % 2 === 0),
+      ys = contour.filter((_, i) => i % 2 === 1);
+    const rect: Rect = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    put({
+      ...region,
+      matchOutline: true,
+      keys: [...region.keys.filter((k) => Math.abs(k.time - at) > 0.000001), { time: at, rect, contour }].sort(
+        (a, b) => a.time - b.time,
+      ),
+    });
+    setDrawing(false);
+    seek(at);
+  }
   const showAnchors = !activeTool || activeTool === 'keyframes';
   const put = (next: VideoRegion) =>
     change({ ...recipe, videoRegions: regions.map((r) => (r.id === next.id ? next : r)) });
@@ -83,14 +107,17 @@ export function VideoRegions({
       Math.max(0, Math.min(1, (event.clientY - b.top) / b.height)),
     ];
   };
-  const shape = (points: number[], label: string, protect: boolean) => {
+  const shape = (points: number[], label: string, protect: boolean, suggested = false) => {
     if (points.length !== 4)
       return (
         <polygon
           key={label}
           aria-label={label}
-          fill="none"
-          stroke={protect ? 'var(--color-hf-yellow)' : 'var(--color-modiff-text)'}
+          fill={suggested ? 'var(--color-modiff-green)' : 'none'}
+          fillOpacity={0.33}
+          stroke={
+            suggested ? 'var(--color-hf-yellow)' : protect ? 'var(--color-hf-yellow)' : 'var(--color-modiff-text)'
+          }
           strokeWidth={2}
           vectorEffect="non-scaling-stroke"
           strokeDasharray={protect ? '7 4' : undefined}
@@ -130,10 +157,16 @@ export function VideoRegions({
             aria-label="Clip region overlay"
             className={
               'absolute inset-0 h-full w-full ' +
-              (drawing && showRegions ? 'touch-none cursor-crosshair' : 'pointer-events-none')
+              ((drawing || picking) && showRegions ? 'touch-none cursor-crosshair' : 'pointer-events-none')
             }
             onPointerDown={(e) => {
-              if (!drawing || !e.isPrimary || e.button !== 0) return;
+              if ((!drawing && !picking) || !showRegions || !e.isPrimary || e.button !== 0) return;
+              if (picking) {
+                pause();
+                if (tool === 'edge') void object.run(point(e));
+                else object.mark(point(e), e.altKey);
+                return;
+              }
               pause();
               e.currentTarget.setPointerCapture(e.pointerId);
               const p = point(e);
@@ -175,6 +208,8 @@ export function VideoRegions({
                 const current = r.followMotion ? (key?.contour ?? key?.rect) : rectAt(r, time);
                 return current ? shape(current, r.name, r.role === 'protect') : null;
               })}
+            {proposal && shape(proposal.contour, 'Proposed outline', false, true)}
+            {picking && tool === 'smart' && <ObjectMarks marks={object.marks} width={1000} height={1000} />}
             {showRegions && draft && shape(draft, 'New anchor', false)}
             {recipe.framing && (
               <rect
@@ -196,6 +231,7 @@ export function VideoRegions({
       </div>
       {showRegions && (
         <div className="flex flex-wrap gap-2">
+          {picking && <ProposalActions state={object} accept={accept} />}
           <StudioButton
             onClick={() => {
               const id = crypto.randomUUID();
@@ -220,7 +256,7 @@ export function VideoRegions({
           >
             {tracking && motionAvailable ? 'Mark an object to track' : 'Add object region'}
           </StudioButton>
-          {region && (
+          {region && !picking && (
             <StudioButton
               onClick={() => {
                 pause();
@@ -242,9 +278,28 @@ export function VideoRegions({
             values={[
               ['box', 'Box'],
               ['freehand', 'Freehand outline'],
+              ...(motionAvailable
+                ? ([
+                    ['edge', 'Magic Select'],
+                    ['smart', 'Smart Object'],
+                  ] as [string, string][])
+                : []),
             ]}
-            change={setTool}
+            change={(v) => {
+              pause();
+              object.reset();
+              setTool(v);
+            }}
           />
+          {picking && (
+            <div className="space-y-2 sm:col-span-2">
+              <p className="text-sm text-modiff-subtle-text">
+                Pause on the subject and click it. The largest outer outline becomes an anchor. Use Follow motion and
+                Preview edit to check tracking.
+              </p>
+              <ObjectPanel state={object} edge={tool === 'edge'} />
+            </div>
+          )}
           <ModiffFieldShell label="Object name">
             <ModiffInput value={region.name} onChange={(e) => put({ ...region, name: e.target.value })} />
           </ModiffFieldShell>
