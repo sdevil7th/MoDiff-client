@@ -22,6 +22,7 @@ import { REGISTERED_BLOCK_V2_ROUTES } from '../../../src/studio/registeredBlockV
 import { acknowledgementRequiredForTemplate } from '../../../src/studio/modelUsagePolicies';
 import type { NodeData } from '../../../src/stores/useNodeStore';
 import type { StudioExecutionSpec, StudioModelProfile, WorkflowTabSnapshot } from '../../../src/studio/types';
+import { starters as customStarters } from '../../../src/studio/customStarters';
 import { DEFAULT_STUDIO_FORM } from '../../../src/studio/modelProfiles';
 import type { OperationStarter } from '../../../src/workflow/operationAuthoring';
 import type { OperationContract } from '../../../src/workflow/operationContracts';
@@ -11111,9 +11112,40 @@ test('a current registered Qwen V2 Block requires source authority and a graph A
 test('Hub entry opens the unified custom-node addition flow without executing code', async ({ page }) => {
   await ensureFrontend();
   await installMockRoutes(page);
-  const writes: string[] = [];
+  const graphRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/graph') graphRequests.push(request.url());
+  });
+  const draft = customStarters.find((entry) => entry.name === 'PromptStyle')!;
+  const writes: unknown[] = [];
   await page.route('**/custom_modules**', async (route) => {
-    if (route.request().method() !== 'GET') writes.push(new URL(route.request().url()).pathname);
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (request.method() !== 'GET') writes.push([request.method(), path, request.postDataJSON()]);
+    if (path === '/custom_modules/review') {
+      const module = {
+        ...developerHubExtensionFixture(),
+        kind: 'file',
+        name: draft.name,
+        moduleKey: 'custom.' + draft.name,
+        path: 'custom/' + draft.name,
+        revision: null,
+        nodes: [draft.name],
+        preview: { kind: 'python', diagnostics: [], nodes: { PromptStyle: { label: draft.label, params: {} } } },
+      };
+      await route.fulfill({
+        json: {
+          module,
+          backend: 'test',
+          token: 'draft-only',
+          source: { 'main.py': draft.content },
+          previous: {},
+          previousDependencies: [],
+          conflicts: [],
+        },
+      });
+      return;
+    }
     await route.fulfill({ json: { modules: [] } });
   });
   await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
@@ -11121,11 +11153,19 @@ test('Hub entry opens the unified custom-node addition flow without executing co
   await page.getByTestId('left-tab-nodes').click();
   await page.getByRole('button', { name: 'Add custom node', exact: true }).click();
   const dialog = page.getByTestId('custom-extensions-dialog');
+  // Wait out the debounced local preview so fast and slow browsers exercise the same transition.
+  await expect(dialog.getByTestId('draft-node')).toContainText(draft.label);
   await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await dialog.getByRole('button', { name: /Hugging Face/u }).click();
   await expect(dialog.getByLabel('Extension source', { exact: true })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Resolve revision', exact: true })).toHaveCount(0);
-  expect(writes).toEqual([]);
+  await expect
+    .poll(() => writes)
+    .toEqual([
+      ['POST', '/custom_modules/review', { kind: 'file', name: draft.name, content: draft.content }],
+      ['POST', '/custom_modules/retire', { token: 'draft-only' }],
+    ]);
+  expect(graphRequests).toHaveLength(0);
 });
 
 test('top bar reports live system and accelerator resources without refreshing runtime discovery', async ({ page }) => {
