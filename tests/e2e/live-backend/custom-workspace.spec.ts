@@ -1,6 +1,6 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
 import { starters } from '../../../src/studio/customStarters';
-import { readFile, realpath, writeFile } from 'node:fs/promises';
+import { readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 // A preview can be visible before the worker releases its last cache lease.
@@ -278,7 +278,26 @@ test('a workflow transferred from another machine stays inert until matching sou
     const graph = await read();
     expect(graph.nodes.map((n) => n.id)).toEqual(imported.nodes.map((x: { id: string }) => x.id));
     expect(graph.edges).toEqual(imported.edges);
+    // Imported cards can show their last retained result before execution.
+    // Require a fresh task and this import's uniquely named export on disk.
+    const directory = resolve(process.env.MODIFF_BACKEND_DIR!, 'data', 'exports');
+    const exportsForModule = async () =>
+      (await readdir(directory).catch(() => [] as string[])).filter(
+        (file) => file.startsWith(name + '_') && file.endsWith('.txt'),
+      );
+    expect(await exportsForModule()).toEqual([]);
+    const submitted = page.waitForResponse((r) => r.url().endsWith('/graph') && r.request().method() === 'POST', {
+      timeout: 90000,
+    });
     await page.getByTestId('studio-run').click();
+    const { task_id } = await (await submitted).json();
+    expect(task_id).toBeTruthy();
+    await expect
+      .poll(async () => (await (await page.request.get('/runs/' + task_id)).json()).task?.status, { timeout: 90000 })
+      .toBe('completed');
+    const files = await exportsForModule();
+    expect(files).toHaveLength(1);
+    expect((await readFile(resolve(directory, files[0]!), 'utf8')).trim()).toBe('Ink painting: a lighthouse at night');
     await expect(page.locator('.react-flow__node pre code').first()).toContainText(
       'Ink painting: a lighthouse at night',
       { timeout: 40000 },
