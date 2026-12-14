@@ -14,6 +14,17 @@ import {
 import { Choice, Numeric } from './Fields';
 import { ImportAsset } from './ImportAsset';
 import { ImportedMask } from './ImportedMask';
+import { WandSparkles } from 'lucide-react';
+import { MagicSelectSettings, SelectionOverlay, SelectionToolbar } from './MagicSelect';
+import {
+  adjustClick,
+  initialSelection,
+  latestClick,
+  operationFor,
+  resetSelection,
+  selectPoint,
+  type SelectionOperation,
+} from './magicSelection';
 import { newEditRegion, pixelColours, type EditorProps, type Point, type Region, type Stroke } from './types';
 
 type ImageEditorProps = EditorProps & {
@@ -49,7 +60,6 @@ function DrawingEditor({
   lastRegion,
   rememberRegion,
 }: ImageEditorProps & { lastRegion: string; rememberRegion: (id: string) => void }) {
-  const { picture, error: previewError } = useImagePreview(source, recipe);
   const regionMode = activeTool === 'regional-prompt' || activeTool === 'mask';
   const outlineMode = activeTool === 'outline';
   const [compare, setCompare] = useState(outlineMode);
@@ -63,7 +73,10 @@ function DrawingEditor({
           'paint')
         : 'paint',
   );
-  const [chosenTool, setTool] = useState('brush');
+  const [chosenTool, setTool] = useState(() => (regionMode && latestClick(recipe, layer) ? 'magic-v1' : 'brush'));
+  const [operation, setOperation] = useState<SelectionOperation>('add');
+  const [defaults, setDefaults] = useState(initialSelection);
+  const [cursor, setCursor] = useState<Point>();
   const [width, setWidth] = useState(12);
   const [color, setColor] = useState<string>(pixelColours.ink);
   const [opacity, setOpacity] = useState(1);
@@ -73,11 +86,20 @@ function DrawingEditor({
   const [zoom, setZoom] = useState(1);
   const draft = useRef<Point[] | null>(null);
   const [line, setLine] = useState<Point[]>([]);
-  const region = recipe.regions.find((r) => r.id === layer);
+  const region = recipe.regions.find((r) => r.id === layer) ?? (regionMode ? recipe.regions[0] : undefined);
+  const magic = chosenTool === 'magic-v1' && Boolean(region);
+  const lastClick = region && latestClick(recipe, region.id);
+  const settings = lastClick ?? defaults;
+  const {
+    picture,
+    selection,
+    pending,
+    error: previewError,
+  } = useImagePreview(source, recipe, undefined, true, region?.id);
   const hasTarget = (!regionMode || Boolean(region)) && (!outlineMode || recipe.guide !== 'none');
   const needsBox = chosenTool === 'object-include' || chosenTool === 'object-exclude';
   const tool =
-    (chosenTool === 'alpha' || chosenTool.startsWith('object-')) && !region
+    (chosenTool === 'alpha' || chosenTool === 'magic-v1' || chosenTool.startsWith('object-')) && !region
       ? 'brush'
       : needsBox && !region?.objectBox
         ? 'object-box'
@@ -91,12 +113,18 @@ function DrawingEditor({
     change({ ...recipe, regions: [...recipe.regions, next] });
     setLayer(next.id);
     rememberRegion(next.id);
-    setTool('rectangle');
+    if (!magic) setTool('rectangle');
+    setOperation('add');
   }
   function position(e: PointerEvent<SVGSVGElement>): Point {
     const bounds = e.currentTarget.getBoundingClientRect();
     const unit = (v: number) => Math.max(0, Math.min(1, v));
     return [unit((e.clientX - bounds.left) / bounds.width), unit((e.clientY - bounds.top) / bounds.height)];
+  }
+  function magicClick(point: Point, keys: { altKey: boolean; shiftKey: boolean }) {
+    if (!region) return;
+    setError('');
+    change(selectPoint(recipe, region.id, point, settings, operationFor(operation, keys)));
   }
   function finish(e: PointerEvent<SVGSVGElement>) {
     if (!draft.current) return;
@@ -143,7 +171,7 @@ function DrawingEditor({
         : (picture?.views.canvas_image ?? picture?.views.image);
   return (
     <div className="grid items-start gap-4 md:grid-cols-[minmax(0,1fr)_16rem]">
-      <div className="min-w-0 space-y-2">
+      <div className={magic ? 'min-w-0 space-y-2 md:sticky md:top-0' : 'min-w-0 space-y-2'}>
         <div className="flex flex-wrap items-center gap-1">
           {!regionMode && !outlineMode && (
             <StudioChip active={active === 'paint'} onClick={() => setLayer('paint')}>
@@ -160,10 +188,27 @@ function DrawingEditor({
                   rememberRegion(r.id);
                 }}
               >
-                {r.name}
+                <span className="max-w-40 truncate" title={r.name}>
+                  {r.name}
+                </span>
               </StudioChip>
             ))}
           {(!activeTool || regionMode) && <StudioButton onClick={addRegion}>Add region</StudioButton>}
+          {region && (
+            <StudioChip
+              active={magic}
+              aria-pressed={magic}
+              title={magic ? 'Return to brush' : 'Select by colour and edges'}
+              className="gap-1"
+              onClick={() => {
+                setTool(magic ? 'brush' : 'magic-v1');
+                setError('');
+              }}
+            >
+              <WandSparkles size={15} aria-hidden="true" /> Magic Select
+            </StudioChip>
+          )}
+          {magic && <StudioButton onClick={() => setTool('brush')}>Brush</StudioButton>}
           {(!activeTool || (outlineMode && recipe.guide === 'none')) && (
             <StudioChip
               active={active === 'guide'}
@@ -177,6 +222,16 @@ function DrawingEditor({
           )}
           {outlineMode && recipe.guide !== 'none' && !compare && (
             <StudioButton onClick={() => setCompare(true)}>Compare outline</StudioButton>
+          )}
+          {magic && (
+            <SelectionToolbar
+              mode={operation}
+              choose={setOperation}
+              reset={() => {
+                setError('');
+                change(resetSelection(recipe, active));
+              }}
+            />
           )}
         </div>
         {outlineMode && compare && picture?.views.guide ? (
@@ -201,23 +256,78 @@ function DrawingEditor({
                     region && maskOnly ? 'Exact edit mask' : active === 'guide' ? 'Structure guide' : 'Source pixels'
                   }
                   width={zoom === 1 ? undefined : picture.width * zoom}
-                  className={zoom === 1 ? 'block h-auto max-h-[52vh] max-w-full' : 'block h-auto max-w-none'}
+                  className={
+                    zoom !== 1
+                      ? 'block h-auto max-w-none'
+                      : magic
+                        ? 'block h-auto max-h-[49vh] max-w-full'
+                        : 'block h-auto max-h-[52vh] max-w-full'
+                  }
                   src={preview}
                 />
-                {region && !maskOnly && picture.views.mask && (
-                  <img
-                    className="pointer-events-none absolute inset-0 h-full w-full opacity-60 mix-blend-difference"
-                    alt="Edit mask overlay"
-                    src={picture.views.canvas_mask ?? picture.views.mask}
-                  />
+                {region && !maskOnly && selection ? (
+                  <SelectionOverlay url={selection} protect={region.role === 'protect'} />
+                ) : (
+                  region &&
+                  !maskOnly &&
+                  !pending &&
+                  picture.views.mask && (
+                    <img
+                      className="pointer-events-none absolute inset-0 h-full w-full opacity-60 mix-blend-difference"
+                      alt="Edit mask overlay"
+                      src={picture.views.canvas_mask ?? picture.views.mask}
+                    />
+                  )
                 )}
                 <svg
-                  aria-label="Draw on the source"
-                  className="absolute inset-0 h-full w-full touch-none cursor-crosshair"
+                  aria-label={
+                    magic ? 'Magic Select. Move with arrow keys and press Enter to select.' : 'Draw on the source'
+                  }
+                  tabIndex={magic ? 0 : undefined}
+                  className="absolute inset-0 h-full w-full touch-none cursor-crosshair focus-visible:outline focus-visible:outline-modiff-focus"
                   viewBox={'0 0 ' + picture.width + ' ' + picture.height}
                   preserveAspectRatio="none"
+                  onFocus={(e) => {
+                    if (magic && e.currentTarget.matches(':focus-visible')) setCursor([0.5, 0.5]);
+                  }}
+                  onBlur={() => setCursor(undefined)}
+                  onKeyDown={(e) => {
+                    if (!magic) return;
+                    const [x, y] = cursor ?? [0.5, 0.5];
+                    const step = e.shiftKey ? 10 : 1;
+                    const bound = (v: number) => Math.max(0, Math.min(1, v));
+                    const dx = step / Math.max(1, picture.width - 1);
+                    const dy = step / Math.max(1, picture.height - 1);
+                    switch (e.key) {
+                      case 'ArrowLeft':
+                        setCursor([bound(x - dx), y]);
+                        break;
+                      case 'ArrowRight':
+                        setCursor([bound(x + dx), y]);
+                        break;
+                      case 'ArrowUp':
+                        setCursor([x, bound(y - dy)]);
+                        break;
+                      case 'ArrowDown':
+                        setCursor([x, bound(y + dy)]);
+                        break;
+                      case 'Enter':
+                      case ' ':
+                        magicClick([x, y], e);
+                        break;
+                      default:
+                        return;
+                    }
+                    e.preventDefault();
+                    e.stopPropagation();
+                  }}
                   onPointerDown={(e) => {
                     if (!hasTarget || !e.isPrimary || e.button !== 0) return;
+                    if (magic) {
+                      setCursor(undefined);
+                      magicClick(position(e), e);
+                      return;
+                    }
                     e.currentTarget.setPointerCapture(e.pointerId);
                     draft.current = [position(e)];
                     setLine(draft.current);
@@ -269,6 +379,17 @@ function DrawingEditor({
                       ))}
                     </g>
                   )}
+                  {magic && cursor && (
+                    <circle
+                      cx={cursor[0] * picture.width}
+                      cy={cursor[1] * picture.height}
+                      r="1.4%"
+                      stroke="var(--color-hf-yellow)"
+                      fill="none"
+                      strokeWidth={2}
+                      vectorEffect="non-scaling-stroke"
+                    />
+                  )}
                   {line.length > 0 && (
                     <polyline
                       points={line.map(([x, y]) => [x * picture.width, y * picture.height].join(',')).join(' ')}
@@ -286,11 +407,19 @@ function DrawingEditor({
           </div>
         )}
         {(error || previewError) && <p role="alert">{error || previewError}</p>}
+        {magic && (
+          <p className="text-sm text-modiff-subtle-text" aria-busy={pending}>
+            {pending
+              ? 'Updating selection…'
+              : 'Shift + click to add · Alt + click to subtract · Reset clears this region only.'}
+          </p>
+        )}
         {picture && !(outlineMode && compare) && (
-          <div className="flex items-center justify-between gap-3">
-            <span>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-sm">
               {picture.width} × {picture.height} px
             </span>
+            {region && <ModiffCheckbox label="Inspect exact mask" checked={maskOnly} onCheckedChange={setMaskOnly} />}
             <StudioButton onClick={() => setZoom(zoom === 1 ? 2 : 1)}>
               {zoom === 1 ? 'Zoom in' : 'Fit canvas'}
             </StudioButton>
@@ -352,6 +481,17 @@ function DrawingEditor({
           )}
           {region && (
             <>
+              {magic && (
+                <MagicSelectSettings
+                  value={settings}
+                  hasClick={!!lastClick}
+                  change={(value, gesture) => {
+                    setDefaults(value);
+                    const adjusted = adjustClick(recipe, active, value);
+                    if (adjusted !== recipe) change(adjusted, gesture);
+                  }}
+                />
+              )}
               <ModiffFieldShell label="Region name">
                 <ModiffInput
                   value={region.name}
@@ -414,7 +554,7 @@ function DrawingEditor({
                 ]}
                 change={(v) => updateRegion({ role: v as Region['role'] })}
               />
-              {!tool.startsWith('object-') && (
+              {!magic && !tool.startsWith('object-') && (
                 <ModiffCheckbox label="Subtract from region" checked={subtract} onCheckedChange={setSubtract} />
               )}
               {region.objectBox && (
@@ -422,7 +562,6 @@ function DrawingEditor({
                   Clear object estimate
                 </StudioButton>
               )}
-              <ModiffCheckbox label="Inspect exact mask" checked={maskOnly} onCheckedChange={setMaskOnly} />
             </>
           )}
           {active === 'guide' && (
@@ -502,33 +641,35 @@ function DrawingEditor({
           )}
           {(!outlineMode || !compare) && (
             <>
-              <Choice
-                label="Drawing tool"
-                value={tool}
-                values={[
-                  ['brush', 'Brush'],
-                  ['erase', 'Eraser'],
-                  ['line', 'Line'],
-                  ['rectangle', 'Rectangle'],
-                  ['ellipse', 'Ellipse'],
-                  ['lasso', 'Lasso'],
-                  ['fill', 'Connected colour fill'],
-                  ['matching', 'All matching colours'],
-                  ...(region
-                    ? ([
-                        ['alpha', 'Select opacity'],
-                        ['object-box', 'Find object in a box'],
-                      ] as [string, string][])
-                    : []),
-                  ...(region?.objectBox
-                    ? ([
-                        ['object-include', 'Mark foreground'],
-                        ['object-exclude', 'Mark background'],
-                      ] as [string, string][])
-                    : []),
-                ]}
-                change={setTool}
-              />
+              {!magic && (
+                <Choice
+                  label="Drawing tool"
+                  value={tool}
+                  values={[
+                    ['brush', 'Brush'],
+                    ['erase', 'Eraser'],
+                    ['line', 'Line'],
+                    ['rectangle', 'Rectangle'],
+                    ['ellipse', 'Ellipse'],
+                    ['lasso', 'Lasso'],
+                    ['fill', 'Connected colour fill'],
+                    ['matching', 'All matching colours'],
+                    ...(region
+                      ? ([
+                          ['alpha', 'Select opacity'],
+                          ['object-box', 'Find object in a box'],
+                        ] as [string, string][])
+                      : []),
+                    ...(region?.objectBox
+                      ? ([
+                          ['object-include', 'Mark foreground'],
+                          ['object-exclude', 'Mark background'],
+                        ] as [string, string][])
+                      : []),
+                  ]}
+                  change={setTool}
+                />
+              )}
               {region && tool.startsWith('object-') && (
                 <p className="text-sm text-modiff-subtle-text">
                   Box the object with a little background on each side. Mark foreground or background to refine the
@@ -578,11 +719,13 @@ function DrawingEditor({
                   />
                 </>
               )}
-              <StudioButton
-                onClick={() => change({ ...recipe, strokes: recipe.strokes.filter((s) => s.layer !== active) })}
-              >
-                Clear layer
-              </StudioButton>
+              {!magic && (
+                <StudioButton
+                  onClick={() => change({ ...recipe, strokes: recipe.strokes.filter((s) => s.layer !== active) })}
+                >
+                  Clear layer
+                </StudioButton>
+              )}
               {region && (
                 <StudioButton
                   onClick={() => {

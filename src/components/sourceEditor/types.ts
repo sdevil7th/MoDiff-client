@@ -3,7 +3,7 @@ export type Kind = 'image' | 'video' | 'audio';
 import pixelColours from './pixel-colours.json';
 export { pixelColours };
 export type Point = [number, number];
-export type Stroke = {
+export type Stroke = Partial<import('./magicSelection').SelectionSettings> & {
   tool: string;
   layer: string;
   points: Point[];
@@ -143,7 +143,7 @@ export function prepareRequestedOutput(recipe: Recipe, output?: RequestedOutput)
   }
   return recipe;
 }
-export type EditorProps = { source: string | null; recipe: Recipe; change: (recipe: Recipe) => void };
+export type EditorProps = { source: string | null; recipe: Recipe; change: (recipe: Recipe, gesture?: symbol) => void };
 export type Revision = {
   renderedSha256?: string;
   referenceSamples?: { requested: number; time: number; sourceTime: number }[];

@@ -14,8 +14,9 @@ export function useImagePreview(
   recipe: Recipe,
   pixelWindow?: { view: string; x: number; y: number },
   enabled = true,
+  activeRegion?: string,
 ) {
-  const [picture, setPicture] = useState<Picture>();
+  const [result, setResult] = useState<{ picture: Picture; region?: string; recipe: Recipe }>();
   const [error, setError] = useState('');
   useEffect(() => {
     if (!enabled) return;
@@ -24,19 +25,19 @@ export function useImagePreview(
       void requestJson<Picture>(config.serverAddress + '/media/source-preview', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ source, recipe, pixelWindow }),
+        body: JSON.stringify({ source, recipe, pixelWindow, activeRegion }),
         signal: controller.signal,
         timeoutMs: 60000,
       })
         .then((value) => {
           if (!controller.signal.aborted) {
-            setPicture(value);
+            setResult({ picture: value, region: activeRegion, recipe });
             setError('');
           }
         })
         .catch((e) => {
           if (!controller.signal.aborted) {
-            setPicture(undefined);
+            setResult(undefined);
             setError(e.message);
           }
         });
@@ -45,6 +46,11 @@ export function useImagePreview(
       clearTimeout(timer);
       controller.abort();
     };
-  }, [source, recipe, pixelWindow, enabled]);
-  return { picture, error };
+  }, [source, recipe, pixelWindow, enabled, activeRegion]);
+  return {
+    picture: result?.picture,
+    error,
+    selection: result?.region === activeRegion ? result?.picture.views.selection : undefined,
+    pending: !error && (result?.recipe !== recipe || result?.region !== activeRegion),
+  };
 }

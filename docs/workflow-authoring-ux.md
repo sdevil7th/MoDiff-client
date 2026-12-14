@@ -624,6 +624,12 @@ Choose **Detect local media** in Media Input for a local image, recording, or cl
 
 The source card places **Edit image and guides**, **Edit clip** or **Edit audio** beside **Source options**, directly below the file selector and above the preview. Use **Fit workflow in view** if the card extends outside the canvas. Pick a tool beside the preview. The same tools appear when a saved template opens and when a source is added to a new workflow. With a narrow editor, use **Guidance tool** above the preview.
 
+For a mask, open **Select a region → Magic Select** and click inside the subject. Click again to add another area, use **Subtract** to remove a spill or **Replace** to start over. Shift-click adds and Alt-click subtracts. With the picture focused, move the cursor with the arrow keys and press Enter to select. Hold Shift to move ten pixels at a time.
+
+Increase **Colour tolerance** to include more shades of the last area you clicked. Increase **Edge sensitivity** if the selection crosses an outline. To include disconnected patches of one colour, choose **Colour** and turn on **Include disconnected areas**. Use **Brush** for details. **Reset region** clears just that region, including an imported mask. **Undo** brings it back.
+
+The tint follows the current region. **Inspect exact mask** previews the combined result after protection. Connect **Edit mask** to a compatible mask input. A model expecting a Canny guide uses **Create an outline** instead. **Apply to source** keeps selections editable after reopening the workflow.
+
 | Source | Example                                                                                                                                                                                                                                                                                        |
 | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Image  | Open **Create an outline**, drag the comparison divider and use **Apply to** to select the receiving Canny input. The source keeps the original photo. To start a blank canvas, open **Source options → Draw sketch**. In a batch, choose which image to replace or add the sketch at the end. |

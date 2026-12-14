@@ -140,8 +140,11 @@ export default function SourceEditor({
         });
     return () => c.abort();
   }, [file, kind, requestedOutput]);
-  const change = (next: Recipe) => {
-    setPast((items) => [...items.slice(-39), recipe]);
+  const activeGesture = useRef<symbol | undefined>(undefined);
+  const change = (next: Recipe, gesture?: symbol) => {
+    // Every position previews immediately, but one slider drag is one undo.
+    if (!gesture || activeGesture.current !== gesture) setPast((items) => [...items.slice(-39), recipe]);
+    activeGesture.current = gesture;
     setFuture([]);
     setRecipe(next);
   };
@@ -216,7 +219,8 @@ export default function SourceEditor({
       open
       title={title}
       onClose={onClose}
-      panelClassName={kind === 'record' ? 'max-w-lg' : 'max-w-[80rem]'}
+      // Exclude editor gestures from React Flow's Shift-drag selection capture.
+      panelClassName={kind === 'record' ? 'nokey max-w-lg' : 'nokey max-w-[80rem]'}
       testId="source-editor"
       footer={
         <>
@@ -245,6 +249,7 @@ export default function SourceEditor({
               <StudioButton
                 disabled={busy || importCount > 0 || !past.length}
                 onClick={() => {
+                  activeGesture.current = undefined;
                   setFuture([recipe, ...future]);
                   setRecipe(past[past.length - 1]!);
                   setPast(past.slice(0, -1));
@@ -255,6 +260,7 @@ export default function SourceEditor({
               <StudioButton
                 disabled={busy || importCount > 0 || !future.length}
                 onClick={() => {
+                  activeGesture.current = undefined;
                   setPast([...past, recipe]);
                   setRecipe(future[0]!);
                   setFuture(future.slice(1));
