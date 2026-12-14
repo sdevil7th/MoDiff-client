@@ -21,31 +21,34 @@ test('detecting a Python file does not enable it; intentional Load and Reload do
   test.skip(!root, 'Requires the explicitly isolated source directory');
   const name = `UX_detect_${suffix}`;
   const file = path.join(root!, 'custom', name + '.py');
-  await writeFile(file, python);
+  const initial = python.replace('initial phrase lookup', 'initial phrase lookup ' + suffix);
+  await writeFile(file, initial);
   const group = page.getByTestId('node-group-custom-nodes');
   await group.getByRole('button').first().click();
   await expect(group.getByText(name, { exact: true })).toBeVisible({ timeout: 25_000 });
   await expect(group.getByText(name, { exact: true }).locator('..')).toContainText('Not loaded');
   await group.getByText(name, { exact: true }).click();
   const dialog = page.getByTestId('custom-extensions-dialog');
-  const card = dialog
-    .locator('div.grid')
-    .filter({ has: page.locator('span.font-semibold').filter({ hasText: name }) })
-    .last();
-  await card.getByRole('button', { name: 'Load', exact: true }).click();
-  await expect(card.getByRole('button', { name: 'Reload', exact: true })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Load', exact: true }).click();
+  await expect(dialog).toContainText('is available in Custom nodes.');
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
   await writeFile(
     file,
-    python
+    initial
       .replace('Local import proof', 'Reloaded local proof')
       .replace('initial phrase lookup', 'refreshed phrase lookup'),
   );
-  await card.getByRole('button', { name: 'Reload', exact: true }).click();
-  await expect(dialog.getByRole('status')).toContainText('loaded');
+  await page.getByRole('button', { name: 'Add custom node', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Manage', exact: true }).click();
+  await dialog.getByLabel('Find a custom node').fill(name);
+  await dialog.getByRole('button').filter({ hasText: name }).click();
+  await expect(dialog).toContainText('Reloaded local proof');
+  await dialog.getByRole('button', { name: 'Reload', exact: true }).click();
+  await expect(dialog).toContainText('is available in Custom nodes.');
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-  await page.getByPlaceholder('Search nodes').fill('initial phrase lookup');
+  await page.getByLabel('Search nodes', { exact: true }).fill('initial phrase lookup ' + suffix);
   await expect(group.getByRole('button', { name: 'Reloaded local proof', exact: true })).toHaveCount(0);
-  await page.getByPlaceholder('Search nodes').fill('refreshed phrase lookup');
+  await page.getByLabel('Search nodes', { exact: true }).fill('refreshed phrase lookup ' + suffix);
   await expect(group.getByRole('button', { name: 'Reloaded local proof', exact: true })).toBeVisible();
 });
 
@@ -58,7 +61,9 @@ test.beforeEach(async ({ page }) => {
   });
   await expect(page.getByTestId('startup-workspace-gate')).toHaveCount(0, { timeout: 120_000 });
   const launcher = page.getByTestId('task-launcher');
-  if (await launcher.isVisible()) await launcher.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(launcher).toBeVisible({ timeout: 60_000 });
+  await launcher.getByLabel('Close').click();
+  await expect(launcher).toHaveCount(0);
   if (!(await page.getByTestId('node-group-custom-nodes').isVisible()))
     await page.getByTestId('left-tab-nodes').click();
   await expect(page.getByTestId('node-group-custom-nodes')).toBeVisible();
@@ -71,13 +76,13 @@ for (const kind of ['local', 'hub', 'git'] as const) {
     test.setTimeout(180_000);
     const name = `UX_${kind}_${suffix}`;
     await page.getByRole('button', { name: 'Add custom node', exact: true }).click();
-    const modal = page.getByRole('dialog', { name: 'Add custom node', exact: true });
+    const modal = page.getByTestId('custom-extensions-dialog');
+    await modal.getByRole('button', { name: 'Import', exact: true }).click();
     if (kind === 'local') {
       await modal
         .getByLabel('Choose Python node file')
         .setInputFiles({ name: name + '.py', mimeType: 'text/x-python', buffer: Buffer.from(python) });
       await expect(modal.getByText(`Selected: ${name}.py`)).toBeVisible();
-      await modal.getByRole('button', { name: 'Add node', exact: true }).click();
     } else {
       await modal.getByRole('button', { name: kind === 'hub' ? /Hugging Face/u : /^Git/u }).click();
       await modal
@@ -87,20 +92,21 @@ for (const kind of ['local', 'hub', 'git'] as const) {
       await modal.getByLabel('Extension module name').fill(name);
       if (process.env.MODIFF_NODE_UX_REVISION)
         await modal.getByLabel('Extension revision').fill(process.env.MODIFF_NODE_UX_REVISION);
-      await modal.getByRole('button', { name: 'Add node', exact: true }).last().click();
     }
-    await expect(modal.getByRole('status')).toContainText('Added and enabled', { timeout: 120_000 });
+    await modal.getByRole('button', { name: 'Review source', exact: true }).click();
+    await modal.getByRole('button', { name: 'Enable in library', exact: true }).click({ timeout: 120_000 });
+    await expect(modal).toContainText('is available in Custom nodes.');
     await page.screenshot({ path: test.info().outputPath(`${kind}-added.png`) });
     await modal.getByRole('button', { name: 'Close', exact: true }).click();
     const group = page.getByTestId('node-group-custom-nodes');
     if ((await group.getByRole('button').first().getAttribute('aria-expanded')) !== 'true')
       await group.getByRole('button').first().click();
     // Narrow the library by this package identity (the visible label is source-defined).
-    await page.getByPlaceholder('Search nodes').fill(name);
+    await page.getByLabel('Search nodes', { exact: true }).fill(name);
     await group
       .getByRole('button', { name: kind === 'local' ? 'Local import proof' : 'Modular Prompt', exact: true })
       .click();
-    await page.getByPlaceholder('Search nodes').fill('');
+    await page.getByLabel('Search nodes', { exact: true }).fill('');
     await expect(page.locator('.react-flow__node')).toHaveCount(1);
     const socket = page.locator(
       `.react-flow__handle.source[data-handleid="${kind === 'local' ? 'result' : 'out_result'}"]`,

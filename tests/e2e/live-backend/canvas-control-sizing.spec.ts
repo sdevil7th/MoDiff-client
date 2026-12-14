@@ -63,15 +63,18 @@ test('a newly added Python node fits both of its authored prompt fields on first
     await page.getByTestId('left-tab-nodes').click();
     await page.getByRole('button', { name: 'Add custom node', exact: true }).click();
     const dialog = page.getByTestId('custom-extensions-dialog');
+    await dialog.getByRole('button', { name: 'Import', exact: true }).click();
     await dialog.getByRole('button', { name: 'Advanced options', exact: true }).click();
     await dialog.getByLabel('Extension source', { exact: true }).fill('examples/custom_nodes/PromptTools');
     await dialog.getByLabel('Extension module name').fill(name);
-    const installed = page.waitForResponse((r) => r.url().endsWith('/custom_modules/add'));
-    await dialog.getByTestId('extension-source-form').getByRole('button', { name: 'Add node', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Review source', exact: true }).click();
+    const installed = page.waitForResponse((r) => r.url().endsWith('/custom_modules/activate'));
+    await dialog.getByRole('button', { name: 'Enable in library', exact: true }).click();
     const response = await installed;
     expect(response.ok()).toBe(true);
     expect((await response.json()).error).toBeFalsy();
     staged = true;
+    await expect(dialog).toContainText('is available in Custom nodes.');
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     await page.getByLabel('Search nodes', { exact: true }).fill(name);
     await page

@@ -96,11 +96,12 @@ application source pair is:
 | MoDiff        | `1239d1cecd12a7318eb263ca17c34d4fc0445d14` |
 | MoDiff-client | `c561a01395044fd71c1918e95fb9e9709d8e7601` |
 
-CI backend contract: `d652ec1c196d381deb66b23d39378dccf76b8a8b`.
+CI backend contract: `a12b500b64224af7a365583c205d8654cf78dd8f`.
 
 Both CI jobs use this immutable backend revision. It includes the weight-loading
 controls for saved recipes, starter model selection and the model readiness and
-storage fields used by the client. Hardware coverage is recorded separately.
+storage fields used by the client. It also supplies the source review, activation,
+sample and recovery APIs for custom nodes. Hardware coverage is recorded separately.
 
 The 3 November Linux video testing deployment used backend
 `496f3aed56ce1c6a868549df310c68e765712ce3` and client

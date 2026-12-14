@@ -297,16 +297,16 @@ test('approved modularity demo: native authoring, custom image/mask, model switc
 
     let director = (await graph(page)).nodes.find((item) => item.data.action === 'LightPaletteDirector');
     if (!director) {
-      await page.getByRole('button', { name: 'Custom nodes', exact: true }).click();
+      await page.getByRole('button', { name: 'Add custom node', exact: true }).click();
       const dialog = page.getByTestId('custom-extensions-dialog');
+      await dialog.getByRole('button', { name: 'Import', exact: true }).click();
+      await dialog.getByRole('button', { name: 'Advanced options', exact: true }).click();
       await dialog.getByLabel('Extension source', { exact: true }).fill('examples/custom_nodes/LightPaletteDirector');
       await dialog.getByLabel('Extension module name').fill(moduleName);
-      await dialog.getByRole('button', { name: 'Stage source', exact: true }).click();
-      const review = dialog.getByRole('region', { name: 'Extension review' });
-      await expect(review).toContainText('Light & Palette Director');
-      await review.getByRole('checkbox').check();
-      await review.getByRole('button', { name: 'Enable code', exact: true }).click();
-      await expect(review).toHaveCount(0);
+      await dialog.getByRole('button', { name: 'Review source', exact: true }).click();
+      await expect(dialog).toContainText('Light & Palette Director');
+      await dialog.getByRole('button', { name: 'Enable in library', exact: true }).click();
+      await expect(dialog).toContainText('is available in Custom nodes.');
       await dialog.getByRole('button', { name: 'Close', exact: true }).click();
       director = await addNode(page, `custom.${moduleName}.LightPaletteDirector`);
     }
