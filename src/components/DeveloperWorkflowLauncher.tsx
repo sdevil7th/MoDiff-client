@@ -188,7 +188,7 @@ export default function DeveloperWorkflowLauncher({ embedded = false }: { embedd
   if (customSource)
     return (
       <Suspense fallback={null}>
-        <CustomExtensionsDialog initialKind={customSource} onClose={() => setCustomSource(null)} />
+        <CustomExtensionsDialog initialView="import" initialKind={customSource} onClose={() => setCustomSource(null)} />
       </Suspense>
     );
   const content = (

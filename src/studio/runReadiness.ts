@@ -1139,9 +1139,29 @@ function preparableHuggingFaceClusterRoots() {
     );
 }
 
+import { sourceIssue } from './customWorkspace';
 function collectGraphStructureIssues(graph = executableFlowGraph()): RunReadinessIssue[] {
   const { edges } = graph;
   const executableNodes = enabledExecutableNodes(graph);
+  const unavailable = executableNodes.flatMap(({ id, data }) => {
+    if (!data.module?.startsWith('custom.')) return [];
+    const problem = sourceIssue(data.module, data.action, useNodesStore.getState());
+    return problem
+      ? [
+          issue({
+            code: 'custom_source_unavailable',
+            nodeId: id,
+            category: 'graph',
+            severity: 'error',
+            blocking: true,
+            action: 'inspect_node',
+            message: (data.label || data.action) + ' · ' + problem,
+            details: 'Review the source on this card. Saved values and connections are preserved.',
+          }),
+        ]
+      : [];
+  });
+  if (unavailable.length) return unavailable;
   const executableNodeIds = new Set(executableNodes.map((node) => node.id));
   // A collapsed reviewed Cluster is represented by its reusable root card and
   // a disabled derived graph. The Run action prepares and enables that exact

@@ -66,19 +66,26 @@ test('fresh documented custom package enables and reloads through the rendered U
     await page.getByTestId('left-tab-nodes').click();
     await page.getByRole('button', { name: 'Add custom node', exact: true }).click({ timeout: 60_000 });
     const dialog = page.getByTestId('custom-extensions-dialog');
+    await dialog.getByRole('button', { name: 'Import', exact: true }).click();
     await dialog.getByRole('button', { name: 'Advanced options', exact: true }).click({ timeout: 60_000 });
     await dialog.getByLabel('Extension source', { exact: true }).fill('examples/custom_nodes/PromptTools');
     await dialog.getByLabel('Extension module name').fill(name);
     const packageKey = `custom.${name}.PromptPrefix`;
     const beforeAdd = await (await page.request.get('/nodes')).json();
     expect(beforeAdd.nodes[packageKey]).toBeUndefined();
-    const installed = page.waitForResponse((response) => response.url().endsWith('/custom_modules/add'));
-    await dialog.getByTestId('extension-source-form').getByRole('button', { name: 'Add node', exact: true }).click();
+    const installed = page.waitForResponse((response) => response.url().endsWith('/custom_modules/activate'));
+    await dialog
+      .getByTestId('extension-source-form')
+      .getByRole('button', { name: 'Review source', exact: true })
+      .click();
+    await expect(dialog.getByText('Resource role')).toBeVisible();
+    expect((await (await page.request.get('/nodes')).json()).nodes[packageKey]).toBeUndefined();
+    await dialog.getByRole('button', { name: 'Enable in library' }).click();
     const installation = await (await installed).json();
     expect(installation.error).toBeFalsy();
     staged = true;
     receipts.push({ operation: 'stage', response: installation });
-    await expect(dialog.getByRole('status')).toContainText('Added and enabled');
+    await expect(dialog).toContainText('is available in Custom nodes.');
     const activation = await (await page.request.get('/custom_modules')).json();
     receipts.push({ operation: 'enable', response: activation });
     const activatedModule = activation.modules.find((item: { name: string }) => item.name === name);
@@ -99,7 +106,9 @@ test('fresh documented custom package enables and reloads through the rendered U
     const customGroup = page.getByTestId('node-group-custom-nodes');
     await search.fill('Text');
     const textCategory = customGroup.getByRole('group', { name: 'Text', exact: true });
-    const customButton = textCategory.getByRole('button', { name: 'Prompt Prefix', exact: true });
+    const customButton = textCategory.getByRole('button', {
+      name: new RegExp('^Prompt Prefix(?: ' + name + '[.]PromptPrefix)?$', 'u'),
+    });
     await expect(customButton).toBeVisible();
     await page.screenshot({ path: resolve(output, 'custom-category.png') });
 
@@ -289,6 +298,12 @@ test('fresh documented custom package enables and reloads through the rendered U
     };
     if (!nativeImage) {
       await run(`Ink painting: ${inlinePrompt}`);
+      await expect(node(ids.exported).locator('pre code').first()).toHaveText('Ink painting: ' + inlinePrompt);
+      await connectPrompt();
+      await expect(node(ids.custom).getByRole('textbox', { name: 'Prompt', exact: true })).toHaveCount(0);
+      await expect(node(ids.custom)).toContainText('from Text Value');
+      await node(ids.custom).getByRole('button', { name: 'Disconnect', exact: true }).click();
+      await expect(node(ids.custom).getByRole('textbox', { name: 'Prompt', exact: true })).toHaveValue(inlinePrompt);
       await connectPrompt();
     }
     await arrange();
@@ -304,29 +319,40 @@ test('fresh documented custom package enables and reloads through the rendered U
     // every pre-existing installed extension stay untouched.
     await writeFile(installedPath, source.replace('f"{prefix} {prompt}"', 'f"RELOADED {prefix} {prompt}"'));
     await page.getByRole('button', { name: 'Add custom node', exact: true }).click();
-    await dialog.getByRole('button', { name: 'Manage nodes', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Manage', exact: true }).click();
     // Selecting via the exact module text scopes the review to the owned copy.
     const inspected = await page.request.post(`/custom_modules/${name}/inspect`, { data: {} });
     const inspection = await inspected.json();
     expect(inspection.module.codeHash).not.toBe(activatedModule.codeHash);
     receipts.push({ operation: 'inspect edited installed copy', response: inspection });
-    // The management list is a collection of cards, each named by its heading.
-    const card = dialog
-      .locator('div.grid')
-      .filter({ has: page.locator('span.font-semibold').filter({ hasText: name }) })
-      .last();
-    await expect(card).toContainText(name);
+    await dialog.getByLabel('Find a custom node').fill(name);
+    await dialog.getByRole('button').filter({ hasText: name }).click();
+    await expect(dialog).toContainText('RELOADED');
+    const card = dialog;
     // Reload inspects and authorizes the current source hash in one action.
     const reloaded = page.waitForResponse((response) => response.url().endsWith(`/custom_modules/${name}/enable`));
     await card.getByRole('button', { name: 'Reload', exact: true }).click();
     const reload = await (await reloaded).json();
     receipts.push({ operation: 'reload', response: reload });
     expect(reload.modules.find((item: { name: string }) => item.name === name).enabled).toBe(true);
+    await expect(dialog).toContainText('is available in Custom nodes.');
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     await run('RELOADED Ink painting: a lighthouse at night');
     if (nativeImage) expect(imageHashes[1]).not.toBe(imageHashes[0]);
+    if (!nativeImage) {
+      const disabled = await page.request.post('/custom_modules/' + name + '/disable', { data: {} });
+      expect(disabled.ok()).toBe(true);
+    }
     await page.reload({ waitUntil: 'domcontentloaded' });
     await waitForCanvas();
+    if (!nativeImage) {
+      await expect(node(ids.custom).getByRole('button', { name: 'Review and load' })).toBeVisible({ timeout: 30000 });
+      await page.screenshot({ path: resolve(output, 'disabled.png') });
+      await node(ids.custom).getByRole('button', { name: 'Review and load' }).click();
+      await dialog.getByRole('button', { name: 'Load', exact: true }).click();
+      await expect(dialog).toContainText('is available in Custom nodes.');
+      await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+    }
     const restored = await readGraph();
     expect(restored.edges).toEqual(before.edges);
     expect(restored.nodes.map((node) => node.id)).toEqual(before.nodes.map((node) => node.id));

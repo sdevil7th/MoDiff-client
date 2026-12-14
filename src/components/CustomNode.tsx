@@ -1,4 +1,5 @@
 import { visualNodeTitle, visualStageForNode } from '../studio/visualNodeCatalog';
+import CustomSourceStatus from './CustomSourceStatus';
 import ImageGuidanceChoice from './ImageGuidanceChoice';
 import { visualStageModeCaption } from '../workflow/nodePresentation';
 import StageActionChoice from './StageActionChoice';
@@ -484,6 +485,9 @@ const CustomNode = memo((node: NodeProps<CustomNodeType> & { surface?: NodeSurfa
           >
             <div data-node-fields className="grid min-w-0 grid-cols-1 gap-2">
               <ErrorBoundary module={node.data.module || ''} action={node.data.action || ''}>
+                {node.data.module?.startsWith('custom.') && (
+                  <CustomSourceStatus label={label} moduleKey={node.data.module} action={node.data.action} />
+                )}
                 {modeCaption && <p className="text-xs text-modiff-subtle-text">{modeCaption}</p>}
                 {stage?.mode.guidance && !node.surface && <ImageGuidanceChoice nodeId={node.id} />}
                 {node.surface?.controls ?? (

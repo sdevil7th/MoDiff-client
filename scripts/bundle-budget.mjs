@@ -797,7 +797,10 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
   490 +
   // First-node framing, shared search focus, portable workflow names and import errors.
   // The largest startup asset moves from 594149 to 594493 compressed bytes.
-  344;
+  344 +
+  // Source readiness on the canvas, wire ownership and recovery. The
+  // largest startup asset moves from 596447 to 597501 gzip bytes.
+  1054;
 // Shared icons initialize in graph-vendor, avoiding an entry/lazy-panel cycle
 // that captured undefined tab icons and crashed cold production startup. The
 // Earlier startup measured 589.1 KiB. Shared Block crossing, explicit movement,
@@ -1144,7 +1147,9 @@ const MAX_STARTUP_GZIP_BYTES =
   // The same source-port change moves total startup from 775693 to 776181 bytes.
   488 +
   // The same four startup assets move from 776181 to 776525 compressed bytes.
-  344;
+  344 +
+  // The four startup assets move from 778627 to 779736 gzip bytes.
+  1109;
 // Deferred surfaces are measured separately so code splitting cannot hide an
 // unbounded feature bundle. These ceilings leave room for the reviewed dialogs
 // and catalog tools while preventing either one oversized deferred chunk or
@@ -1459,7 +1464,10 @@ const MAX_DEFERRED_GZIP_BYTES =
   1075 +
   // Template browsing, sketch destinations, node search and saving stay on demand.
   // The 99 deferred assets move from 400523 to 401464 compressed bytes.
-  941;
+  941 +
+  // The on-demand custom workspace includes the starter code, editor,
+  // review, results and restore controls. Deferred bytes move 438562 → 448399.
+  9837;
 
 const STATIC_MODULE_REFERENCE =
   /\b(?:import(?=\s|["'{*])(?!\s*\()|export(?=\s|["'{*]))[^;]*?["'](\.\/[^"'?]+\.js)(?:\?v=[0-9a-f]{16})?["']/g;

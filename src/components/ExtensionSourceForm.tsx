@@ -20,22 +20,26 @@ export default function ExtensionSourceForm({
   initialKind,
   busy,
   onAdd,
+  onEdit,
+  initialName,
 }: {
   initialKind: ExtensionSource['kind'];
   busy: boolean;
+  onEdit: () => void;
+  initialName?: string;
   onAdd: (source: ExtensionImport) => Promise<void>;
 }) {
   const [kind, setKind] = useState(initialKind);
   const [source, setSource] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [name, setName] = useState('');
+  const [name, setName] = useState(initialName ?? '');
   const [revision, setRevision] = useState('');
   const [error, setError] = useState<string | null>(null);
   const root = useNodesStore((state) => state.customModuleRoot);
   const fileInput = useRef<HTMLInputElement>(null);
   const resolvedName = name.trim() || extensionName(selectedFile?.name || source);
   return (
-    <div className="grid gap-4" data-testid="extension-source-form">
+    <div className="grid gap-4" data-testid="extension-source-form" onChangeCapture={onEdit}>
       <div className="grid grid-cols-3 gap-2" role="group" aria-label="Source type">
         {choices.map(({ value, label, Icon }) => (
           <ModiffButton
@@ -45,6 +49,7 @@ export default function ExtensionSourceForm({
             className="aria-pressed:border-hf-yellow aria-pressed:bg-hf-yellow/10 aria-pressed:text-hf-yellow"
             icon={<Icon size={16} />}
             onClick={() => {
+              onEdit();
               setKind(value);
               setSource('');
               setSelectedFile(null);
@@ -60,7 +65,7 @@ export default function ExtensionSourceForm({
       {kind === 'local' ? (
         <div className="grid gap-2 rounded-modiff-compact border border-modiff-border bg-modiff-bg p-3">
           <p className="text-sm">
-            Choose a Python file from this computer, then select Add node to enable it on the backend.
+            Review a Python file from this computer. The backend will keep its own copy when you enable it.
           </p>
           <p className="break-all font-mono text-xs text-modiff-subtle-text">{root ?? 'custom/ on the backend'}</p>
           <p className="text-xs text-modiff-subtle-text">
@@ -166,7 +171,7 @@ export default function ExtensionSourceForm({
           });
         }}
       >
-        Add node
+        Review source
       </ModiffButton>
     </div>
   );

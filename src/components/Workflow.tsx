@@ -67,7 +67,7 @@ import { useGraphFixModule } from '../studio/useGraphFixModule';
 import { rejectedBlockDragPresentationPatchV2 } from '../studio/blockRuntimeV2';
 import { decorateConnectionEdges } from '../theme/connectionTypes';
 import { setStageEditorOpen } from '../workflow/stageEditing';
-import { ModiffButton, ModiffDialog, ModiffDock, ModiffIconButton, ModiffPopover, ModiffSelect } from '../ui';
+import { ModiffButton, ModiffDialog, ModiffDock, ModiffIconButton, ModiffPopover } from '../ui';
 import { GraphConnectionSurface } from '../ui/GraphConnectionSurface';
 import type { PendingBlock } from './CreateUserBlockDialog';
 import { executionProgressFrom } from '../studio/executionProgress';
@@ -146,6 +146,8 @@ const CreateUserBlockDialog = recoverableDialog(
   () => import('./CreateUserBlockDialog'),
   (props) => props.setPendingBlock(null),
 );
+import { useSourceDiscovery } from './CustomSourceStatus';
+const CustomExtensionsDialog = lazy(() => import('./CustomExtensionsDialog'));
 const LegacyHuggingFaceClusterNode = lazy(() => import('./HuggingFaceClusterNode'));
 const GroupNode = lazy(() => import('./GroupNode'));
 const LoopNode = lazy(() => import('./LoopNode'));
@@ -520,6 +522,7 @@ function Workflow({ toolsHost }: { toolsHost: HTMLElement | null }) {
     edges,
     onNodesChange,
   });
+  useSourceDiscovery();
   const { handleDragOver, handleDrop, customImportChoice, selectCustomImport, dismissCustomImport } = useWorkflowDrop({
     addNode,
     createWorkflowTab,
@@ -1512,22 +1515,13 @@ function Workflow({ toolsHost }: { toolsHost: HTMLElement | null }) {
         </ModiffDock>
       </ReactFlow>
       {customImportChoice ? (
-        <ModiffDialog open onClose={dismissCustomImport} title="Choose an imported node" panelClassName="max-w-lg">
-          <p className="mb-3 text-sm text-modiff-subtle-text">
-            The package is enabled. Choose a node to place here; all its nodes remain in Custom nodes.
-          </p>
-          <ModiffSelect
-            aria-label="Imported node"
-            value=""
-            onValueChange={(key) => {
-              if (key) selectCustomImport(key);
-            }}
-            options={[
-              { value: '', label: 'Select a node', disabled: true },
-              ...customImportChoice.keys.map((key) => ({ value: key, label: nodesRegistry[key]?.label ?? key })),
-            ]}
+        <Suspense fallback={null}>
+          <CustomExtensionsDialog
+            onClose={dismissCustomImport}
+            initialSource={customImportChoice.source}
+            onPlace={selectCustomImport}
           />
-        </ModiffDialog>
+        </Suspense>
       ) : null}
       {canvasSuspended && (
         <div role="status" className="pointer-events-none absolute inset-0 flex items-center justify-center">

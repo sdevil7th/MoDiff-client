@@ -198,6 +198,7 @@ export type NodeData = {
 };
 
 export type NodeParams = {
+  fallbackFor?: string;
   type?: string | string[];
   display?: string;
   label?: string;
@@ -444,7 +445,7 @@ export type RuntimeStatus = {
   };
 };
 
-type NodesStore = {
+export type NodesStore = {
   nodesRegistry: Record<string, NodeData>;
   visualNodeCatalog: VisualCatalog | null;
   isLoading: boolean;
@@ -485,6 +486,7 @@ type NodesStore = {
   fetchCustomModules: () => Promise<void>;
   refreshCustomModules: () => Promise<CustomModuleActionResult>;
   installCustomModule: (source: ExtensionSource) => Promise<CustomModuleActionResult>;
+  activateCustomModule: (token: string, codeHash: string) => Promise<CustomModuleActionResult>;
   addCustomModule: (source: ExtensionImport) => Promise<CustomModuleActionResult>;
   updateCustomModule: (name: string) => Promise<CustomModuleActionResult>;
   setCustomModuleEnabled: (name: string, enabled: boolean, codeHash?: string) => Promise<CustomModuleActionResult>;
@@ -1360,6 +1362,18 @@ export const useNodesStore = create<NodesStore>()((set, get) => ({
       `Could not update ${name}.`,
     );
   },
+  activateCustomModule: async (token, codeHash) =>
+    runCustomModuleAction(
+      set,
+      get,
+      config.serverAddress + '/custom_modules/activate',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token, codeHash, consent: true }),
+      },
+      'Activation failed.',
+    ),
   addCustomModule: async (source) =>
     runCustomModuleAction(
       set,

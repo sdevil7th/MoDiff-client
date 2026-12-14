@@ -86,7 +86,7 @@ export function useWorkflowDrop({
   screenToFlowPosition,
 }: UseWorkflowDropOptions) {
   const [customImportChoice, setCustomImportChoice] = useState<{
-    keys: string[];
+    source: Awaited<ReturnType<typeof pythonFileImport>>;
     position: { x: number; y: number };
     context: WorkflowOperationContext;
   } | null>(null);
@@ -149,21 +149,12 @@ export function useWorkflowDrop({
           importing.current = true;
           const context = captureWorkflowOperationContext();
           const position = screenToFlowPosition({ x: event.clientX, y: event.clientY });
-          enqueueSnackbar('Adding custom node. Its Python code will run on this backend.', { variant: 'info' });
-          let installed = false;
           try {
-            const result = await useNodesStore.getState().addCustomModule(await pythonFileImport(file));
-            const item = result.module;
-            if (!item?.enabled || !item.nodes.length) throw new Error('The source did not register any enabled nodes.');
-            installed = true;
-            const keys = item.nodes.map((action) => `${item.moduleKey}.${action}`);
+            const source = await pythonFileImport(file);
             assertWorkflowOperationContext(context, { includeForm: false });
-            if (keys.length === 1) insertCustomNode(keys[0]!, position, context);
-            else setCustomImportChoice({ keys, position, context });
+            setCustomImportChoice({ source, position, context });
           } catch (error) {
-            showGraphImportError(
-              `${installed ? 'Node added to Custom nodes, but not inserted' : 'Node import failed'}: ${formatRequestError(error, 'Check the node definition.')}`,
-            );
+            showGraphImportError(formatRequestError(error, 'Check the Python file.'));
           } finally {
             importing.current = false;
           }
@@ -469,7 +460,7 @@ export function useWorkflowDrop({
         });
       }
     },
-    [screenToFlowPosition, addNode, nodesRegistry, edgeType, createWorkflowTab, insertCustomNode],
+    [screenToFlowPosition, addNode, nodesRegistry, edgeType, createWorkflowTab],
   );
 
   return {

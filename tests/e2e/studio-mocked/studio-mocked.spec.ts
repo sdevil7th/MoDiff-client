@@ -11121,6 +11121,7 @@ test('Hub entry opens the unified custom-node addition flow without executing co
   await page.getByTestId('left-tab-nodes').click();
   await page.getByRole('button', { name: 'Add custom node', exact: true }).click();
   const dialog = page.getByTestId('custom-extensions-dialog');
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await dialog.getByRole('button', { name: /Hugging Face/u }).click();
   await expect(dialog.getByLabel('Extension source', { exact: true })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Resolve revision', exact: true })).toHaveCount(0);
@@ -34015,13 +34016,15 @@ test('one-action custom import enables nodes and explicit reload updates the reg
   await page.route('**/custom_modules**', async (route) => {
     const path = new URL(route.request().url()).pathname;
     calls.push(path);
-    if (path.endsWith('/add')) {
+    if (path.endsWith('/review') && route.request().postDataJSON().kind === 'local') {
       expect(route.request().postDataJSON()).toEqual({
         kind: 'local',
         source: 'examples/Example',
         name: 'Example',
-        consent: true,
       });
+    }
+    if (path.endsWith('/activate')) {
+      expect(route.request().postDataJSON()).toEqual({ token: 'example', codeHash: extension.codeHash, consent: true });
       staged = true;
       enabled = true;
     }
@@ -34039,7 +34042,18 @@ test('one-action custom import enables nodes and explicit reload updates the reg
       canDisable: enabled,
       canEnable: !enabled,
     };
-    await route.fulfill({ json: { modules: staged ? [current] : [], module: current } });
+    await route.fulfill({
+      json: {
+        modules: staged ? [current] : [],
+        module: current,
+        token: path.endsWith('/review') ? 'example' : undefined,
+        backend: 'test',
+        source: { 'main.py': '# example' },
+        previous: {},
+        previousDependencies: [],
+        conflicts: [],
+      },
+    });
   });
   await page.route('**/nodes**', (route) =>
     route.fulfill({
@@ -34056,14 +34070,18 @@ test('one-action custom import enables nodes and explicit reload updates the reg
   await openNodesLibrary(page);
   await page.getByRole('button', { name: 'Add custom node', exact: true }).click();
   const dialog = page.getByTestId('custom-extensions-dialog');
+  await dialog.getByRole('button', { name: 'Import', exact: true }).click();
   await dialog.getByRole('button', { name: 'Advanced options', exact: true }).click();
   await dialog.getByLabel('Extension source', { exact: true }).fill('examples/Example');
   await dialog.getByLabel('Extension module name').fill('Example');
-  await dialog.getByRole('button', { name: 'Add node', exact: true }).last().click();
-  await expect(dialog.getByRole('status')).toContainText('Added and enabled');
+  await dialog.getByRole('button', { name: 'Review source', exact: true }).click();
+  await expect(dialog.getByText('Resource role')).toBeVisible();
+  expect(enabled).toBe(false);
+  await dialog.getByRole('button', { name: 'Enable in library' }).click();
+  await expect(dialog).toContainText('is available in Custom nodes.');
   expect(approvals).toEqual([]);
-  expect(calls.filter((path) => path.endsWith('/add'))).toHaveLength(1);
-  await dialog.getByRole('button', { name: 'Manage nodes', exact: true }).click();
+  expect(calls.filter((path) => path.endsWith('/activate'))).toHaveLength(1);
+  await dialog.getByRole('button', { name: 'Manage', exact: true }).click();
   await dialog.getByRole('button', { name: 'Reload', exact: true }).click();
   await expect.poll(() => approvals.length).toBe(1);
   await dialog.getByRole('button', { name: 'Close', exact: true }).click();
@@ -38277,9 +38295,9 @@ test('reusable canvas Blocks and Python nodes explain their different authoring 
   ).toBeVisible();
   await page.getByRole('button', { name: 'Add custom node', exact: true }).click();
   const custom = page.getByTestId('custom-extensions-dialog');
-  await expect(custom).toContainText('Add a Python node to run your own code. Save a Block to reuse canvas nodes.');
+  await custom.getByRole('button', { name: 'Import', exact: true }).click();
   const adds: unknown[] = [];
-  await page.route('**/custom_modules/add', async (route) => {
+  await page.route('**/custom_modules/review', async (route) => {
     adds.push(route.request().postDataJSON());
     await route.fulfill({ status: 400, json: { error: 'Fixture stopped at Add' } });
   });
@@ -38290,7 +38308,7 @@ test('reusable canvas Blocks and Python nodes explain their different authoring 
   });
   await expect(custom.getByText('Selected: SelectedOnly.py')).toBeVisible();
   expect(adds).toEqual([]);
-  await custom.getByRole('button', { name: 'Add node', exact: true }).click();
+  await custom.getByRole('button', { name: 'Review source', exact: true }).click();
   await expect.poll(() => adds).toEqual([expect.objectContaining({ kind: 'file', name: 'SelectedOnly' })]);
   await custom.getByRole('button', { name: 'Close', exact: true }).click();
   const read = () => page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph());

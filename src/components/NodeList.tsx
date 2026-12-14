@@ -1,6 +1,6 @@
 import { collisionFreeInsertPosition } from '../workflow/insertionPosition';
 import NodeDiscoveryFilters from './NodeDiscoveryFilters';
-import CustomNodeLibrary from './CustomNodeLibrary';
+import CustomNodeLibrary, { customMatches } from './CustomNodeLibrary';
 import { useNodeDiscovery } from '../stores/useNodeDiscoveryStore';
 import RuntimeNodeGroupsV2 from './RuntimeNodeGroupsV2';
 import VisualStageLibrary from './VisualStageLibrary';
@@ -130,10 +130,13 @@ function NodeList() {
   } | null>(null);
   const [blockPendingDelete, setBlockPendingDelete] = useState<StoredUserBlockDefinition | null>(null);
   const [extensionsOpen, setExtensionsOpen] = useState(false);
+  const [managedName, setManagedName] = useState<string>();
   const [extensionsView, setExtensionsView] = useState<'add' | 'manage'>('add');
   const [extensionsKind, setExtensionsKind] = useState<'local' | 'hub'>('local');
   const [clusterInsertionIds, setClusterInsertionIds] = useState<Set<string>>(() => new Set());
   const { view: effectiveCatalogView, pipeline, task } = useNodeDiscovery();
+  const customModules = useNodesStore((s) => s.customModules);
+  const customCount = customMatches(nodesRegistry, customModules, search).length;
   const stageResults = useMemo(
     () =>
       stageCatalog
@@ -347,8 +350,10 @@ function NodeList() {
             </span>
             <div className="min-w-0">
               <h2 className="truncate text-sm font-semibold text-modiff-text">Nodes</h2>
-              <p className="truncate text-xs text-modiff-subtle-text">
-                {stageCatalog ? `${stageResults.length} stages` : `${runtimeNodeCount} nodes`}
+              <p className="text-xs text-modiff-subtle-text">
+                {stageCatalog
+                  ? `${stageResults.length} stages${customCount ? ' · ' + customCount + ' custom' : ''}`
+                  : `${runtimeNodeCount} nodes`}
               </p>
             </div>
           </div>
@@ -381,6 +386,8 @@ function NodeList() {
       {extensionsOpen ? (
         <Suspense fallback={null}>
           <CustomExtensionsDialog
+            onPlace={(key) => handleInsertNode(key, useNodesStore.getState().nodesRegistry[key])}
+            initialName={extensionsView === 'manage' ? managedName : undefined}
             initialView={extensionsView}
             initialKind={extensionsKind}
             onClose={() => setExtensionsOpen(false)}
@@ -410,7 +417,8 @@ function NodeList() {
         <CustomNodeLibrary
           search={search}
           insert={handleInsertNode}
-          manage={() => {
+          manage={(name) => {
+            setManagedName(name);
             setExtensionsView('manage');
             setExtensionsOpen(true);
           }}
@@ -428,6 +436,7 @@ function NodeList() {
           view={effectiveCatalogView}
           showEmpty={
             !stageResults.length &&
+            !customCount &&
             !represented.size &&
             !nodeCatalogEntries(catalogNodes).some(
               (entry) => entry.node.module.startsWith('custom.') && nodeCatalogEntryMatchesSearch(entry, search),

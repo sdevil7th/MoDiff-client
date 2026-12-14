@@ -430,15 +430,15 @@ For the current task browser, picker behavior and qualification limits, see
 
 ## Custom nodes
 
-**Nodes → Add custom node** opens Local, Hugging Face and Git. Intentional Add/Load
-validates and enables trusted code in one action; revisions are pinned internally.
-Drop a structured Python node file on the canvas to import and insert it. Files
-and packages in backend `custom/` appear automatically without executing; use
-Manage nodes to Load, Reload or Disable them. The permanent **Custom nodes**
-category lists loaded and detected sources. Dependencies are not auto-installed.
-Python runs with backend permissions, not in a sandbox. Automatic memory accepts
-declared data nodes and connected supported components; unmanaged custom models
-require Custom memory. See the backend custom-node guide for contracts and examples.
+Open **Nodes → + Custom**. **Create** a draft or **Import** a Python file,
+a backend package, a Git repository or a compatible Hugging Face block. Dropping
+a Python file opens review. Check the destination, source, requirements and
+actions. Enabling runs trusted code with the backend user's permissions.
+**Test** runs an individual data node with sample values. **Manage** compares
+edits, shows affected workflows and lets you reload or disable a package.
+Workflow files carry references. Approval stays on the machine that runs them.
+Automatic memory supports declared data nodes and supported connected components.
+Unmanaged custom models require Custom memory.
 
 Approved Modular blocks that omit model ports receive a **Models** input when
 their Python contract requires components. Connect **Load Models → Pipeline

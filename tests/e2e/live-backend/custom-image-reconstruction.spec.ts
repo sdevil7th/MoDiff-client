@@ -27,32 +27,28 @@ test('first-party custom image block borrows the connected VAE and preserves its
     await page.setViewportSize({ width: 1600, height: 1000 });
     await page.goto('/', { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => Boolean(window.__MODIFF_E2E__?.getState().studio.workflowCanvasHydrated));
-    await page.getByTestId('task-launcher').getByRole('button', { name: 'Empty workflow', exact: true }).click();
-    await page.getByRole('radio', { name: 'Developer', exact: true }).check();
+    const launcher = page.getByTestId('task-launcher');
+    await expect(launcher).toBeVisible();
+    await launcher.getByLabel('Close').click();
     await page.getByTestId('left-tab-nodes').click();
-    await page.getByRole('button', { name: 'Custom nodes', exact: true }).click();
+    await page.getByRole('button', { name: 'Add custom node', exact: true }).click();
     const dialog = page.getByTestId('custom-extensions-dialog');
+    const button = (name: string) => dialog.getByRole('button', { name, exact: true });
+    await button('Import').click();
+    await button('Advanced options').click();
     await dialog
       .getByLabel('Extension source', { exact: true })
       .fill('examples/custom_nodes/ModularImageReconstruction');
     await dialog.getByLabel('Extension module name').fill(name);
-    const installed = page.waitForResponse((response) => response.url().endsWith('/custom_modules/install'));
-    await dialog.getByRole('button', { name: 'Stage source', exact: true }).click();
-    const installation = await (await installed).json();
-    expect(installation.error).toBeFalsy();
-    staged = true;
-    receipts.push({ operation: 'stage', response: installation });
-    const review = dialog.getByRole('region', { name: 'Extension review' });
-    await expect(review).toContainText('VAE Image Reconstruction');
-    await review.getByRole('checkbox').check();
-    const enabled = page.waitForResponse((response) => response.url().endsWith(`/custom_modules/${name}/enable`));
-    await review.getByRole('button', { name: 'Enable code', exact: true }).click();
+    await button('Review source').click();
+    await expect(dialog).toContainText('VAE Image Reconstruction');
+    const enabled = page.waitForResponse((response) => response.url().endsWith('/custom_modules/activate'));
+    await button('Enable and place').click();
     const activation = await (await enabled).json();
+    staged = true;
     receipts.push({ operation: 'enable', response: activation });
     expect(activation.modules.find((item: { name: string }) => item.name === name).enabled).toBe(true);
-    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-    await page.getByLabel('Search nodes', { exact: true }).fill(`custom.${name}.Block`);
-    await page.getByTestId(`node-row-custom-${name}-Block`).click();
+    await expect(dialog).toBeHidden();
     const response = await page.request.post('/operations/starter', {
       data: { pipelineClass: 'ZImageModularPipeline', task: 'text_to_image', executionProfileId: 'z-image:modular' },
       timeout: 60_000,

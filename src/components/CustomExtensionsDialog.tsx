@@ -1,25 +1,30 @@
+import { useRef, useState } from 'react';
+import { Boxes } from 'lucide-react';
 import { ModiffDialog } from '../ui';
-import type { ExtensionSource } from '../studio/customExtensions';
-import CustomExtensionsPanel from './CustomExtensionsPanel';
+import CustomExtensionsPanel, { type WorkspaceProps } from './CustomExtensionsPanel';
 
-export default function CustomExtensionsDialog({
-  onClose,
-  initialKind,
-  initialView,
-}: {
-  onClose: () => void;
-  initialKind?: ExtensionSource['kind'];
-  initialView?: 'add' | 'manage';
-}) {
+export default function CustomExtensionsDialog({ onClose, ...props }: WorkspaceProps & { onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const guard = useRef(() => true);
+  function dismiss() {
+    if (guard.current()) onClose();
+  }
   return (
     <ModiffDialog
       open
-      onClose={onClose}
-      title={initialView === 'manage' ? 'Manage custom nodes' : 'Add custom node'}
-      panelClassName="max-w-2xl"
+      onClose={dismiss}
+      dismissible={!busy}
+      title={
+        <span className="flex items-center gap-2">
+          <Boxes size={19} className="text-hf-yellow" />
+          Custom nodes
+        </span>
+      }
+      panelClassName="max-w-[1120px]"
+      bodyClassName="!p-0"
       testId="custom-extensions-dialog"
     >
-      <CustomExtensionsPanel initialKind={initialKind} initialView={initialView} />
+      <CustomExtensionsPanel {...props} onClose={onClose} closeGuard={guard} reportBusy={setBusy} />
     </ModiffDialog>
   );
 }

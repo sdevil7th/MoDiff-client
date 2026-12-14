@@ -70,6 +70,13 @@ These rules apply to Codex, Copilot-style agents, and any AI tool editing this r
 
 ## Custom extensions
 
+- Use one workspace for Create, Import, Test and Manage. File drops, workflow
+  recovery and static previews must never authorize Python. Keep one explicit
+  activation bound to reviewed bytes and dependencies on the named backend.
+- Exercise a starter through the shared queue, inspect a failed sample, verify
+  compatible reload and blocked port changes, and round-trip saved wires and
+  explicit `fallbackFor` values. Keep disposable test copies outside production.
+
 - Intentional Add/Load/Reload authorizes hash-bound custom code in one action. Discovery and workflow import never authorize execution. Refresh registry state after success or failure; do not add a separate approval wizard.
 - Render declared extension fields using the existing registry, node factory and typed suggestions. Never give a workflow import permission to install or execute new source.
 

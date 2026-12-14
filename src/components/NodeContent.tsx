@@ -34,7 +34,7 @@ import {
 import { sanitizeModiffFieldStyle, type ModiffFieldStyle } from '../theme';
 import type { ImageArtifact } from '../utils/imageArtifacts';
 import { GraphControlButton } from '../ui/GraphControls';
-import { ModiffDisclosure, ModiffTooltip } from '../ui';
+import { ModiffButton, ModiffDisclosure, ModiffTooltip } from '../ui';
 import { cx } from '../utils/classNames';
 import { EncodeImageSummary } from './EncodeImageSummary';
 import { blockControlConnectionNotesV2 } from '../studio/blockControlConnectionsV2';
@@ -280,7 +280,25 @@ const NodeContent = memo(function NodeContent({
     connectedGate,
     modeRequiredByAdapter,
   );
+  const fallbackWires = useFlowStore(
+    useShallow((state) =>
+      identity.startsWith('custom.')
+        ? state.edges.filter(
+            (edge) =>
+              edge.target === nodeId &&
+              Object.values(fullParams).some((field) => field.fallbackFor === edge.targetHandle),
+          )
+        : [],
+    ),
+  );
+  const sourceNames = useFlowStore(
+    useShallow((s) =>
+      fallbackWires.map((edge) => s.nodes.find((n) => n.id === edge.source)?.data.label ?? 'Connected input'),
+    ),
+  );
   const fields = activeControls.flatMap(([key, data]: [string, NodeParams]) => {
+    if (mode === 'controls' && data.fallbackFor && fallbackWires.some((edge) => edge.targetHandle === data.fallbackFor))
+      return [];
     if (decoderVisibility.get(key) === false && !data.isConnected) return [];
     const declaredLabel = data.label ?? key.charAt(0).toUpperCase() + key.slice(1);
     const rawAttention =
@@ -516,6 +534,16 @@ const NodeContent = memo(function NodeContent({
       ) : null}
       {encodeImageSummary}
       {resolutionNotice}
+      {fallbackWires.map((edge, index) => (
+        <div key={edge.id} className="flex items-center justify-between gap-2 text-xs">
+          <span className="min-w-0 break-words">
+            {fullParams[edge.targetHandle ?? '']?.label ?? edge.targetHandle} from {sourceNames[index]}
+          </span>
+          <ModiffButton size="compact" onClick={() => useFlowStore.getState().removeEdges(edge.id)}>
+            Disconnect
+          </ModiffButton>
+        </div>
+      ))}
       {[...signalNotes].map((note) => (
         <p className="px-2 py-1 text-xs text-modiff-subtle-text" key={note} role="note">
           {note}

@@ -177,6 +177,8 @@ export function useRunReadinessIssues({ sid, isConnected, includeStudio = true }
   const runtimeResources = useNodesStore((state) => state.runtimeResources);
   const queueRevision = useTaskStore((state) => state.queueRevision);
   const currentTaskFingerprint = useTaskStore((state) => runReadinessTaskFingerprint(state.currentTask));
+  const moduleStatus = useNodesStore((s) => s.customModules);
+  const discoveryError = useNodesStore((s) => s.customModuleError);
   const nodesRegistry = useNodesStore((state) => state.nodesRegistry);
   const operationContracts = useNodesStore((state) => state.operationContracts);
   const canvasEpoch = useStudioStore((state) => state.workflowCanvasEpoch);
@@ -243,6 +245,8 @@ export function useRunReadinessIssues({ sid, isConnected, includeStudio = true }
           details: ancillarySourceError ?? currentScope?.error,
         } satisfies RunReadinessIssue,
       ];
+    void moduleStatus;
+    void discoveryError;
     return collectRunReadinessIssues({ sid, isConnected, includeStudio, executionScope: currentScope?.scope });
     // The collector reads stores imperatively; selected snapshots below are intentional invalidation signals.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -267,6 +271,8 @@ export function useRunReadinessIssues({ sid, isConnected, includeStudio = true }
     localModels,
     modelCacheDiagnostics,
     modularBlockDefinitions,
+    moduleStatus,
+    discoveryError,
     nodesRegistry,
     operationContracts,
     optionalRuntimeCatalog,

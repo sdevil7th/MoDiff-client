@@ -24,26 +24,34 @@ canvas editing. Collapse it again when finished; exposed controls stay directly
 editable without expansion. Saving changes offers workflow-only, new reusable
 Block and applicable existing-definition choices.
 
-Choose **+ Custom** in the Nodes panel header to add a node from Local, Hugging Face or Git.
-Selected source cards have a yellow border, tint and checkmark. Advanced contains
-optional name/revision settings; normal remote imports need only a repository.
-Add/Load/Reload authorizes trusted Python in one action. Validation and dependency
-errors are visible; dependencies are never installed implicitly. This is not a
-sandbox or malware scanner.
+Open **Nodes → + Custom**. **Create** a draft or **Import** a Python file,
+a backend package, a Git repository or a compatible Hugging Face block. Dropping
+a Python file opens review. Check the destination, source, requirements and
+actions. Enabling runs trusted code with the backend user's permissions.
+**Test** runs an individual data node with sample values. **Manage** compares
+edits, shows affected workflows and lets you reload or disable a package.
+Workflow files carry references. Approval stays on the machine that runs them.
 
-Drop a structured `.py` file on the canvas, or use **Choose Python file** and then **Add node**. Selecting a local file alone keeps it on the browser computer. A canvas
-drop inserts its node, or offers a dropdown when it declares several nodes.
-Dropping inside an expanded Block uses the existing Block adoption transaction.
-Undo removes the insertion, not installed source files. If the workflow changes
-while importing, the enabled node remains available in the library without being
-inserted into the wrong document.
+Choose **Prompt Style** to try a model-free example. The preview uses declared
+defaults. Check Standard and Minimum, connect the sample source and disconnect
+to recover the fallback. Save your draft with **Download Python**. Use **Test
+node → Enable and test** for the named backend, then **Run test** for new
+inputs. Use **Place on canvas** when satisfied. Component owners and unmanaged
+nodes need their normal workflow and memory settings.
 
-The permanent Custom nodes category discovers backend `custom/` files/packages
-without running them. Use Load deliberately, then Reload after editing. Disable
-keeps the source. Registry refresh does not rewrite existing node port definitions.
-Code/dependency identity changes invalidate execution until Reload.
-Enabled nodes appear under their Python-declared category within Custom nodes.
-Search by node name or category to find the operation you want to insert.
+For a file you already have, **Import → Local → Choose Python file** reads
+from the browser machine. **Advanced options** accepts a path on the server.
+After **Review source**, inspect the copied files and versions. For multi-node
+packages choose the card to place. Enabling authorizes the whole package.
+**Enable in library** leaves the canvas as it was. Drop into an expanded Block
+to adopt the node there. Undo removes a placement and leaves the package enabled.
+
+**Locate source** recovers a missing module. **Review and load** restores a
+disabled node. **Manage → Recheck** compares changes before reload. Keep
+internal socket names stable when editing labels. **Restore approved copy**
+overwrites edits after confirmation and leaves the source disabled. Save a copy
+first. Only declared optional connections with a matching `fallbackFor` hide
+their fallback editor. Disconnect to recover the stored value.
 
 An approved custom Block's **Load Models** component fields use their own exact
 lowercase 40-character revisions when you select **Install** beside a Hub model.
