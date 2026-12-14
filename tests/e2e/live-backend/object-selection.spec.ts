@@ -28,7 +28,7 @@ async function open(page: Page, file: string, action: string) {
   const btn = (name: string) => dialog.getByRole('button', { name, exact: true });
   return { edit, dialog, btn };
 }
-const fixture = (file: string, input: string) => {
+const fixture = (file: string, input: string, photo?: string) => {
   const py =
     process.env.MODIFF_BACKEND_PYTHON ??
     path.resolve('../MoDiff', process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python');
@@ -38,10 +38,9 @@ const fixture = (file: string, input: string) => {
   execFileSync(ffmpeg, [
     '-v',
     'error',
-    '-f',
-    'lavfi',
-    '-i',
-    input,
+    ...(photo
+      ? ['-loop', '1', '-i', photo, '-t', '1', '-r', '12', '-pix_fmt', 'yuv420p']
+      : ['-f', 'lavfi', '-i', input]),
     ...(file.endsWith('.png') ? ['-frames:v', '1'] : ['-c:v', 'libx264']),
     '-y',
     file,
@@ -85,6 +84,33 @@ test('Pick a moving subject, discard, accept and reopen the video correction', a
   expect(region.matchOutline).toBe(true);
   expect(region.keys[0].contour.length).toBeGreaterThanOrEqual(6);
   expect(region.keys[0].rect[2]).toBeLessThan(0.42);
+  await expect(dialog).toHaveCount(0);
+  await edit.click();
+  await btn('Track a region').click();
+  await expect(dialog.getByText(/^Anchor ·/)).toHaveCount(1);
+  await btn('Cancel').click();
+});
+
+test('Find by name brings the video outline and its actions into view on a short screen', async ({ page }, info) => {
+  const photo = process.env.MODIFF_SELECTION_TEST_IMAGE;
+  test.skip(!photo || process.env.MODIFF_NODE_UX_ISOLATED !== '1', 'Requires the test photo and both object models');
+  const file = info.outputPath('photo.mp4');
+  fixture(file, '', photo);
+  const { edit, dialog, btn } = await open(page, file, 'Edit clip');
+  await btn('Track a region').click();
+  await btn('Mark an object to track').click();
+  await btn('Correction shape').click();
+  await page.getByRole('option', { name: 'Smart Object', exact: true }).click();
+  await dialog.getByPlaceholder('e.g. blue jug').fill('jug');
+  await btn('Find object').click();
+  await expect(dialog.getByLabel('Proposed outline')).toBeVisible({ timeout: 90000 });
+  await expect(dialog.getByLabel('Clip region overlay', { exact: true })).toBeInViewport({ ratio: 0.97 });
+  await expect(btn('Use selection')).toBeInViewport({ ratio: 1 });
+  await expect(btn('Discard')).toBeInViewport({ ratio: 1 });
+  await expect(btn('Apply to source')).toBeDisabled();
+  await page.screenshot({ path: info.outputPath('video-subject.png') });
+  await btn('Use selection').click();
+  await btn('Apply to source').click();
   await expect(dialog).toHaveCount(0);
   await edit.click();
   await btn('Track a region').click();

@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { useObjectSelection } from './useObjectSelection';
 import { ObjectMarks, ObjectPanel, ProposalActions } from './ObjectSelection';
 import { Choice, Numeric } from './Fields';
@@ -72,6 +72,12 @@ export function VideoRegions({
   const picking = showRegions && !!region && (tool === 'edge' || tool === 'smart');
   const object = useObjectSelection(picking, source, recipe, region?.id ?? '', time);
   const proposal = picking && object.proposal && 'contour' in object.proposal ? object.proposal : undefined;
+  const picture = useRef<HTMLDivElement>(null);
+  // Find object can be a full screen below the picture on short displays.
+  // Show the proposed outline with its decision buttons without moving focus.
+  useEffect(() => {
+    if (proposal || (picking && object.error)) picture.current?.scrollIntoView({ block: 'start', inline: 'nearest' });
+  }, [proposal, picking, object.error]);
   function accept() {
     if (!region || !proposal) return;
     const { contour, time: at } = proposal;
@@ -143,7 +149,7 @@ export function VideoRegions({
   };
   return (
     <>
-      <div className="flex justify-center bg-modiff-bg">
+      <div ref={picture} className="flex justify-center bg-modiff-bg">
         <div
           className="relative w-full max-w-(--source-video-display-width)"
           ref={(frame) => {
