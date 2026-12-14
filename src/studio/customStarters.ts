@@ -94,8 +94,8 @@ export const starters = [
   starter(
     'Component Input',
     'Model tools',
-    '"vae": {"label":"VAE from Model Setup", "type":"vae", "display":"input"},\n"summary": {"label":"Decoder class", "type":"string", "display":"output"},',
-    'vae):\n        return {"summary": type(vae).__name__}',
+    '"vae": {"label":"VAE from Model Setup", "type":"diffusers_auto_model", "display":"input",\n        "signalCompatibility":{"role":"vae"}},\n"summary": {"label":"VAE source", "type":"string", "display":"output"},',
+    'vae):\n        return {"summary": vae.get("repo_id") or vae["model_id"]}',
     'connected_components',
   ),
   { label: 'Modular Prompt', name: 'ModularPrompt', content: '' },

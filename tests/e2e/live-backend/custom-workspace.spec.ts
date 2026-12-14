@@ -1,4 +1,5 @@
 import { test, expect, type APIRequestContext } from '@playwright/test';
+import type { OperationStarter } from '../../../src/workflow/operationAuthoring';
 import { starters } from '../../../src/studio/customStarters';
 import { readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
@@ -162,6 +163,26 @@ test('all starter declarations and real model-free sample receipts', async ({ re
           const r = await request.post('/custom_modules/test', { data });
           expect(r.status()).toBe(400);
           expect(await r.text()).toContain('owner');
+          // Refusing a sample without a model is only half of this starter's contract.
+          const response = await request.post('/operations/starter', {
+            data: {
+              pipelineClass: 'ZImageModularPipeline',
+              task: 'text_to_image',
+              executionProfileId: 'z-image:modular',
+            },
+          });
+          expect(response.ok()).toBeTruthy();
+          const graph: OperationStarter = await response.json();
+          const loader = graph.nodes.find(({ node }) => node.action === 'ModelsLoader')!.node;
+          const decoder = loader.params.vae_out!;
+          const vaeInput = review.module.preview.nodes[action].params.vae;
+          expect(decoder.connectionRole).toBe('vae');
+          expect(vaeInput).toMatchObject({
+            display: 'input',
+            type: decoder.type,
+            signalCompatibility: { role: decoder.connectionRole },
+          });
+          expect(loader.params.unet_out!.connectionRole).not.toBe(vaeInput.signalCompatibility.role);
           return;
         }
         const { task_id } = await post('test', data);
