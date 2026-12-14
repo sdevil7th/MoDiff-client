@@ -1139,7 +1139,7 @@ function preparableHuggingFaceClusterRoots() {
     );
 }
 
-import { sourceIssue } from './customWorkspace';
+import { sourceIssue } from './customReadiness';
 function collectGraphStructureIssues(graph = executableFlowGraph()): RunReadinessIssue[] {
   const { edges } = graph;
   const executableNodes = enabledExecutableNodes(graph);

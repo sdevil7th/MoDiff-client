@@ -1,6 +1,7 @@
 import { collisionFreeInsertPosition } from '../workflow/insertionPosition';
 import NodeDiscoveryFilters from './NodeDiscoveryFilters';
-import CustomNodeLibrary, { customMatches } from './CustomNodeLibrary';
+import CustomNodeLibrary from './CustomNodeLibrary';
+import { customMatches } from '../studio/customReadiness';
 import { useNodeDiscovery } from '../stores/useNodeDiscoveryStore';
 import RuntimeNodeGroupsV2 from './RuntimeNodeGroupsV2';
 import VisualStageLibrary from './VisualStageLibrary';

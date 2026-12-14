@@ -1,3 +1,17 @@
+import type { Definition } from './customWorkspace';
+
+export type Samples = Record<string, unknown>;
+export function initialSamples(node?: Definition) {
+  const samples: Samples = {};
+  for (const [key, field] of Object.entries(node?.params ?? {})) {
+    if (field.display === 'output' || field.display?.startsWith('ui_')) continue;
+    if (field.default !== undefined) samples[key] = field.default;
+    else if (field.required !== false && field.display === 'input' && field.type === 'string')
+      samples[key] = key === 'first' ? 'ocean mist' : 'morning light';
+  }
+  return samples;
+}
+
 /** Each template is an ordinary local source. No Python runs in the browser. */
 const prefix = 'from modiff.NodeBase import NodeBase\n\n';
 function starter(label: string, category: string, fields: string, implementation: string, role = 'data') {

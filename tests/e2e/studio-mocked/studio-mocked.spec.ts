@@ -35686,6 +35686,17 @@ for (const [mediaType, reverse] of [
       });
       useFlowStore.getState().resetHistory();
     }, mediaType);
+    // A missing-source notice must not move neighbouring sockets on top of each other.
+    const cards = page.locator('.react-flow__node[data-id^="feedback-"]');
+    await expect(cards.getByRole('button', { name: 'Locate source', exact: true })).toHaveCount(4);
+    await expect
+      .poll(() =>
+        cards.evaluateAll((elements) => {
+          const boxes = elements.map((el) => el.getBoundingClientRect()).sort((a, b) => a.x - b.x);
+          return boxes.every((box, i) => !i || box.left - boxes[i - 1]!.right >= 20);
+        }),
+      )
+      .toBe(true);
     const start = page.locator(
       `[data-id="feedback-${reverse ? 0 : 2}"] .react-flow__handle.${reverse ? 'target' : 'source'}`,
     );

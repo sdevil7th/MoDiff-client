@@ -2,30 +2,8 @@ import { useEffect, useState } from 'react';
 import { Boxes, ChevronDown } from 'lucide-react';
 import { useNodesStore } from '../stores/useNodeStore';
 import { ModiffButton, TreeButtonRow, TreeChildrenPanel } from '../ui';
+import { customMatches } from '../studio/customReadiness';
 import { cx } from '../utils/classNames';
-import { matchesSearchKeywords } from '../utils/searchKeywords';
-
-type State = ReturnType<typeof useNodesStore.getState>;
-export function customMatches(registry: State['nodesRegistry'], modules: State['customModules'], search: string) {
-  return Object.entries(registry).flatMap(([key, node]) => {
-    if (!key.startsWith('custom.') || !modules.some((item) => item.enabled && key.startsWith(item.moduleKey + '.')))
-      return [];
-    const label = node.label || node.action;
-    const category = (typeof node.category === 'string' && node.category.trim()) || 'Uncategorized';
-    if (
-      !matchesSearchKeywords(search, [
-        label,
-        key,
-        category,
-        node.description,
-        ...Object.entries(node.params ?? {}).flatMap(([id, field]) => [id, field.label, ...[field.type].flat()]),
-        ...(node.searchTerms ?? []),
-      ])
-    )
-      return [];
-    return [{ key, label, category }];
-  });
-}
 /** Discovery reads files only; loading remains an explicit management action. */
 export default function CustomNodeLibrary({
   search,

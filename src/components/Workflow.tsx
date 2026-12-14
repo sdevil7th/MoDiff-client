@@ -146,7 +146,7 @@ const CreateUserBlockDialog = recoverableDialog(
   () => import('./CreateUserBlockDialog'),
   (props) => props.setPendingBlock(null),
 );
-import { useSourceDiscovery } from './CustomSourceStatus';
+import { useSourceDiscovery } from '../studio/useSourceDiscovery';
 const CustomExtensionsDialog = lazy(() => import('./CustomExtensionsDialog'));
 const LegacyHuggingFaceClusterNode = lazy(() => import('./HuggingFaceClusterNode'));
 const GroupNode = lazy(() => import('./GroupNode'));

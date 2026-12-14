@@ -7,7 +7,7 @@ import { createNodeFromRegistry } from '../workflow/nodeFactory';
 import { collisionFreeInsertPosition } from '../workflow/insertionPosition';
 import { prepareWorkflowForManualInsertion } from '../studio/manualGraphInsertion';
 import { type ExtensionImport, type ExtensionSource } from '../studio/customExtensions';
-import { starters } from '../studio/customStarters';
+import { starters, initialSamples, type Samples } from '../studio/customStarters';
 import {
   reviewSource,
   retire,
@@ -21,7 +21,7 @@ import {
 import { ModiffButton as Button, ModiffSearchInput, ModiffSelect } from '../ui';
 import { formatRequestError } from '../utils/requestJson';
 import ExtensionSourceForm from './ExtensionSourceForm';
-import { CodeEditor, DraftCard, TestReport, initialSamples, type Samples } from './CustomDraft';
+import { CodeEditor, DraftCard, TestReport } from './CustomDraft';
 import { ReviewDetails } from './CustomSourceReview';
 
 const pages = [

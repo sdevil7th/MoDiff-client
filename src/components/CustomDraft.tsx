@@ -12,7 +12,7 @@ import {
   CustomNodeHeaderFrame,
   ModiffDisclosure,
 } from '../ui';
-import { starters } from '../studio/customStarters';
+import { starters, type Samples } from '../studio/customStarters';
 import type { Definition, Report } from '../studio/customWorkspace';
 
 export function CodeEditor({
@@ -173,18 +173,6 @@ export function CodeEditor({
       </div>
     </div>
   );
-}
-
-export type Samples = Record<string, unknown>;
-export function initialSamples(node?: Definition) {
-  const samples: Samples = {};
-  for (const [key, field] of Object.entries(node?.params ?? {})) {
-    if (field.display === 'output' || field.display?.startsWith('ui_')) continue;
-    if (field.default !== undefined) samples[key] = field.default;
-    else if (field.required !== false && field.display === 'input' && field.type === 'string')
-      samples[key] = key === 'first' ? 'ocean mist' : 'morning light';
-  }
-  return samples;
 }
 
 export function DraftCard({

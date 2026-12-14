@@ -438,10 +438,11 @@ respectively. The largest deferred asset is 42527 bytes against the existing
 
 The editor, examples, sample report and management views load on demand.
 On the paired production build, total startup JavaScript goes from 778627
-to 779736 gzip bytes, including source readiness, wired fallbacks and
-recovery entry points. The largest startup chunk goes from 596447 to 597501
-bytes. Deferred JavaScript goes from 438562 to 448399 bytes. These measured
-deltas preserve existing headroom. The 64 KiB individual deferred cap,
+to 779496 gzip bytes, including source readiness, wired fallbacks and
+recovery entry points. The largest startup chunk goes from 596447 to 597261
+bytes. Deferred JavaScript goes from 438562 to 448679 bytes. The startup
+budgets retain their earlier headroom. Deferred code fits the initial
+workspace budget with 291 bytes remaining. The 64 KiB individual deferred cap,
 startup membership checks and cache-version rules remain in force.
 
 ## Release acceptance and private previews
