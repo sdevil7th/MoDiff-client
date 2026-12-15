@@ -42225,6 +42225,7 @@ test('MoDiff guide opens from Workflows, the rail and the command palette withou
   await launcher.getByRole('button', { name: 'Open guide' }).click();
   await expect(search).toBeFocused();
   await expect(guide.getByRole('heading', { name: 'Your first workflow' })).toBeVisible();
+  await expect(guide).toHaveAccessibleDescription('Choose a topic or search and press Enter.');
   await page.keyboard.press('Escape');
   await expect(launcher).toBeVisible();
   await dismissTaskLauncher(page);
@@ -42252,6 +42253,81 @@ test('MoDiff guide opens from Workflows, the rail and the command palette withou
   await expect(guide.getByRole('status')).toContainText('No matching topics');
   await guide.getByRole('button', { name: 'Show all guides' }).click();
   await expect(search).toHaveValue('');
+});
+
+test.describe('Spanish guide', () => {
+  test.use({ locale: 'es-MX' });
+
+  test('reads the browser locale and remembers a manual language change after reload', async ({ page }) => {
+    await ensureFrontend();
+    await installMockRoutes(page);
+    const node = 'modules.ImageOperations.ProcessImage';
+    const mode = { node, label: 'Resize', settings: { operation: 'image_upscale' } };
+    await page.route('**/nodes**', (route) =>
+      route.fulfill({
+        json: {
+          instance: 'mock',
+          nodes: {
+            ...mockRegistry,
+            [node]: nodeDef('modules.ImageOperations', 'ProcessImage', 'image', {
+              operation: { type: 'string', options: ['image_upscale'], value: 'image_upscale' },
+            }),
+          },
+          visualNodeCatalog: {
+            version: 1,
+            stages: [
+              { id: 'process-image', tier: 'browse', label: 'Process Image', summary: 'Edit an image.', modes: [mode] },
+            ],
+          },
+        },
+      }),
+    );
+    await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
+    const launcher = page.getByTestId('task-launcher');
+    await expect(launcher).toBeVisible({ timeout: 60000 });
+    await launcher.getByRole('button', { name: 'Open guide' }).click();
+    const guide = page.getByRole('dialog', { name: 'Guía de MoDiff' });
+    const search = guide.getByRole('searchbox', { name: 'Buscar en guías y nodos' });
+    await expect(search).toBeFocused();
+    await expect(guide).toHaveAttribute('lang', 'es');
+    await expect(guide).toHaveAccessibleDescription('Elige un tema o busca y pulsa Intro.');
+    await expect(guide.getByRole('heading', { name: 'Tu primer flujo de trabajo' })).toBeVisible();
+    const languages = guide.getByRole('group', { name: 'Idioma de la guía' });
+    await expect(languages.getByRole('button', { name: 'Español' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(guide.getByRole('button', { name: 'Referencia de nodos (1)' })).toBeVisible();
+    await search.fill('redimensionar');
+    await search.press('Enter');
+    const action = guide.getByRole('region', { name: 'Process Image' });
+    await expect(action.getByRole('heading', { name: 'Resize' })).toHaveAttribute('lang', 'en');
+    await expect(action.getByText(/Cambia el tamaño de la imagen/)).toHaveAttribute('lang', 'es');
+    await search.fill('mascara');
+    await expect(guide.getByRole('button', { name: /Seleccionar y editar parte/ })).toBeVisible();
+    await guide.getByRole('button', { name: 'Borrar búsqueda' }).click();
+    await search.fill('xyz-not-a-guide');
+    await expect(guide.getByRole('status')).toContainText('No hay resultados');
+    await guide.getByRole('button', { name: 'Ver todas las guías' }).click();
+    await page.setViewportSize({ width: 320, height: 568 });
+    await search.fill('atajos');
+    await search.press('Enter');
+    const topic = guide.getByRole('region', { name: 'Teclado y navegación' });
+    await expect(topic).toBeFocused();
+    for (const panel of [page.getByTestId('user-guide'), topic]) {
+      expect(await panel.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    }
+    await languages.getByRole('button', { name: 'English' }).click();
+    const english = page.getByRole('dialog', { name: 'MoDiff guide' });
+    await expect(english).toHaveAttribute('lang', 'en');
+    await expect(english.getByRole('heading', { name: 'Keyboard and navigation' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(launcher).toBeVisible();
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(launcher).toBeVisible({ timeout: 60000 });
+    await expect(english).toBeHidden();
+    await launcher.getByRole('button', { name: 'Open guide' }).click();
+    await expect(english.getByRole('button', { name: 'English' })).toHaveAttribute('aria-pressed', 'true');
+    await english.getByRole('button', { name: 'Español' }).click();
+    await expect(guide.getByRole('button', { name: 'Cerrar' })).toBeVisible();
+  });
 });
 
 test('workspace drawers preserve canvas width and keyboard navigation works across breakpoints', async ({ page }) => {

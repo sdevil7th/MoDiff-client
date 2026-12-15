@@ -30,6 +30,33 @@ search for **Resize** and press Enter to see the relevant action in **Process Im
 backend. Open **Help** on an individual node to inspect its current settings and
 ports. The written guides remain available when the catalog is unavailable.
 
+### Guide language
+
+Choose **English** or **Español** at the top of the guide (**EN** or **ES** on
+small screens). The guide starts in Spanish when your browser language is
+Spanish and in English otherwise. Selecting a language keeps the current topic,
+clears any search and saves your choice in this browser's site settings.
+Workflows and exports do not carry this preference.
+
+This setting covers the guide and its node reference. Menu names, node names
+and action names match the English editor so you can find them on the canvas.
+When a stage or action has no translation, the guide shows the available
+English or backend description.
+
+### Guía en español
+
+En **Workflows**, pulsa **Open guide** y selecciona **Español** (**ES** en
+pantallas pequeñas). También puedes pulsar `Ctrl+K` (`Command+K` en Mac),
+buscar **help** y pulsar Intro. Empieza por **Tu primer flujo de trabajo**
+para cambiar el tamaño de una foto sin descargar modelos.
+
+Escribe **máscara** o **mascara** en el buscador. Pulsa Intro para abrir el
+primer resultado o elige otro tema de la lista. En **Referencia de nodos**,
+busca **redimensionar** o **Resize** para leer los pasos de **Process Image**
+cuando esté disponible. Los nombres de los botones y las acciones se conservan
+en inglés para que puedas localizarlos en la aplicación. Puedes cambiar de
+idioma sin perder el tema abierto. El navegador recuerda tu elección.
+
 ## Check Attention In A Workflow
 
 Open **Model Setup → Runtime settings → Attention** on a supported Diffusers workflow. **Automatic** lets the runtime select a provider. **Use pipeline setting** preserves a saved loader's inherited behavior. **Require PyTorch FlashAttention** selects that exact backend when the route declares it. **Choose exact provider** shows the alternatives declared for this field, including NVIDIA cuDNN where available. A connected recipe owns its settings. Use **Edit connected recipe** to change them.

@@ -191,6 +191,7 @@ export function ModiffStatusOverlay({
 
 export function ModiffDialog({
   open,
+  lang,
   onClose,
   title,
   description,
@@ -215,13 +216,14 @@ export function ModiffDialog({
   testId?: string;
   dismissible?: boolean;
   closeLabel?: string;
+  lang?: string;
 }) {
   // Headless UI Dialog requires typeof open === 'boolean'. Keep this runtime
   // coercion even when Terser represents boolean literals as integers.
   const dialogOpen = Boolean(open);
   const hasPanelWidth = /(?:^|\s)!?max-w-/u.test(panelClassName ?? '');
   return (
-    <Dialog open={dialogOpen} onClose={dismissible ? onClose : () => undefined} className="relative z-50">
+    <Dialog lang={lang} open={dialogOpen} onClose={dismissible ? onClose : () => undefined} className="relative z-50">
       <DialogBackdrop className="fixed inset-0 bg-modiff-dialog-backdrop/70" />
       <div className="fixed inset-0 flex items-center justify-center p-2 sm:p-4">
         <DialogPanel

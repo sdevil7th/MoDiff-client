@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, BookOpen, ChevronRight, List } from 'lucide-reac
 
 import { useNodesStore } from '../stores/useNodeStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
-import { guideTopics, matchingTopics, stageTopics } from '../studio/userGuide';
+import { guideLanguage, localizedGuides, matchingTopics, stageTopics, type GuideLanguage } from '../studio/userGuide';
 import { visualStageMatches } from '../studio/visualNodeCatalog';
 import { ModiffButton, ModiffDialog, ModiffSearchInput } from '../ui';
 import { cx } from '../utils/classNames';
@@ -11,9 +11,13 @@ import { cx } from '../utils/classNames';
 export default function UserGuideDialog() {
   const catalog = useNodesStore((s) => s.visualNodeCatalog);
   const registry = useNodesStore((s) => s.nodesRegistry);
+  const preference = useSettingsStore((s) => s.guideLanguage);
+  const language = guideLanguage(preference, typeof navigator === 'undefined' ? '' : navigator.language);
+  const spanish = language === 'es';
+  const guides = useMemo(() => localizedGuides(language), [language]);
   const reference = useMemo(
-    () => (catalog ? stageTopics(visualStageMatches(catalog, registry, '', { all: true })) : []),
-    [catalog, registry],
+    () => (catalog ? stageTopics(visualStageMatches(catalog, registry, '', { all: true }), language) : []),
+    [catalog, registry, language],
   );
   const [nodes, setNodes] = useState(false);
   const [query, setQuery] = useState('');
@@ -24,12 +28,29 @@ export default function UserGuideDialog() {
   const article = useRef<HTMLDivElement>(null);
   const searching = Boolean(query.trim());
   const topics = useMemo(
-    () => (searching ? matchingTopics([...guideTopics, ...reference], query) : nodes ? reference : guideTopics),
-    [nodes, query, reference, searching],
+    () => (searching ? matchingTopics([...guides, ...reference], query) : nodes ? reference : guides),
+    [guides, nodes, query, reference, searching],
   );
   const selected = topics[index] ? index : 0;
   const topic = topics[selected];
   const StepList = topic?.actionAliases ? 'ul' : 'ol';
+  const searchLabel = spanish ? 'Buscar en guías y nodos' : 'Search guides and nodes';
+  const referenceLabel = spanish ? 'Referencia de nodos' : 'Node reference';
+
+  function switchLanguage(next: GuideLanguage) {
+    useSettingsStore.getState().setGuideLanguage(next);
+    if (language === next || !searching) return;
+    // An old search may have no translation. Keep the current page by stable id.
+    const showNodes = Boolean(topic?.actionAliases);
+    setQuery('');
+    setNodes(showNodes);
+    setIndex(
+      Math.max(
+        0,
+        (showNodes ? reference : guides).findIndex((item) => item.id === topic?.id),
+      ),
+    );
+  }
 
   function browse(showNodes: boolean) {
     setQuery('');
@@ -57,11 +78,18 @@ export default function UserGuideDialog() {
   return (
     <ModiffDialog
       open
+      lang={language}
+      closeLabel={spanish ? 'Cerrar' : 'Close'}
+      description={
+        <span className="sr-only">
+          {spanish ? 'Elige un tema o busca y pulsa Intro.' : 'Choose a topic or search and press Enter.'}
+        </span>
+      }
       onClose={() => useSettingsStore.getState().setUserGuideOpen(false)}
       title={
         <span className="flex items-center gap-2">
           <BookOpen size={18} aria-hidden />
-          MoDiff guide
+          {spanish ? 'Guía de MoDiff' : 'MoDiff guide'}
         </span>
       }
       testId="user-guide"
@@ -72,8 +100,9 @@ export default function UserGuideDialog() {
           <ModiffSearchInput
             ref={search}
             data-autofocus
-            aria-label="Search guides and nodes"
-            placeholder="Search guides and nodes"
+            aria-label={searchLabel}
+            placeholder={searchLabel}
+            clearLabel={spanish ? 'Borrar búsqueda' : 'Clear search'}
             className="min-w-0 w-full sm:w-auto sm:flex-1"
             value={query}
             maxLength={120}
@@ -87,7 +116,11 @@ export default function UserGuideDialog() {
               }
             }}
           />
-          <div className="flex min-w-0 flex-wrap items-center gap-1" role="group" aria-label="Guide sections">
+          <div
+            className="flex min-w-0 flex-wrap items-center gap-1"
+            role="group"
+            aria-label={spanish ? 'Secciones de la guía' : 'Guide sections'}
+          >
             <ModiffButton
               aria-pressed={!searching && !nodes}
               icon={<List size={15} />}
@@ -96,17 +129,46 @@ export default function UserGuideDialog() {
               className="aria-pressed:bg-hf-yellow/10 aria-pressed:text-hf-yellow"
               onClick={() => browse(false)}
             >
-              Guides
+              {spanish ? 'Guías' : 'Guides'}
             </ModiffButton>
             <ModiffButton
               aria-pressed={!searching && nodes}
+              aria-label={referenceLabel + ' (' + reference.length + ')'}
               size="compact"
               tone="ghost"
               className="aria-pressed:bg-hf-yellow/10 aria-pressed:text-hf-yellow"
               onClick={() => browse(true)}
             >
-              Node reference ({reference.length})
+              <span>
+                <span className="hidden sm:inline">{referenceLabel}</span>
+                <span className="sm:hidden">{spanish ? 'Nodos' : 'Nodes'}</span> ({reference.length})
+              </span>
             </ModiffButton>
+          </div>
+          <div
+            className="ml-auto flex gap-1 border-l border-modiff-border pl-2"
+            role="group"
+            aria-label={spanish ? 'Idioma de la guía' : 'Guide language'}
+          >
+            {(['en', 'es'] as const).map((code) => {
+              const name = code === 'es' ? 'Español' : 'English';
+              return (
+                <ModiffButton
+                  key={code}
+                  lang={code}
+                  aria-label={name}
+                  title={name}
+                  aria-pressed={language === code}
+                  size="compact"
+                  tone="ghost"
+                  className="aria-pressed:bg-hf-yellow/10 aria-pressed:text-hf-yellow"
+                  onClick={() => switchLanguage(code)}
+                >
+                  <span className="hidden sm:inline">{name}</span>
+                  <span className="sm:hidden">{code.toUpperCase()}</span>
+                </ModiffButton>
+              );
+            })}
           </div>
         </div>
       }
@@ -118,12 +180,18 @@ export default function UserGuideDialog() {
               'w-full shrink-0 overflow-auto overscroll-contain border-modiff-border bg-modiff-bg p-2 md:block md:w-64 md:border-r lg:w-72',
               !contents && 'hidden',
             )}
-            aria-label="Guide contents"
+            aria-label={spanish ? 'Índice de la guía' : 'Guide contents'}
             key={searching ? query : nodes ? 'nodes' : 'guides'}
           >
             {searching && (
               <p role="status" className="px-2 py-1 text-sm text-modiff-subtle-text">
-                {topics.length === 1 ? '1 topic' : topics.length + ' topics'}
+                {spanish
+                  ? topics.length === 1
+                    ? '1 tema'
+                    : topics.length + ' temas'
+                  : topics.length === 1
+                    ? '1 topic'
+                    : topics.length + ' topics'}
               </p>
             )}
             {topics.map((item, i) => (
@@ -143,9 +211,12 @@ export default function UserGuideDialog() {
                   onClick={() => read(i)}
                 >
                   <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">
-                    {item.title}
+                    <span lang={item.actionAliases ? 'en' : item.language}>{item.title}</span>
                     {searching && (
-                      <span className="block text-xs font-normal text-modiff-subtle-text">
+                      <span
+                        lang={item.matchedAction ? 'en' : undefined}
+                        className="block text-xs font-normal text-modiff-subtle-text"
+                      >
                         {item.matchedAction ?? item.group}
                       </span>
                     )}
@@ -157,7 +228,7 @@ export default function UserGuideDialog() {
           </nav>
           <div
             role="region"
-            key={topic.title + (topic.matchedAction ?? '')}
+            key={language + topic.id + (topic.matchedAction ?? '')}
             ref={article}
             tabIndex={0}
             aria-labelledby="guide-page-title"
@@ -176,17 +247,26 @@ export default function UserGuideDialog() {
                 requestAnimationFrame(() => current.current?.focus());
               }}
             >
-              {searching ? 'Back to results' : 'Contents'}
+              {spanish ? (searching ? 'Volver a resultados' : 'Índice') : searching ? 'Back to results' : 'Contents'}
             </ModiffButton>
             <p className="text-xs font-semibold uppercase tracking-wide text-hf-yellow">{topic.group}</p>
-            <h3 id="guide-page-title" className="mt-1 text-xl font-semibold leading-tight">
+            <h3
+              lang={topic.actionAliases ? 'en' : topic.language}
+              id="guide-page-title"
+              className="mt-1 text-xl font-semibold leading-tight"
+            >
               {topic.title}
             </h3>
-            <p className="mt-2">{topic.summary}</p>
+            <p lang={topic.language} className="mt-2">
+              {topic.summary}
+            </p>
             {topic.path && (
-              <ol aria-label="Workflow path" className="mt-3 flex flex-wrap items-center gap-1.5">
+              <ol
+                aria-label={spanish ? 'Ruta del flujo' : 'Workflow path'}
+                className="mt-3 flex flex-wrap items-center gap-1.5"
+              >
                 {topic.path.map((label, i) => (
-                  <li key={label} className="flex items-center gap-1.5">
+                  <li key={label} lang="en" className="flex items-center gap-1.5">
                     {i > 0 && <ArrowRight size={14} aria-hidden className="text-modiff-subtle-text" />}
                     <span className="rounded-modiff-compact border border-modiff-border bg-modiff-panel px-2 text-sm font-semibold">
                       {label}
@@ -196,7 +276,7 @@ export default function UserGuideDialog() {
               </ol>
             )}
             <StepList className="mt-5 grid gap-4">
-              {topic.steps.map(([title, body], i) => (
+              {topic.steps.map(([title, body, detailLanguage], i) => (
                 <li className="flex gap-3" key={i}>
                   <span
                     aria-hidden
@@ -205,26 +285,33 @@ export default function UserGuideDialog() {
                     {topic.actionAliases ? <ChevronRight size={14} /> : i + 1}
                   </span>
                   <div className="min-w-0">
-                    <h4 className="font-semibold">{title}</h4>
-                    <p className="mt-0.5">{body}</p>
+                    <h4 lang={topic.actionAliases ? 'en' : topic.language} className="font-semibold">
+                      {title}
+                    </h4>
+                    <p lang={detailLanguage ?? topic.language} className="mt-0.5">
+                      {body}
+                    </p>
                   </div>
                 </li>
               ))}
             </StepList>
             {topic.tip && (
-              <aside className="mt-5 rounded-modiff-compact border-l-2 border-hf-yellow bg-modiff-panel px-3 py-2">
+              <aside
+                lang={topic.actionAliases ? language : topic.language}
+                className="mt-5 rounded-modiff-compact border-l-2 border-hf-yellow bg-modiff-panel px-3 py-2"
+              >
                 {topic.tip}
               </aside>
             )}
             <div className="mt-6 flex flex-wrap justify-between gap-2 border-t border-modiff-border pt-3">
               {selected > 0 && (
                 <ModiffButton tone="ghost" icon={<ArrowLeft size={14} />} onClick={() => read(selected - 1)}>
-                  Previous
+                  {spanish ? 'Anterior' : 'Previous'}
                 </ModiffButton>
               )}
               {selected + 1 < topics.length && (
                 <ModiffButton className="ml-auto" onClick={() => read(selected + 1)}>
-                  Next <ArrowRight size={14} aria-hidden />
+                  {spanish ? 'Siguiente' : 'Next'} <ArrowRight size={14} aria-hidden />
                 </ModiffButton>
               )}
             </div>
@@ -233,9 +320,13 @@ export default function UserGuideDialog() {
       ) : (
         <div className="overflow-auto p-4">
           <p role="status" className="mb-3 text-sm">
-            {searching
-              ? 'No matching topics. Try “mask”, “audio” or “memory”.'
-              : 'Node reference needs a connected backend with a node catalog. The guides are still available.'}
+            {spanish
+              ? searching
+                ? 'No hay resultados. Prueba con «máscara», «audio» o «memoria».'
+                : 'Conecta un servidor con un catálogo de nodos para ver la referencia. Las guías siguen disponibles.'
+              : searching
+                ? 'No matching topics. Try “mask”, “audio” or “memory”.'
+                : 'Node reference needs a connected backend with a node catalog. The guides are still available.'}
           </p>
           <ModiffButton
             onClick={() => {
@@ -243,7 +334,7 @@ export default function UserGuideDialog() {
               search.current?.focus();
             }}
           >
-            Show all guides
+            {spanish ? 'Ver todas las guías' : 'Show all guides'}
           </ModiffButton>
         </div>
       )}

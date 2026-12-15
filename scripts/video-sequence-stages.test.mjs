@@ -476,6 +476,40 @@ test('frame count and conditioning edits use the actual sampler without storyboa
   );
 });
 
+test('restoring sequence stages preserves assembly sockets and the ordered API after reopening', async (t) => {
+  const groups = await server.ssrLoadModule('/src/workflow/visualOperationGroups.ts');
+  const { workflowSnapshotFromGraph } = await server.ssrLoadModule('/src/studio/workflowInference.ts');
+  const { canonicalGraphIdentity } = await import('./live-proof-provenance.mjs');
+  const identity = (sourceGraph) =>
+    canonicalGraphIdentity(
+      flow.useFlowStore.getState().exportGraph('sequence', undefined, { sourceGraph, randomizeSeeds: false }),
+    );
+  for (const id of ['ltx_video_long_showcase', 'ace_step_lyric_music_video'])
+    await t.test(id, () => {
+      const { graph } = create(id);
+      const assembly = graph.nodes.find((node) =>
+        ['assemble', 'assembleExport'].includes(groups.visualOperationGroup(node)),
+      );
+      const original = assembly.data.blockInstanceV2;
+      const expected = identity(graph);
+      const ports = original.effectiveInterface.boundary.inputs;
+      assert.ok(ports.some((port) => port.binding.fieldOrPortId === 'item>>>shot-02'));
+      const wires = (g) =>
+        g.edges
+          .filter((edge) => edge.target === assembly.id || edge.source === assembly.id)
+          .map(({ source, sourceHandle, target, targetHandle }) => [source, sourceHandle, target, targetHandle]);
+      const unpacked = groups.unpackVisualOperationGroups(graph);
+      const restored = groups.restoreVisualOperationGroups(unpacked.graph, unpacked);
+      const reopened = workflowSnapshotFromGraph(JSON.parse(JSON.stringify(restored)), 'default', defaults);
+      for (const g of [restored, reopened]) {
+        const current = g.nodes.find((node) => node.id === assembly.id).data.blockInstanceV2;
+        assert.deepEqual(current, original);
+        assert.deepEqual(wires(g), wires(graph));
+        assert.deepEqual(identity(g), expected);
+      }
+    });
+});
+
 test('assembly preserves numeric shot order when storage canonicalizes object keys', () => {
   const { graph } = create('wan_21_t2v_13b_seed_vault', (template) => {
     template.workflowBlockSettings.qualityVideoSequence.shotsJson = JSON.stringify(

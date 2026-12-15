@@ -42,6 +42,7 @@ interface SettingsState {
   userBlockGrouping: 'source' | 'workflow';
 
   edgeType: 'default' | 'smoothstep';
+  guideLanguage: 'en' | 'es' | null;
   studioSectionOpen: Record<string, boolean>;
   modelTermsAcknowledgements: Record<string, number>;
 }
@@ -149,6 +150,7 @@ interface SettingsActions {
   setUserBlockGrouping: (by: 'source' | 'workflow') => void;
 
   setEdgeType: (type: 'default' | 'smoothstep') => void;
+  setGuideLanguage: (language: 'en' | 'es') => void;
   setStudioSectionOpen: (section: string, open: boolean) => void;
   acknowledgeModelTerms: (key: string) => void;
 
@@ -194,6 +196,7 @@ const defaultState: SettingsState = {
   nodeGroupBy: 'module',
   userBlockGrouping: 'source',
   edgeType: 'default',
+  guideLanguage: null,
   studioSectionOpen: {},
   modelTermsAcknowledgements: {},
 };
@@ -272,6 +275,7 @@ export const useSettingsStore = create<SettingsState & SettingsStateVolatile & S
       setUserBlockGrouping: (by: 'source' | 'workflow') => set({ userBlockGrouping: by }),
 
       setEdgeType: (type: 'default' | 'smoothstep') => set({ edgeType: type }),
+      setGuideLanguage: (guideLanguage) => set({ guideLanguage }),
       setStudioSectionOpen: (section: string, open: boolean) =>
         set((state) => ({
           studioSectionOpen: {
@@ -330,6 +334,7 @@ export const useSettingsStore = create<SettingsState & SettingsStateVolatile & S
           ...value,
           runRecoveryFocusRequest: null,
           userGuideOpen: false,
+          guideLanguage: value.guideLanguage === 'es' || value.guideLanguage === 'en' ? value.guideLanguage : null,
           userBlockGrouping: value.userBlockGrouping === 'workflow' ? 'workflow' : 'source',
           modelTermsAcknowledgements:
             value.modelTermsAcknowledgements && typeof value.modelTermsAcknowledgements === 'object'

@@ -1,11 +1,22 @@
 import type { StageMatch } from './visualNodeCatalog';
 import { stageActionHelp } from '../workflow/stageActionHelp.ts';
+import { spanishGuides, spanishStages } from './userGuide.es.ts';
+import { spanishAction } from './guideActions.es.ts';
+
+export type GuideLanguage = 'en' | 'es';
+
+export function guideLanguage(preference: unknown, browserLanguage = ''): GuideLanguage {
+  if (preference === 'es' || preference === 'en') return preference;
+  return /^es(?:-|$)/i.test(browserLanguage) ? 'es' : 'en';
+}
 
 export type GuideTopic = {
+  id: string;
+  language?: GuideLanguage;
   group: string;
   title: string;
   summary: string;
-  steps: [heading: string, detail: string][];
+  steps: [heading: string, detail: string, language?: GuideLanguage][];
   tip?: string;
   path?: string[];
   terms?: string[];
@@ -16,6 +27,7 @@ export type GuideTopic = {
 export const guideTopics: GuideTopic[] = [
   {
     group: 'Start here',
+    id: 'first',
     title: 'Your first workflow',
     summary:
       'Resize a picture and inspect the result. All you need is a local image and a connected backend. This exercise uses no model weights.',
@@ -46,6 +58,7 @@ export const guideTopics: GuideTopic[] = [
   },
   {
     group: 'Start here',
+    id: 'setup',
     title: 'Set up models and packages',
     summary:
       'Use the checklist for the workflow you plan to run. Opening a template or reviewing requirements installs nothing.',
@@ -76,6 +89,7 @@ export const guideTopics: GuideTopic[] = [
   },
   {
     group: 'Start here',
+    id: 'memory',
     title: 'Memory and run modes',
     summary:
       'The memory button chooses where a workflow runs. The arrow beside Run controls when it runs. Both have an Auto option.',
@@ -102,6 +116,7 @@ export const guideTopics: GuideTopic[] = [
   },
   {
     group: 'Create',
+    id: 'images',
     title: 'Prompts, images and templates',
     summary: 'Start with a connected workflow, change one setting and compare results.',
     path: ['New', 'Workflows', 'Text to image'],
@@ -128,6 +143,7 @@ export const guideTopics: GuideTopic[] = [
   },
   {
     group: 'Create',
+    id: 'mask',
     title: 'Select and edit part of a picture',
     summary: 'Paint a mask, follow an object or describe it by name. Review the selection before changing pixels.',
     path: ['Media Input', 'Edit image and guides', 'Select a region'],
@@ -154,6 +170,7 @@ export const guideTopics: GuideTopic[] = [
   },
   {
     group: 'Create',
+    id: 'references',
     title: 'Guides, references and outpainting',
     summary:
       'Choose the input that tells the model what to keep. Matching a socket type alone does not establish model compatibility.',
@@ -180,6 +197,7 @@ export const guideTopics: GuideTopic[] = [
   },
   {
     group: 'Create',
+    id: 'video',
     title: 'Make and edit video',
     summary: 'Plan a short shot first. Check motion and timing before spending time on a longer render.',
     steps: [
@@ -205,6 +223,7 @@ export const guideTopics: GuideTopic[] = [
   },
   {
     group: 'Create',
+    id: 'audio',
     title: 'Audio, music and transcription',
     summary: 'Prepare sound, generate a variation or turn speech into text. Preview the source and result separately.',
     steps: [
@@ -230,6 +249,7 @@ export const guideTopics: GuideTopic[] = [
   },
   {
     group: 'Create',
+    id: 'text',
     title: 'Text, data, depth and 3D',
     summary: 'Use the same canvas for non-image results and intermediate data.',
     steps: [
@@ -254,6 +274,7 @@ export const guideTopics: GuideTopic[] = [
   },
   {
     group: 'Workflow tools',
+    id: 'nodes',
     title: 'Nodes, wires and Blocks',
     summary:
       'A node does one job. Wires carry values between sockets. A Block groups reusable steps behind a set of inputs and outputs.',
@@ -280,6 +301,7 @@ export const guideTopics: GuideTopic[] = [
   },
   {
     group: 'Workflow tools',
+    id: 'adapters',
     title: 'Adapters and runtime settings',
     summary: 'Use a small, repeatable test to compare changes to model behaviour and resource use.',
     steps: [
@@ -305,6 +327,7 @@ export const guideTopics: GuideTopic[] = [
   },
   {
     group: 'Workflow tools',
+    id: 'files',
     title: 'Save, restore and export',
     summary: 'Save a workflow to keep editing. Export media to send someone a finished result.',
     steps: [
@@ -330,6 +353,7 @@ export const guideTopics: GuideTopic[] = [
   },
   {
     group: 'Workflow tools',
+    id: 'custom',
     title: 'Create a custom node',
     summary:
       'Start with a small example and a disposable workflow. Python code runs with the permissions of the backend account.',
@@ -357,6 +381,7 @@ export const guideTopics: GuideTopic[] = [
   },
   {
     group: 'Reference',
+    id: 'keyboard',
     title: 'Keyboard and navigation',
     summary:
       'Use Command instead of Ctrl on macOS. For workflow shortcuts, close dialogs and move focus out of text fields first.',
@@ -378,6 +403,7 @@ export const guideTopics: GuideTopic[] = [
   },
   {
     group: 'Reference',
+    id: 'trouble',
     title: 'Troubleshooting',
     summary: 'Find the first blocker and check the affected task before changing settings or trying again.',
     steps: [
@@ -407,24 +433,49 @@ export const guideTopics: GuideTopic[] = [
   },
 ];
 
-export function stageTopics(matches: StageMatch[]): GuideTopic[] {
-  return matches.map(({ stage, choices }) => ({
-    group: 'Node reference',
-    title: stage.label,
-    summary: stage.summary,
-    steps: choices.map(({ mode, definition }) => [
-      mode.label,
-      stageActionHelp(mode.node, mode.settings?.operation) || definition.description?.trim() || stage.summary,
-    ]),
-    actionAliases: choices.map(({ mode }) => mode.terms ?? []),
-    tip: 'Search for the action in the Node library. Check the selected model, the named sockets and Setup before running. Available actions depend on the task and connections.',
-  }));
+export function localizedGuides(language: GuideLanguage): GuideTopic[] {
+  if (language !== 'es') return guideTopics;
+  return guideTopics.map((topic) => {
+    const translated = spanishGuides.get(topic.id);
+    // Keep exact menu paths and English aliases searchable alongside Spanish.
+    if (!translated) return { ...topic, language: 'en' };
+    return { ...topic, ...translated, terms: [...(translated.terms ?? []), topic.title, ...(topic.terms ?? [])] };
+  });
+}
+
+export function stageTopics(matches: StageMatch[], language: GuideLanguage = 'en'): GuideTopic[] {
+  const spanish = language === 'es';
+  return matches.map(({ stage, choices }) => {
+    const localized = spanish && spanishStages.get(stage.id);
+    const actions = choices.map(({ mode }) =>
+      spanish ? spanishAction(mode.node, mode.settings?.operation) : undefined,
+    );
+    return {
+      id: 'stage-' + stage.id,
+      group: spanish ? 'Referencia de nodos' : 'Node reference',
+      title: stage.label,
+      summary: localized || stage.summary,
+      language: localized ? 'es' : 'en',
+      steps: choices.map(({ mode, definition }, i) => {
+        const action = actions[i];
+        if (action) return [mode.label, action.detail, 'es'];
+        const description =
+          stageActionHelp(mode.node, mode.settings?.operation) || definition.description?.trim() || stage.summary;
+        return spanish ? [mode.label, description, 'en'] : [mode.label, description];
+      }),
+      actionAliases: choices.map(({ mode }, i) => [...(mode.terms ?? []), ...(actions[i]?.aliases ?? [])]),
+      tip: spanish
+        ? 'Busca la acción por su nombre en inglés en Node library. Comprueba el modelo, los conectores y los requisitos en Setup. Las acciones disponibles dependen de la tarea y de las conexiones.'
+        : 'Search for the action in the Node library. Check the selected model, the named sockets and Setup before running. Available actions depend on the task and connections.',
+    };
+  });
 }
 
 function searchable(text: string) {
   return text
     .normalize('NFKC')
     .toLowerCase()
+    .replace(/[áéíóúü]/gu, (letter) => letter.normalize('NFD')[0]!)
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 }
@@ -454,7 +505,7 @@ export function matchingTopics(topics: GuideTopic[], query: string): GuideTopic[
           [
             title,
             topic.summary,
-            ...topic.steps.flat(),
+            ...topic.steps.flatMap(([heading, detail]) => [heading, detail]),
             topic.tip,
             ...(topic.path ?? []),
             ...(topic.terms ?? []),

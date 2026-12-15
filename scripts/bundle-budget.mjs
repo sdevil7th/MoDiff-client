@@ -500,6 +500,8 @@ const SOURCE_LICENSES = new URL('../public/THIRD_PARTY_LICENSES.txt', import.met
 // in the largest startup chunk, total startup and deferred code. The existing
 // limits cover the measured 588052/770086/381105 bytes.
 const MAX_STARTUP_CHUNK_GZIP_BYTES =
+  // Language preference and assembly restoration, 599190 to 599241 bytes.
+  51 +
   // Guide entry points, searchable menus, projected controls and measured
   // shot sizing move the largest entry from 597261 to 599190 gzip bytes.
   1929 +
@@ -886,6 +888,8 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
+  // The same four startup modules total 781578 to 781631 gzip bytes.
+  53 +
   // The same four startup chunks total 779494 -> 781578 gzip bytes.
   2084 +
   // The same four startup chunks move from 777437 to 778133 gzip bytes.
@@ -1325,6 +1329,9 @@ const MAX_DEFERRED_CHUNK_GZIP_BYTES = 64 * 1024;
 // 357,530 to 361,671 bytes, including the shared workflow-file picker.
 // The template feature, panel layouts and conditional controls are loaded with their existing surfaces. 361671 to 367446 gzip bytes.
 const MAX_DEFERRED_GZIP_BYTES =
+  // Spanish topics and action descriptions stay in the lazy guide.
+  // 475901 to 492946 gzip bytes, same 102 modules and 64 KiB single-module limit.
+  17045 +
   // UserGuideDialog, stageActionHelp and nodePortHelp load on demand.
   // 99 -> 102 deferred modules, 456551 -> 475901 gzip bytes. Keep prior
   // headroom and the independent 64 KiB cap on each module.

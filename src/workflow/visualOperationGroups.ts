@@ -1604,6 +1604,49 @@ export function restoreVisualOperationGroups(
       .map((id) => replacements[id] ?? id)
       .filter((id) => graph.nodes.some((node) => node.id === id));
     const kind = visualOperationGroup(root)!;
+    // Sequence assembly has a user-defined interface. Reuse it on unrelated
+    // edits so list fields like item>>>shot-02 keep their public aliases.
+    if (kind === 'assemble' || kind === 'assembleExport') {
+      const members = new Set(previousMembers);
+      const internal = (edge: OperationGraph['edges'][number]) => members.has(edge.source) && members.has(edge.target);
+      const signature = (source: OperationGraph) =>
+        canonicalBlockStringifyV2({
+          nodes: source.nodes.filter((node) => members.has(node.id)),
+          edges: source.edges.filter(internal),
+        });
+      const original = unpackVisualOperationGroups({ nodes: [root], edges: [] }).graph;
+      if (signature(original) === signature(graph)) {
+        const boundary = root.data.blockInstanceV2!.effectiveInterface.boundary;
+        const endpoint = (id: string, handle: string | null | undefined, ports: BlockPortV2[]) => {
+          const port = ports.find(
+            ({ binding }) => `${root.id}/${binding.nodeId}` === id && binding.fieldOrPortId === handle,
+          );
+          if (!port) throw new Error('The assembly connection no longer resolves. Nothing changed.');
+          return port.portId;
+        };
+        graph = {
+          nodes: [...graph.nodes.filter((node) => !members.has(node.id)), root],
+          edges: graph.edges
+            .filter((edge) => !internal(edge))
+            .map((edge) => {
+              if (members.has(edge.source))
+                return {
+                  ...edge,
+                  source: root.id,
+                  sourceHandle: endpoint(edge.source, edge.sourceHandle, boundary.outputs),
+                };
+              if (members.has(edge.target))
+                return {
+                  ...edge,
+                  target: root.id,
+                  targetHandle: endpoint(edge.target, edge.targetHandle, boundary.inputs),
+                };
+              return edge;
+            }),
+        };
+        continue;
+      }
+    }
     const previousOwner = unpacked.graph.nodes.find(
       (node) =>
         operationOwnsModel(operationAuthoring(node)?.operation) &&
