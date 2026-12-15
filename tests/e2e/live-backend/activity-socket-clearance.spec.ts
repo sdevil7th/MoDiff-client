@@ -66,6 +66,7 @@ test('an open activity shelf leaves a real source socket draggable at 1280×720'
           type: 'task_completed',
           sid,
           task_id: 'saved-work',
+          workflow_tab_id: 'saved-workflow',
           name: 'Saved run',
           completed_at: Date.now() / 1000,
           current: null,
@@ -84,9 +85,12 @@ test('an open activity shelf leaves a real source socket draggable at 1280×720'
     expect((await shelf.boundingBox())!.y).toBeGreaterThanOrEqual(pane.y + pane.height - 1);
   };
   await expect(shelf).toBeVisible();
+  const completion = shelf.getByRole('button', { name: /Open run details: .*saved-work/ });
+  await hitCenter(completion);
   await assertDocked();
   await shelf.getByRole('button', { name: 'Show session activity' }).click();
   await assertDocked();
+  await hitCenter(completion);
   const source = page.locator('[data-nodeid="node-07"].source[data-handleid="image"]');
   const target = page.locator('[data-nodeid="node-08"].target[data-handleid="image"]');
   await hitCenter(source);

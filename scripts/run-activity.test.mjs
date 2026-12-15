@@ -379,6 +379,25 @@ test('same-text run notifications remain individually actionable by task', () =>
   );
 });
 
+test('a completion burst cannot evict an actionable failure or extend the notification limit indefinitely', () => {
+  snackbarModule.enqueueSnackbar('Inspect this failure', {
+    persist: true,
+    variant: 'error',
+    action: { type: 'open_task_run', taskId: 'retained-failure', outcome: 'failed' },
+  });
+  for (let index = 0; index < 14; index++) {
+    snackbarModule.enqueueSnackbar('Generation completed', {
+      action: { type: 'open_task_run', taskId: `burst-${index}`, outcome: 'completed' },
+    });
+  }
+  const items = snackbarModule.getToastItems();
+  assert.equal(items.length, 11);
+  assert.equal(items[0].action.taskId, 'retained-failure');
+  assert.equal(items.at(-1).action.taskId, 'burst-13');
+  snackbarModule.closeRunCompletions();
+  assert.deepEqual(snackbarModule.getToastItems(), [items[0]]);
+});
+
 test('the browser checkpoint preserves every dirty document beyond twelve tabs', () => {
   const tabs = Array.from({ length: 15 }, (_, index) => ({
     id: `unsaved-${index}`,

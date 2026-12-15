@@ -362,6 +362,7 @@ for (const [viewport, deviceScaleFactor] of [
             type: 'task_completed',
             sid: 'viewport-history',
             task_id: `viewport-history-${index}`,
+            workflow_tab_id: hooks.getState().studio.activeWorkflowTabId,
             name: `Retained history ${index}`,
             completed_at: Date.now() / 1000 + index,
             current: null,
@@ -371,18 +372,31 @@ for (const [viewport, deviceScaleFactor] of [
       const shelf = page.getByTestId('run-session-shelf');
       const list = page.getByTestId('run-session-scrollport');
       await expect(list.locator('[data-testid^="session-run-viewport-history-"]')).toHaveCount(7);
+      const result = page.getByRole('status').getByRole('button', { name: /Open run details/ });
+      await expect(result).toHaveCount(1);
+      await expect(result).toHaveAttribute('aria-label', /viewport-history-6/);
+      await expect(shelf.getByTestId('run-completion')).toBeVisible();
+      await expect(shelf).toContainText('7 finished');
       const showActivity = shelf.getByRole('button', { name: 'Show session activity', exact: true });
-      const assertSeparateRegions = async () => {
+      const assertSeparateRegions = async (withCompletion = true) => {
         const pane = await page.locator('.react-flow__pane').boundingBox();
         const dock = await shelf.boundingBox();
         expect(pane).not.toBeNull();
         expect(dock).not.toBeNull();
         expect(pane!.height).toBeGreaterThan(100);
         expect(dock!.y).toBeGreaterThanOrEqual(pane!.y + pane!.height - 1);
+        if (!withCompletion) return;
+        const inspector = await page.locator('#modiff-workspace').boundingBox();
+        const notice = await shelf.getByTestId('run-completion').boundingBox();
+        expect(notice!.y).toBeGreaterThanOrEqual(dock!.y);
+        expect(notice!.x + notice!.width).toBeLessThanOrEqual(inspector!.x);
       };
       await assertSeparateRegions();
       await showActivity.click();
       await assertSeparateRegions();
+      await shelf.getByRole('button', { name: /Dismiss notification/ }).click();
+      await expect(result).toHaveCount(0);
+      await expect(list.locator('[data-testid^="session-run-viewport-history-"]')).toHaveCount(7);
       const output = page.locator('[data-nodeid="viewport-prompt"].react-flow__handle.source').first();
       await expect
         .poll(() =>
@@ -399,7 +413,7 @@ for (const [viewport, deviceScaleFactor] of [
       await expect(hide).toHaveAttribute('aria-expanded', 'true');
       await hide.click();
       await expect(list).toBeHidden();
-      await assertSeparateRegions();
+      await assertSeparateRegions(false);
       expect(await page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph())).toEqual(before);
       await expect
         .poll(() =>
@@ -26019,9 +26033,7 @@ test('session activity and generation notifications open the originating workflo
     .getByRole('button', { name: /Open run details/ })
     .filter({ hasText: 'Generation completed' });
   await expect(successToast).toBeVisible();
-  const toast = (await successToast.boundingBox())!;
-  const canvas = (await page.locator('.react-flow__pane').boundingBox())!;
-  expect(toast.x).toBeGreaterThanOrEqual(canvas.x + canvas.width);
+  await expect(page.getByTestId('run-session-shelf').getByRole('status')).toContainText('Generation completed');
 
   await page.getByRole('button', { name: 'New', exact: true }).click();
   await expect
@@ -26029,11 +26041,9 @@ test('session activity and generation notifications open the originating workflo
     .not.toBe(workflowId);
   await expect(page.getByTestId('task-launcher')).toBeVisible();
   await dismissTaskLauncher(page);
-  await page
-    .getByTestId('run-session-shelf')
-    .getByRole('button', { name: 'Show session activity', exact: true })
-    .click();
-  await page.getByTestId('session-run-notification-success-task').click();
+  // Check the short-lived shortcut before testing the durable history row.
+  await successToast.click();
+  await expect(successToast).toHaveCount(0);
   await expect
     .poll(() => page.evaluate(() => window.__MODIFF_E2E__!.getState().studio.activeWorkflowTabId))
     .toBe(workflowId);
@@ -26053,7 +26063,11 @@ test('session activity and generation notifications open the originating workflo
   await page.getByRole('button', { name: 'New', exact: true }).click();
   await expect(page.getByTestId('task-launcher')).toBeVisible();
   await dismissTaskLauncher(page);
-  await successToast.click();
+  await page
+    .getByTestId('run-session-shelf')
+    .getByRole('button', { name: 'Show session activity', exact: true })
+    .click();
+  await page.getByTestId('session-run-notification-success-task').click();
   await expect(page.getByTestId('studio-panel')).toBeVisible();
   await expect(page.getByTestId('workspace-tab-studio')).toHaveAttribute('aria-selected', 'true');
   await expect
@@ -42584,3 +42598,54 @@ for (const [title, chunk, id] of [
     expect(await handle?.evaluate((e) => e.isConnected)).toBe(true);
   });
 }
+
+test('completion notices expire independently and keep the latest action on a narrow canvas', async ({ page }) => {
+  await ensureFrontend();
+  await installMockRoutes(page);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.clock.install();
+  await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
+  await dismissTaskLauncher(page);
+  await page.waitForFunction(() => Boolean(window.__MODIFF_E2E__));
+  await page.clock.pauseAt(new Date((await page.evaluate(() => Date.now())) + 1500));
+  const send = async (taskId: string, duration: number) => {
+    await page.evaluate(
+      ({ taskId, duration }) => {
+        window.__MODIFF_E2E__!.sendWebsocketMessage({
+          type: 'notification',
+          message: 'Generation completed',
+          variant: 'success',
+          action: { type: 'open_task_run', outcome: 'completed', taskId },
+          autoHideDuration: duration,
+        });
+      },
+      { taskId, duration },
+    );
+  };
+  const shelf = page.getByTestId('run-session-shelf');
+  const result = shelf.getByRole('button', { name: /Open run details/ });
+  // A relayed completion can arrive before the first queue snapshot.
+  await send('early', 2000);
+  await expect(result).toHaveAttribute('aria-label', /early/);
+  await page.clock.runFor(1500);
+  await send('latest', 1000);
+  await expect(result).toHaveAttribute('aria-label', /latest/);
+  await page.clock.runFor(650);
+  await expect(result).toBeVisible();
+  await page.clock.runFor(500);
+  await expect(shelf).toHaveCount(0);
+  await page.evaluate(() => {
+    window.__MODIFF_E2E__!.sendWebsocketMessage({
+      type: 'task_completed',
+      task_id: 'small',
+      workflow_tab_id: 'source',
+      current: null,
+      queued: {},
+    });
+  });
+  await expect(result).toBeVisible();
+  await expect(shelf.getByRole('button', { name: 'Clear', exact: true })).toBeInViewport();
+  expect(await shelf.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await shelf.getByRole('button', { name: 'Clear', exact: true }).press('Enter');
+  await expect(shelf).toHaveCount(0);
+});

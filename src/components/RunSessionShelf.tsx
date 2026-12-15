@@ -1,6 +1,7 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useContext, useEffect, useId, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  ArrowUpRight,
   CheckCircle2,
   ChevronDown,
   Clock3,
@@ -15,6 +16,7 @@ import { isTerminalTaskStatus, useTaskStore, type SessionRun } from '../stores/u
 import { hasHfDownloadFailed, isHfDownloadActive, isHfDownloadComplete, recentDownloads } from '../studio/modelInstall';
 import { ProgressBar } from '../ui/ProgressBar';
 import { ModiffButton, ModiffIconButton, ModiffTooltip } from '../ui';
+import { RunCompletionContext, closeRunCompletions, type ToastItem } from '../ui/snackbar';
 import { cx } from '../utils/classNames';
 import { formatRunDuration } from '../utils/formatExecutionTime';
 import { ModelDownloadProgressCard } from './ModelDownloadProgressCard';
@@ -114,6 +116,38 @@ function RunCard({ now, onDismiss, run }: { now: number; onDismiss: () => void; 
   );
 }
 
+function RunCompletion({ item }: { item: ToastItem }) {
+  const { action, message } = item;
+  const pending = useSettingsStore((state) => state.runActivityPendingTaskId === action?.taskId);
+  if (!action) return null;
+  const label = typeof message === 'string' ? message : 'Generation completed';
+  return (
+    <div data-testid="run-completion" className="flex min-w-0 items-center rounded-modiff-compact bg-modiff-green/10">
+      <ModiffButton
+        tone="ghost"
+        size="compact"
+        className="min-w-0 px-1.5 text-modiff-green"
+        loading={pending}
+        icon={<CheckCircle2 size={14} />}
+        aria-label={`Open run details: ${label}, task ${action.taskId}`}
+        title={`${label} · Open latest run`}
+        onClick={() => {
+          closeRunCompletions();
+          void openRunActivity({ ...action, status: action.outcome });
+        }}
+      >
+        <span key={item.id} className="sr-only @[460px]:not-sr-only @[460px]:truncate">
+          {message}
+        </span>
+        <ArrowUpRight size={14} className="shrink-0" aria-hidden="true" />
+      </ModiffButton>
+      <ModiffIconButton label="Dismiss notification: completed runs" size="compact" onClick={closeRunCompletions}>
+        <X size={14} />
+      </ModiffIconButton>
+    </div>
+  );
+}
+
 const DISMISSED_ACTIVITY_STORAGE_KEY = 'modiff-dismissed-session-activity';
 
 function restoredDismissedActivity() {
@@ -127,6 +161,7 @@ function restoredDismissedActivity() {
 }
 
 export default function RunSessionShelf() {
+  const completion = useContext(RunCompletionContext);
   const sessionRuns = useTaskStore((state) => state.sessionRuns);
   const hfDownloadProgress = useNodesStore((state) => state.hfDownloadProgress);
   const hasActiveActivity =
@@ -179,6 +214,7 @@ export default function RunSessionShelf() {
   const finishedDownloads = visibleDownloads.filter(isHfDownloadComplete);
   const clearableDownloads = [...finishedDownloads, ...visibleDownloads.filter(hasHfDownloadFailed)];
   const clearFinishedNotifications = () => {
+    closeRunCompletions();
     setDismissedActivity(
       (current) =>
         new Set([
@@ -188,44 +224,52 @@ export default function RunSessionShelf() {
         ]),
     );
   };
-  if (visibleRuns.length === 0 && visibleDownloads.length === 0) return null;
+  const hasHistory = visibleRuns.length > 0 || visibleDownloads.length > 0;
+  if (!hasHistory && !completion) return null;
 
   return (
     <section aria-label="Session activity" data-testid="run-session-shelf" className="modiff-activity-shelf">
-      <div className="modiff-activity-heading">
-        <ModiffButton
-          tone="ghost"
-          align="left"
-          aria-label={expanded ? 'Hide session activity' : 'Show session activity'}
-          aria-expanded={expanded}
-          aria-controls={contentId}
-          onClick={() => setDisclosure(!expanded)}
-          className="h-auto! min-w-0 flex-1 gap-2 px-1 py-1"
-        >
-          <Clock3 size={15} className="text-hf-yellow" />
-          <span className="modiff-activity-caption">
-            <span className="text-xs font-bold text-modiff-text">Session activity</span>
-            <span className="block text-modiff-label text-modiff-subtle-text">
-              {hasActiveActivity ? 'Active now' : `${finishedRuns.length + finishedDownloads.length} finished`}
+      <div className="modiff-activity-heading @container">
+        {hasHistory && (
+          <ModiffButton
+            tone="ghost"
+            align="left"
+            aria-label={expanded ? 'Hide session activity' : 'Show session activity'}
+            aria-expanded={expanded}
+            aria-controls={contentId}
+            onClick={() => setDisclosure(!expanded)}
+            className="h-auto! min-w-0 flex-1 gap-2 px-1 py-1"
+          >
+            <Clock3 size={15} className="text-hf-yellow" />
+            <span className="modiff-activity-caption">
+              <span className="max-w-full truncate text-xs font-bold text-modiff-text">Session activity</span>
+              <span className="block text-modiff-label text-modiff-subtle-text">
+                {hasActiveActivity ? 'Active now' : `${finishedRuns.length + finishedDownloads.length} finished`}
+              </span>
             </span>
-          </span>
-          <ChevronDown
-            size={14}
-            className={cx('shrink-0 transition-transform', expanded && 'rotate-180')}
-            aria-hidden="true"
-          />
-        </ModiffButton>
-        <ModiffButton
-          tone="ghost"
-          size="compact"
-          onClick={clearFinishedNotifications}
-          disabled={!finishedRuns.length && !clearableDownloads.length}
-          title="Clear finished notifications"
-          icon={<Trash2 size={13} />}
-          className="px-2 text-modiff-label"
-        >
-          <span>Clear</span>
-        </ModiffButton>
+            <ChevronDown
+              size={14}
+              className={cx('shrink-0 transition-transform', expanded && 'rotate-180')}
+              aria-hidden="true"
+            />
+          </ModiffButton>
+        )}
+        <div role="status" aria-live="polite" aria-atomic="true" className="flex min-w-0 max-w-[50%] empty:hidden">
+          {completion && <RunCompletion item={completion} />}
+        </div>
+        {hasHistory && (
+          <ModiffButton
+            tone="ghost"
+            size="compact"
+            onClick={clearFinishedNotifications}
+            disabled={!finishedRuns.length && !clearableDownloads.length}
+            title="Clear finished notifications"
+            icon={<Trash2 size={13} />}
+            className="px-2 text-modiff-label"
+          >
+            <span className="sr-only @[340px]:not-sr-only">Clear</span>
+          </ModiffButton>
+        )}
       </div>
       <div
         id={contentId}

@@ -1,9 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, X } from 'lucide-react';
 import { cx } from '../utils/classNames';
-import { SnackbarContext, closeSnackbar, enqueueSnackbar, getToastItems, subscribeToasts } from './snackbar';
+import {
+  RunCompletionContext,
+  SnackbarContext,
+  closeSnackbar,
+  enqueueSnackbar,
+  getToastItems,
+  isRunCompletion,
+  subscribeToasts,
+} from './snackbar';
 import type { SnackbarVariant, ToastItem } from './snackbar';
 import { openRunActivity } from '../studio/runActivity';
 import { useSettingsStore } from '../stores/useSettingsStore';
@@ -21,34 +29,27 @@ const variantClasses: Record<SnackbarVariant, string> = {
   info: 'border-modiff-blue bg-modiff-panel text-modiff-text',
 };
 
+// A new message must not reset the remaining lifetime of earlier ones.
+function ToastExpiry({ item }: { item: ToastItem }) {
+  useEffect(() => {
+    if (item.persist || item.autoHideDuration === null || item.autoHideDuration <= 0) return;
+    const timeout = window.setTimeout(() => closeSnackbar(item.id), item.autoHideDuration);
+    return () => window.clearTimeout(timeout);
+  }, [item]);
+  return null;
+}
+
 export function ModiffSnackbarProvider({ children }: ModiffSnackbarProviderProps) {
   const [items, setItems] = useState<ToastItem[]>(getToastItems);
   const [mounted, setMounted] = useState(false);
   const pendingTaskId = useSettingsStore((state) => state.runActivityPendingTaskId);
-  const timeoutsRef = useRef<Map<string, number>>(new Map());
+  const completions = items.filter(isRunCompletion);
+  const floating = items.filter((item) => !isRunCompletion(item));
 
   useEffect(() => {
     setMounted(true);
-    const unsubscribe = subscribeToasts(setItems);
-    const timeouts = timeoutsRef.current;
-
-    return () => {
-      unsubscribe();
-      timeouts.forEach((timeout) => window.clearTimeout(timeout));
-      timeouts.clear();
-    };
+    return subscribeToasts(setItems);
   }, []);
-
-  useEffect(() => {
-    timeoutsRef.current.forEach((timeout) => window.clearTimeout(timeout));
-    timeoutsRef.current.clear();
-
-    items.forEach((item) => {
-      if (item.persist || item.autoHideDuration === null || item.autoHideDuration <= 0) return;
-      const timeout = window.setTimeout(() => closeSnackbar(item.id), item.autoHideDuration);
-      timeoutsRef.current.set(item.id, timeout);
-    });
-  }, [items]);
 
   const api = useMemo(() => ({ enqueueSnackbar, closeSnackbar }), []);
   const handleDismiss = useCallback((id: string) => closeSnackbar(id), []);
@@ -67,11 +68,16 @@ export function ModiffSnackbarProvider({ children }: ModiffSnackbarProviderProps
 
   return (
     <SnackbarContext.Provider value={api}>
-      {children}
+      <RunCompletionContext.Provider value={completions[completions.length - 1]}>
+        {children}
+      </RunCompletionContext.Provider>
+      {items.map((item) => (
+        <ToastExpiry key={item.id} item={item} />
+      ))}
       {mounted &&
         createPortal(
           <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-[min(40rem,calc(100vw-2rem))] flex-col items-end gap-2">
-            {items.map((item) => {
+            {floating.map((item) => {
               const messageLabel = typeof item.message === 'string' ? item.message : 'Notification';
               const actionPending = item.action?.taskId === pendingTaskId;
               return (
@@ -80,8 +86,7 @@ export function ModiffSnackbarProvider({ children }: ModiffSnackbarProviderProps
                   role={item.variant === 'error' ? 'alert' : 'status'}
                   aria-live={item.variant === 'error' ? 'assertive' : 'polite'}
                   className={cx(
-                    'pointer-events-auto isolate flex items-stretch rounded-modiff-panel border opacity-100 shadow-modiff-node',
-                    item.action?.outcome === 'completed' ? 'max-w-full' : 'w-full',
+                    'pointer-events-auto isolate flex w-full items-stretch rounded-modiff-panel border opacity-100 shadow-modiff-node',
                     variantClasses[item.variant],
                   )}
                 >

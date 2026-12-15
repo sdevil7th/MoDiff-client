@@ -477,6 +477,8 @@ The submitted Studio run captures the exact API graph, form, graph binding, and 
 
 When Session activity opens or grows, MoDiff keeps the visible part of your workflow in view. It moves the canvas up first and zooms out only when needed. Fold the list to return to your previous view. If you pan or zoom yourself, MoDiff keeps your choice. Your node positions and connections stay in place.
 
+When several runs finish together, select **Generation completed** in the Session activity heading to open the latest result. On narrow screens, look for the checkmark and arrow. Select **×** to dismiss the shortcut and keep the list. Expand **Session activity** to open any earlier run. **Clear** hides finished entries and the shortcut.
+
 The Queue panel and session shelf use HTTP snapshots plus websocket updates. Depending on backend support, a task can report:
 
 - Queued/running/completed/failed/cancelled state

@@ -1718,6 +1718,15 @@ Folding restores the view unless the user has moved it. Preserve graph values,
 positions and all active, failed and finished records. Check pointer access
 without pressing Fit, including after rapid completions and keyboard disclosure.
 
+Run completions share one inline action in the Session activity heading. Keep
+the latest task identity on that button and each original run in the history.
+The action also works when a completion arrives before its queue snapshot.
+The snackbar provider expires each message independently and limits the two
+groups separately, so successful runs cannot displace a persistent error.
+Test with real workflow IDs, since a bare queue update can populate history
+without creating a notification. Check inspector tabs with the list open and
+folded, as well as the canvas sockets.
+
 Saved User Nodes retain model/prompt/settings provenance independently of
 registered-route authority. For an unambiguous Modular Diffusers User Node,
 `blockRunFormV2.ts` reads its expanded executable loader and parameter fields
