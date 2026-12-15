@@ -145,8 +145,12 @@ test('long native model selectors stay within grouped stage width at both deskto
 
 test('audio task switching updates an ordinary Generate consumer and survives Undo and reload', async ({ page }) => {
   const posts: string[] = [];
+  const fieldActions: unknown[] = [];
   page.on('request', (request) => {
-    if (request.method() === 'POST') posts.push(new URL(request.url()).pathname);
+    if (request.method() !== 'POST') return;
+    const url = new URL(request.url()).pathname;
+    posts.push(url);
+    if (url === '/fields/action') fieldActions.push(request.postDataJSON());
   });
   await openExamples(page);
   await page
@@ -162,9 +166,26 @@ test('audio task switching updates an ordinary Generate consumer and survives Un
   const document = await snapshot(page);
   expect(document.nodes.some((node) => node.id === generator[0] && !node.data.blockInstanceV2)).toBe(true);
   expect(generator[1].params.task_type.value).toBe('continuation');
-  expect(posts.filter((url) => url === '/fields/action')).toEqual([]);
+  // Reopening a recording refreshes its authored output ports. Development
+  // mounts may repeat that read, but must never reselect the saved audio task.
+  const source = document.nodes.find((node) => node.data.action === 'Load')!;
+  const checkSourceReads = (requests: unknown[]) => {
+    for (const request of requests) {
+      expect(request).toMatchObject({
+        node: source.id,
+        module: 'modules.Audio',
+        action: 'Load',
+        fn: 'show_authored_outputs',
+        fieldKey: 'file',
+        values: { file: source.data.params.file.value },
+        queue: false,
+      });
+    }
+  };
+  await expect.poll(() => fieldActions.length).toBeGreaterThan(0);
+  checkSourceReads(fieldActions);
   await page.locator('.react-flow__node').getByRole('button', { name: 'Mode', exact: true }).click();
-  await page.getByRole('option', { name: 'text_to_audio', exact: true }).click();
+  await page.getByRole('option', { name: 'Text to audio', exact: true }).click();
   await expect
     .poll(
       async () => {
@@ -196,11 +217,11 @@ test('audio task switching updates an ordinary Generate consumer and survives Un
   await page.getByTestId('topbar-save-workflow').click();
   expect((await saved).ok()).toBe(true);
   await expect(page.getByText('Saved Audio continuation to My workflows', { exact: true })).toBeVisible();
-  const metadataRequests = posts.filter((url) => url === '/fields/action').length;
+  const metadataRequests = fieldActions.length;
   await page.reload({ waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('startup-workspace-gate')).toHaveCount(0, { timeout: 60_000 });
   await expect.poll(async () => (await api()).nodes).toEqual(edited.nodes);
-  expect(posts.filter((url) => url === '/fields/action')).toHaveLength(metadataRequests);
+  checkSourceReads(fieldActions.slice(metadataRequests));
   expect(posts.some((url) => /^\/(graph|execute|hf_download)(\/|$)/.test(url))).toBe(false);
 });
 
@@ -319,12 +340,24 @@ test('tabbing across an untouched numeric stage control keeps one edit as one Un
   const baseline = await page.evaluate(() => window.__MODIFF_E2E__!.exportAuthorizedApiGraph());
   const canvasNodes = page.locator('.react-flow__node');
   const steps = canvasNodes.getByRole('textbox', { name: 'Steps', exact: true });
-  const count = canvasNodes.getByRole('textbox', { name: 'Videos per prompt', exact: true });
+  const guidance = canvasNodes.getByRole('textbox', { name: 'Guidance', exact: true });
   const original = await steps.inputValue();
   for (const gesture of ['Tab', 'Enter']) {
     await steps.fill(String(Number(original) - 1));
     await steps.press(gesture);
-    if (gesture === 'Tab') await expect(count).toBeFocused();
+    if (gesture === 'Tab') {
+      // Numeric steppers are keyboard targets. Tab through the buttons into
+      // the next editable field, then leave it without changing its value.
+      if (
+        await canvasNodes
+          .getByRole('button', { name: 'Increase Steps', exact: true })
+          .evaluate((button) => button === document.activeElement)
+      )
+        await page.keyboard.press('Tab');
+      await expect(canvasNodes.getByRole('button', { name: 'Decrease Guidance', exact: true })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(guidance).toBeFocused();
+    }
     await page.getByTestId('topbar-resource-policy').focus();
     const edited = await page.evaluate(() => window.__MODIFF_E2E__!.exportAuthorizedApiGraph());
     expect(edited.nodes).not.toEqual(baseline.nodes);
@@ -383,20 +416,28 @@ test('aliased stage options follow current runtime availability without changing
         },
       });
     }, available);
-    await field.getByRole('button').click();
-    const option = page.getByRole('option', { name: '_native_efficient', exact: true });
+    const provider = field.getByRole('button', { name: 'Exact attention provider', exact: true });
+    if (!(await provider.isVisible())) {
+      await field.getByRole('button', { name: 'Attention', exact: true }).click();
+      await page.getByRole('option', { name: 'Choose exact provider…', exact: true }).click();
+    }
+    await provider.click();
+    const option = page.getByRole('option', { name: 'PyTorch memory-efficient SDPA', exact: true });
     if (available) await expect(option).toBeEnabled();
     else await expect(option).toBeDisabled();
     await page.keyboard.press('Escape');
     expect(await snapshot(page)).toEqual(baseline);
     expect(await page.evaluate(() => window.__MODIFF_E2E__!.exportAuthorizedApiGraph())).toEqual(api);
   }
-  const device = page.locator('.react-flow__node [data-key="stage-node-05:device"]');
+  // The connected execution recipe owns device selection. Loading a
+  // pipeline must not present a second, ignored editor for the same value.
+  await expect(page.locator('.react-flow__node [data-key="stage-node-05:device"]')).toHaveCount(0);
+  const device = page.locator('.react-flow__node [data-key="stage-node-02:device"]');
   for (const available of [true, false]) {
     await page.evaluate(async (available) => {
       const { useNodesStore } = await import('/src/stores/useNodeStore.ts');
       const registry = useNodesStore.getState().nodesRegistry;
-      const key = 'modules.DiffusersVideo.LoadPipeline';
+      const key = 'modules.DiffusersRuntime.DiffusersExecutionRecipe';
       const definition = registry[key]!;
       const choice = (value: string) => ({
         schemaVersion: 1,
@@ -423,8 +464,8 @@ test('aliased stage options follow current runtime availability without changing
         },
       });
     }, available);
-    await device.getByRole('button').click();
-    const option = page.getByRole('option', { name: /^cuda:0/ });
+    await device.getByRole('button', { name: 'Execution Device', exact: true }).click();
+    const option = page.getByRole('option', { name: /\bcuda:0\b/ });
     if (available) await expect(option).toBeEnabled();
     else await expect(option).toBeDisabled();
     await page.keyboard.press('Escape');
@@ -588,13 +629,13 @@ for (const [file, model] of [
     }
     if (model === 'MiniMaxMusic3ModularPipeline') {
       const setup = page.getByTestId(/^setup-node-/);
-      await expect(setup.getByRole('button', { name: 'Change model / task' })).toBeVisible();
+      await expect(setup.getByRole('button', { name: 'Choose model', exact: true })).toContainText('MiniMax-Music3');
       await expect(setup.getByRole('button', { name: 'Adapters', exact: true })).toHaveCount(0);
       const generate = page.getByTestId(/^generate-node-/);
       await expect(generate).toHaveCount(1);
-      await expect(generate.getByText('Generate', { exact: true }).first()).toBeVisible();
+      await expect(generate.getByText('Generate Audio', { exact: true })).toBeVisible();
       await expect(generate.getByText('Steps', { exact: true }).first()).toBeVisible();
-      await expect(page.getByTestId(/^output-node-/).getByText('Audio Output', { exact: true })).toBeVisible();
+      await expect(page.getByTestId(/^output-node-/).getByRole('button', { name: 'Export Audio' })).toBeVisible();
       const [samplerId] = Object.entries(api.nodes).find(([, node]) => node.action === 'WorkflowDenoise')!;
       const [decoderId, decoder] = Object.entries(api.nodes).find(([, node]) => node.action === 'WorkflowDecodeAudio')!;
       const audio = Object.values(api.nodes).find(
@@ -619,8 +660,11 @@ for (const [file, model] of [
       });
       expect(overlaps).toBe(0);
     }
+    const title = file[0]!.toUpperCase() + file.slice(1).replaceAll('-', ' ');
+    const tabs = page.getByRole('tablist', { name: 'Workflow tabs' });
+    await expect(tabs.getByRole('tab', { selected: true })).toContainText(title);
     await page.getByTestId('topbar-save-workflow').click();
-    await expect(page.getByText(`Saved ${file} to My workflows`, { exact: true })).toBeVisible();
+    await expect(page.getByText(`Saved ${title} to My workflows`, { exact: true })).toBeVisible();
     await page.reload({ waitUntil: 'domcontentloaded' });
     await expect
       .poll(() =>
@@ -634,7 +678,7 @@ for (const [file, model] of [
     expect(restored.paths).toEqual(api.paths);
     if (model === 'MiniMaxMusic3ModularPipeline') {
       const setup = page.getByTestId(/^setup-node-/);
-      await expect(setup.getByRole('button', { name: 'Change model / task' })).toBeVisible();
+      await expect(setup.getByRole('button', { name: 'Choose model', exact: true })).toContainText('MiniMax-Music3');
       await expect(setup.getByRole('button', { name: 'Adapters', exact: true })).toHaveCount(0);
       const generate = page.getByTestId(/^generate-node-/);
       await expect(generate).toHaveCount(1);
@@ -750,6 +794,12 @@ for (const resourceMode of ['auto', 'expert'] as const) {
 }
 
 test('repeated shot stages keep collapsed connector trays inside every ancestor', async ({ page }) => {
+  const sourceRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() !== 'POST' || new URL(request.url()).pathname !== '/fields/action') return;
+    const { module, action, fieldKey, fn } = request.postDataJSON();
+    if (fn === 'show_authored_outputs') sourceRequests.push(`${module}.${action}.${fieldKey}`);
+  });
   await page.evaluate(async () => {
     await window.__MODIFF_E2E__!.applyTemplate('ltx_video_long_showcase', {
       device: 'cpu:0',
@@ -764,40 +814,81 @@ test('repeated shot stages keep collapsed connector trays inside every ancestor'
     return { shot: shot.id };
   });
   const shot = page.locator(`.react-flow__node[data-id="${ids.shot}"]`);
+  const api = () => page.evaluate(() => window.__MODIFF_E2E__!.exportAuthorizedApiGraph());
+  const authority = () =>
+    page.evaluate(async (owner) => {
+      const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
+      const instance = useFlowStore.getState().nodes.find((node) => node.id === owner)!.data.blockInstanceV2!;
+      return {
+        definition: instance.definitionSnapshot.contentHash,
+        graph: instance.effectiveGraph.graphHash,
+        positions: Object.entries(instance.presentation.internalLayout).map(([id, { x, y }]) => [id, x, y]),
+      };
+    }, ids.shot);
+  const baseline = await api();
+  const original = await authority();
   await shot.getByRole('button', { name: 'Expand block', exact: true }).click();
-  await expect
-    .poll(
-      async () =>
-        page.evaluate(async (owner) => {
-          const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
-          const nodes = useFlowStore
-            .getState()
-            .nodes.filter(
-              (node) =>
-                node.parentId === owner &&
-                node.data.blockProjectionContainer &&
-                ['Encode Inputs', 'Generate'].includes(node.data.label ?? ''),
-            );
-          if (nodes.length !== 2) return false;
-          return nodes.every((node) => {
-            const frame = document.querySelector<HTMLElement>(
-              `.react-flow__node[data-id="${node.id}"] [data-block-projection]`,
-            );
-            const parent = document.querySelector<HTMLElement>(
-              `.react-flow__node[data-id="${owner}"] [data-block-schema-version="2"]`,
-            );
-            if (!frame || !parent || frame.scrollHeight > frame.clientHeight + 2) return false;
-            return frame.getBoundingClientRect().bottom < parent.getBoundingClientRect().bottom - 8;
-          });
-        }, ids.shot),
-      { timeout: 15_000 },
-    )
-    .toBe(true);
+  const checkTrays = () =>
+    expect
+      .poll(
+        async () =>
+          page.evaluate(async (owner) => {
+            const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
+            const nodes = useFlowStore
+              .getState()
+              .nodes.filter(
+                (node) =>
+                  node.parentId === owner &&
+                  node.data.blockProjectionContainer &&
+                  ['Encode Inputs', 'Generate'].includes(node.data.label ?? ''),
+              );
+            if (nodes.length !== 2) return ['Missing projected shot stages'];
+            return nodes.flatMap((node) => {
+              const frame = document.getElementById(node.id);
+              const body = frame?.querySelector<HTMLElement>('[data-node-body]');
+              const tray = frame?.querySelector<HTMLElement>('[data-connector-layout="bottom-tray"]');
+              const parent = document.querySelector<HTMLElement>(
+                `.react-flow__node[data-id="${owner}"] [data-block-schema-version="2"]`,
+              );
+              if (!frame || frame.dataset.nodeParentId !== owner || !body || !tray || !parent)
+                return [`Missing ${node.data.label} frame or tray`];
+              const bounds = frame.getBoundingClientRect();
+              if (
+                body.clientHeight >= 96 &&
+                frame.scrollHeight <= frame.clientHeight + 2 &&
+                tray.getBoundingClientRect().bottom <= bounds.bottom + 1 &&
+                bounds.bottom < parent.getBoundingClientRect().bottom - 8
+              )
+                return [];
+              return [
+                `${node.data.label} body ${body.clientHeight}px, frame ${frame.clientHeight}px, content ${frame.scrollHeight}px`,
+              ];
+            });
+          }, ids.shot),
+        { timeout: 15_000 },
+      )
+      .toEqual([]);
+  await checkTrays();
+  expect(await authority()).toEqual(original);
+  const opened = await api();
+  expect(opened.nodes).toEqual(baseline.nodes);
+  expect(opened.paths).toEqual(baseline.paths);
   const generateId = await page.evaluate(async (owner) => {
     const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
     return useFlowStore.getState().nodes.find((node) => node.parentId === owner && node.data.label === 'Generate')!.id;
   }, ids.shot);
   const generate = page.locator(`.react-flow__node[data-id="${generateId}"]`);
+  const size = () => generate.evaluate((frame) => ({ width: frame.offsetWidth, height: frame.offsetHeight }));
+  const minimum = await size();
+  const grip = (await generate.getByTestId('node-resize-grip').boundingBox())!;
+  await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 18, grip.y + 30, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(async () => (await size()).height).toBeGreaterThan(minimum.height);
+  const resized = await size();
+  expect(resized.width).toBeGreaterThan(minimum.width);
+  expect(await authority()).toEqual(original);
   const projectedControls = await page.evaluate(async (owner) => {
     const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
     const { visualStageFieldSources } = await import('/src/studio/visualStageFieldActions.ts');
@@ -850,10 +941,24 @@ test('repeated shot stages keep collapsed connector trays inside every ancestor'
   ).toHaveLength(1);
   expect(actual.filter((node) => Number(node.frames.value) === 81)).toHaveLength(5);
   await page.getByTestId('arrange-graph').click();
+  await checkTrays();
+  expect(await size()).toEqual(resized);
   await page.screenshot({ path: test.info().outputPath('sequence-contained-stages.png') });
+  const [saved] = await Promise.all([
+    page.waitForResponse(
+      (response) => response.request().method() === 'PUT' && new URL(response.url()).pathname.startsWith('/workflows/'),
+    ),
+    page.getByTestId('topbar-save-workflow').click(),
+  ]);
+  expect(saved.ok()).toBe(true);
+  await saved.finished();
   await page.reload();
   await expect.poll(() => page.evaluate(() => Boolean(window.__MODIFF_E2E__))).toBe(true);
   await expect(page.locator(`.react-flow__node[data-id="${ids.shot}"]`)).toBeVisible();
+  await checkTrays();
+  expect(await size()).toEqual(resized);
+  expect(sourceRequests.length).toBeGreaterThan(0);
+  expect(new Set(sourceRequests)).toEqual(new Set(['modules.Image.Load.file']));
 });
 
 test('nested shot guidance keeps its encoder paired through native editing and persistence', async ({ page }) => {
@@ -986,6 +1091,7 @@ test('native template browser creates every selected migration layout', async ({
     'wan_22_i2v_seed_vault',
     'ltx_video_animated_story',
     'wan_22_ti2v_5b_seed_vault',
+    'wan_ti2v_subway_musician',
     'ace_step_lyric_music_video',
     'flux3_klein_fp8r512_multi_reference_edit',
     'flux3_klein_base_fp8r512_multi_reference_edit',
@@ -1013,10 +1119,24 @@ test('native template browser creates every selected migration layout', async ({
       edges: unknown[];
     };
     expect(graph.nodes.length, id).toBeGreaterThan(3);
-    expect(
-      graph.nodes.some((node) => node.data.label === 'Model Setup'),
-      id,
-    ).toBe(true);
+    if (id === 'wan_22_ti2v_5b_seed_vault') {
+      // The retained sound mix edits existing media. Its companion
+      // generation recipe has separate video and audio model stages.
+      expect(graph.nodes.map((node) => node.data.action).sort()).toEqual(
+        ['Load', 'Load', 'Load', 'TrimPad', 'MixLayer', 'MuxAudioAsset'].sort(),
+      );
+      expect(graph.edges).toHaveLength(5);
+    } else if (id === 'wan_ti2v_subway_musician') {
+      expect(graph.nodes.filter((node) => node.data.action === 'LoadPipeline')).toHaveLength(2);
+      for (const title of ['Model Setup · Video model', 'Model Setup · Audio model']) {
+        await expect(page.locator('.react-flow__node').getByTitle(title, { exact: true })).toBeVisible();
+      }
+    } else {
+      expect(
+        graph.nodes.some((node) => node.data.label === 'Model Setup'),
+        id,
+      ).toBe(true);
+    }
     expect(
       graph.nodes.some((node) =>
         ['GenerateSequence', 'GenerateShotJob', 'BuildShotJobs'].includes(node.data.action ?? ''),
@@ -1075,10 +1195,16 @@ test('Encode Inputs supports prompt editing, image attachment, Undo, refresh and
     useFlowStore.getState().addNode(source);
     return source.id;
   });
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
-  const a = (await page
-    .locator(`.react-flow__node[data-id="${sourceId}"] .react-flow__handle.source[data-handleid="image"]`)
-    .boundingBox())!;
+  const arrange = page.getByRole('button', { name: 'Arrange graph', exact: true });
+  await arrange.click();
+  await expect(arrange).toHaveAttribute('aria-busy', 'false');
+  const sourceHandle = page.locator(
+    `.react-flow__node[data-id="${sourceId}"] .react-flow__handle.source[data-handleid="image"]`,
+  );
+  // Arrange measures lazy controls and fits the viewport asynchronously.
+  // Let Playwright verify the socket is stable before reading either end.
+  await sourceHandle.hover({ trial: true });
+  const a = (await sourceHandle.boundingBox())!;
   const b = (await input
     .locator('.react-flow__handle.target[data-handleid="modiff-encoding-input:image"]')
     .boundingBox())!;
@@ -1161,7 +1287,9 @@ test('existing stages group explicitly and an image wire adapts Encode Inputs', 
     .toBe(2);
   if (await inspector.count()) await inspector.getByRole('button', { name: 'Close', exact: true }).click();
   await page.keyboard.press('Escape');
-  await page.getByRole('button', { name: 'Arrange graph', exact: true }).click();
+  const arrange = page.getByRole('button', { name: 'Arrange graph', exact: true });
+  await arrange.click();
+  await expect(arrange).toHaveAttribute('aria-busy', 'false');
   const graph = await snapshot(page);
   const sourceId = graph.nodes.find((node) => node.data.action === 'Load')!.id;
   const targetId = graph.nodes.find((node) =>
@@ -1169,9 +1297,11 @@ test('existing stages group explicitly and an image wire adapts Encode Inputs', 
   )!.id;
   const clear = page.getByTitle('Clear finished notifications', { exact: true });
   if (await clear.isVisible()) await clear.click();
-  const a = (await page
-    .locator(`.react-flow__node[data-id="${sourceId}"] .react-flow__handle.source[data-handleid="image"]`)
-    .boundingBox())!;
+  const sourceHandle = page.locator(
+    `.react-flow__node[data-id="${sourceId}"] .react-flow__handle.source[data-handleid="image"]`,
+  );
+  await sourceHandle.hover({ trial: true });
+  const a = (await sourceHandle.boundingBox())!;
   const b = (await page
     .locator(
       `.react-flow__node[data-id="${targetId}"] .react-flow__handle.target[data-handleid="modiff-encoding-input:image"]`,
@@ -1263,8 +1393,7 @@ test('grouped native text and image generation deliver actual backend outputs', 
       await page.getByPlaceholder('Search nodes and Blocks').fill('Load Image');
       await page
         .getByRole('listbox', { name: 'Matching nodes' })
-        .getByRole('option')
-        .filter({ hasText: /^Load Image/ })
+        .getByRole('option', { name: /\bLoad Image\b.*Output · Image/u })
         .first()
         .click();
       await expect

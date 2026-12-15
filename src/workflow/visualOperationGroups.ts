@@ -721,18 +721,6 @@ export function groupVisualStages(
     members.find((node) =>
       kind === 'generate' ? nodeKey(node) === 'modules.DiffusersVideo.Denoise' : node.data.action === 'Load',
     ) ?? members[0]!;
-  const position =
-    previous?.position ??
-    (preservePosition
-      ? collisionFreeInsertPosition(
-          firstStage.position,
-          graph.nodes.filter((n) => !selected.has(n.id)),
-          { width: 400, height: 420 },
-        )
-      : {
-          x: Math.min(...members.map((node) => node.position.x)),
-          y: Math.min(...members.map((node) => node.position.y)),
-        });
   const bound = new Set(
     graph.edges
       .filter((edge) => selected.has(edge.source) && selected.has(edge.target))
@@ -1073,22 +1061,38 @@ export function groupVisualStages(
       : {}),
   };
   const definition = normalizeBlockDefinitionV2({ ...base, contentHash: blockDefinitionContentHashV2(base) });
+  // Connected starters keep their initial sizes through Arrange. Reserve
+  // space for Generate's open controls and fixed header/status/disclosure
+  // strips, plus both socket columns even when implementation ports open.
+  const size = old?.presentation.size ?? {
+    width: 400,
+    height:
+      kind === 'inputs'
+        ? members.length === 1 &&
+          operationAuthoring(members[0]!)?.operation.nodeType === 'text_encoder' &&
+          workflowTaskCategory(operationAuthoring(members[0]!)?.operation.task ?? '') === 'Image'
+          ? 400
+          : 540
+        : kind === 'generate'
+          ? 420 + 24 * Math.max(inputs.length, outputs.length)
+          : 420,
+  };
+  const position =
+    previous?.position ??
+    (preservePosition
+      ? collisionFreeInsertPosition(
+          firstStage.position,
+          graph.nodes.filter((n) => !selected.has(n.id)),
+          size,
+        )
+      : {
+          x: Math.min(...members.map((node) => node.position.x)),
+          y: Math.min(...members.map((node) => node.position.y)),
+        });
   let instance = createBlockInstanceV2(definition, {
     instanceId: rootId,
     position,
-    // Compact new text-only image encoders; preserve every existing/user size.
-    // The renderer measures controls and grows safely when a route needs more.
-    size: old?.presentation.size ?? {
-      width: 400,
-      height:
-        kind === 'inputs'
-          ? members.length === 1 &&
-            operationAuthoring(members[0]!)?.operation.nodeType === 'text_encoder' &&
-            workflowTaskCategory(operationAuthoring(members[0]!)?.operation.task ?? '') === 'Image'
-            ? 400
-            : 540
-          : 420,
-    },
+    size,
     internalLayout: Object.fromEntries(
       members.map((node, index) => [
         remap(node.id),

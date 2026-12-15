@@ -1,0 +1,470 @@
+import type { StageMatch } from './visualNodeCatalog';
+import { stageActionHelp } from '../workflow/stageActionHelp.ts';
+
+export type GuideTopic = {
+  group: string;
+  title: string;
+  summary: string;
+  steps: [heading: string, detail: string][];
+  tip?: string;
+  path?: string[];
+  terms?: string[];
+  actionAliases?: string[][];
+  matchedAction?: string;
+};
+
+export const guideTopics: GuideTopic[] = [
+  {
+    group: 'Start here',
+    title: 'Your first workflow',
+    summary:
+      'Resize a picture and inspect the result. All you need is a local image and a connected backend. This exercise uses no model weights.',
+    path: ['Media Input', 'Process Image', 'Preview'],
+    steps: [
+      [
+        'Open an empty canvas',
+        'Choose Empty workflow in Workflows. If you already have a project open, choose New first to keep it in its own tab.',
+      ],
+      [
+        'Add a picture',
+        'Open the Node library on the left. Search for Load Image and click Media Input. Choose a picture you own and wait for its thumbnail.',
+      ],
+      [
+        'Resize it',
+        'Search for Resize in the Node library. Check the action below Process Image before adding it. Drag a wire from the Image output on Media Input to the image input on Process Image. Choose a smaller size.',
+      ],
+      [
+        'See the result',
+        'Drag the resized output to blank canvas space and choose Preview Image from the compatible choices. Choose Run once. Check the picture on Preview and compare it with the source.',
+      ],
+      [
+        'Keep your work',
+        'Use Save to name the workflow. Reopen it from the Workflow library under My workflows. For an image file, connect the resized output to Export with Save Image and run again.',
+      ],
+    ],
+    tip: 'If the wire will not connect, check the socket labels. An image, an image file and a model’s encoded image can have different types.',
+  },
+  {
+    group: 'Start here',
+    title: 'Set up models and packages',
+    summary:
+      'Use the checklist for the workflow you plan to run. Opening a template or reviewing requirements installs nothing.',
+    path: ['Workspace', 'Setup', 'Workflow setup checklist'],
+    steps: [
+      [
+        'Check the environment',
+        'Open Setup in the right workspace. Choose Whole workflow or a particular stage. A verified base already includes Diffusers, Transformers and PEFT with the normal locked backend install. The client uses npm. Repair an incomplete base in the backend environment for your device.',
+      ],
+      [
+        'Review model files',
+        'Under Model artifacts, check the model name and exact revision. Review the license and download size before installing. Some repositories require access from the model owner and a Hugging Face account. Keep credentials out of prompts and workflow files.',
+      ],
+      [
+        'Check optional features',
+        'Extra feature packages lists any optional runtime the selected task needs. Install and activate only the required package. Finish other runs and save your work before a worker restart. Refresh the checklist after reconnection.',
+      ],
+      [
+        'Prepare for offline work',
+        'Read System prerequisites for device and media tools. Complete the downloads ahead of time, including any secondary adapters or encoders. Test one local input while connected. Web imports still need the network.',
+      ],
+      [
+        'Check storage',
+        'In Models, open Local files and choose Check storage. Review partial downloads and dependencies before removing files. Other saved workflows may use a checkpoint even if its use is absent from recent results.',
+      ],
+    ],
+    terms: ['uv', 'npm ci', 'install', 'dependencies', 'Hub', 'repair', 'disk space'],
+  },
+  {
+    group: 'Start here',
+    title: 'Memory and run modes',
+    summary:
+      'The memory button chooses where a workflow runs. The arrow beside Run controls when it runs. Both have an Auto option.',
+    steps: [
+      [
+        'Start with automatic memory',
+        'Choose Auto on the memory button. Open Workflow resources to check the connected models, available memory and any blockers. A model can be installed and still need a different device or more space in memory.',
+      ],
+      [
+        'Choose the right device',
+        'Apple Silicon uses Metal (MPS) and shares memory with the CPU. NVIDIA uses CUDA. Supported AMD Linux setups use ROCm. Some Intel devices offer XPU. Device availability varies by task, precision and installed packages. Check the actual worker in Setup.',
+      ],
+      [
+        'Use Custom for explicit settings',
+        'Custom keeps the choices on each node. Inspect Model Setup for device, precision and supported offload choices. On Metal use resident weights. CPU and disk offload hooks are unavailable there. Extra disk capacity cannot increase unified memory.',
+      ],
+      [
+        'Run once or repeat',
+        'Choose Run for a single submission. Queue adds a snapshot if the worker is busy. In the Run mode menu, Auto repeats after parameter edits and Loop repeats continuously. Use Stop to end repeated work and check Queue before starting again.',
+      ],
+    ],
+    tip: 'On a 16 GiB Apple Silicon Mac, try Unconditional image with google/ddpm-cifar10-32. It generates a small 32 × 32 picture without a prompt. SDXL Auto requires at least 32 GiB of unified memory and enough free working space.',
+    terms: ['hardware', 'GPU', 'VRAM', 'RAM', 'CPU', 'Mac mini', 'Expert', 'Automatic', 'OOM'],
+  },
+  {
+    group: 'Create',
+    title: 'Prompts, images and templates',
+    summary: 'Start with a connected workflow, change one setting and compare results.',
+    path: ['New', 'Workflows', 'Text to image'],
+    steps: [
+      [
+        'Choose a starting point',
+        'Select Text to image, or choose Browse templates to see saved recipes. Search by task or model. A preview shows a previous result. Check Setup before assuming it will run on your machine.',
+      ],
+      [
+        'Pick a compatible model',
+        'Use Model Setup to check the selected model and task. Keep the starting size and step count for the first run. Changing models may change the available inputs. Review the proposed changes before applying them.',
+      ],
+      [
+        'Write a concrete prompt',
+        'Try “A green ceramic cup on a wooden table, window light from the left, photographed from above.” Describe the subject, composition and lighting. Add a negative prompt only where the model supports it.',
+      ],
+      [
+        'Make a controlled comparison',
+        'Keep the seed fixed and change one part of the prompt. Compare completed outputs in Gallery. Steps affect sampling time and guidance changes how strongly the model follows the prompt. The useful ranges differ between models.',
+      ],
+    ],
+    tip: 'For a new look based on a source, try Image to image and describe the finished scene. For a specific instruction such as “replace the mug with a vase”, choose Image edit.',
+    terms: ['text to image', 'seed', 'guidance', 'strength', 'generate', 'starter', 'example'],
+  },
+  {
+    group: 'Create',
+    title: 'Select and edit part of a picture',
+    summary: 'Paint a mask, follow an object or describe it by name. Review the selection before changing pixels.',
+    path: ['Media Input', 'Edit image and guides', 'Select a region'],
+    steps: [
+      [
+        'Choose the selection tool',
+        'Use Magic Select for a patch of similar colour or a clear edge. Adjust tolerance and check the boundary. For a whole object, choose Smart Object. It runs locally on the CPU and may ask for separate model files.',
+      ],
+      [
+        'Refine the outline',
+        'Click inside the subject or use Find by name with a short phrase. Choose Find object. Mark mistakes with Exclude point. Select Use selection to accept the proposal, or Discard to keep the previous mask.',
+      ],
+      [
+        'Decide what may change',
+        'Add combines regions, Subtract removes pixels and Replace starts again. Edit mask uses white for editable areas and black for protected pixels. Protect selection reverses the intended edit. Use a brush to clean up small details.',
+      ],
+      [
+        'Make the edit',
+        'Choose Edit with a model and review the new workflow. For inpainting, connect the original image to Source and the mask to Mask. Describe what should fill the region, run and inspect the edges. Use PNG for an exact copy of protected pixels.',
+      ],
+    ],
+    tip: 'To give objects different instructions, use Region prompts. Each pass takes the previous result. Later overlapping edits can replace earlier ones. Keep a copy of the source workflow to revise the shapes.',
+    terms: ['masking', 'Magic Select', 'remove object', 'background', 'inpaint', 'color', 'subject'],
+  },
+  {
+    group: 'Create',
+    title: 'Guides, references and outpainting',
+    summary:
+      'Choose the input that tells the model what to keep. Matching a socket type alone does not establish model compatibility.',
+    steps: [
+      [
+        'Follow an outline or pose',
+        'Open Edit image and guides on Media Input. Create a Structure guide, or use Control Map for an edge map. Connect it to the Control input of a compatible Image conditioning workflow. Match the guide type to the control model.',
+      ],
+      [
+        'Use more than one image',
+        'Choose Edit with image references. Add the main subject and reference images in the requested order. Refer to each image by position in the prompt. Check the model’s input limits before adding more.',
+      ],
+      [
+        'Guide appearance with an adapter',
+        'For a supported IP-Adapter workflow, connect the reference to the image encoder. Verify the adapter and model pair in Setup. Start with a single reference and adjust scale in small increments.',
+      ],
+      [
+        'Extend a picture',
+        'Choose Outpaint, load the source and set the new margins. Inspect the enlarged canvas and mask. Describe what continues into each border. Review every edge for empty areas, seams and changes to the original.',
+      ],
+    ],
+    tip: 'A control guide suggests structure. A mask defines a region. For strict preservation, check the final composite against the source.',
+    terms: ['ControlNet', 'canny', 'edges', 'depth', 'sketch', 'pose', 'canvas expansion'],
+  },
+  {
+    group: 'Create',
+    title: 'Make and edit video',
+    summary: 'Plan a short shot first. Check motion and timing before spending time on a longer render.',
+    steps: [
+      [
+        'Choose the starting media',
+        'Choose Text to video for a written scene or Image to video for an opening picture. For two anchors, use Video from first and last frames and connect each image to the named input. Describe movement and camera direction.',
+      ],
+      [
+        'Edit on the timeline',
+        'Open Edit clip on a video source. Set the range and preview a frame inside it. Apply saves the edit to the node. Cancel leaves the last applied version intact. Use Process Video for a separate trim, reversal or frame extraction.',
+      ],
+      [
+        'Track a moving subject',
+        'Choose Track a region, pause on a clear frame and mark the object. Review the outline before accepting. Enable Follow motion, choose a direction and preview. Correct drift after obstructions or cuts. Connect the mask clip to a compatible editing workflow.',
+      ],
+      [
+        'Assemble and deliver',
+        'Use Storyboard to prepare shots. Connect completed clips in order with Assemble Clips. Check frame rate, transition length and the final audio track. For a file with sound choose Export Video with Audio. Play the first and last few seconds.',
+      ],
+    ],
+    tip: 'A motion guide is a set of instructions for a compatible consumer. Previewing it shows the intended path. Inspect the rendered clip separately.',
+    terms: ['tracking', 'fps', 'animation', 'keyframes', 'MP4', 'camera', 'masks'],
+  },
+  {
+    group: 'Create',
+    title: 'Audio, music and transcription',
+    summary: 'Prepare sound, generate a variation or turn speech into text. Preview the source and result separately.',
+    steps: [
+      [
+        'Prepare a recording',
+        'Use Load Audio in Media Input. Open Edit audio, audition the range, trim it and apply. If you record through the browser, allow microphone access only for the recording session.',
+      ],
+      [
+        'Mix or match sound',
+        'Choose Process Audio for trim, loudness or mixing. Check the timeline offset, duration and level of each layer. Preview the combined sound and listen for clipping at the loudest point.',
+      ],
+      [
+        'Generate or continue',
+        'Choose a text-to-audio workflow for a new sound or an audio continuation for an existing clip. Describe instruments, mood and pace. For repainting, verify the chosen time range and listen across both boundaries.',
+      ],
+      [
+        'Transcribe speech',
+        'Search for Transcribe Audio. Connect a supported speech recognition model and the recording. Check the language and any available timestamp settings. Review names and timings in Data Viewer before exporting the text.',
+      ],
+    ],
+    tip: 'For a reusable file, connect Export Audio to the finished sound. Check the saved duration, channels and sample rate in a player.',
+    terms: ['speech to text', 'WAV', 'soundtrack', 'song', 'record', 'microphone'],
+  },
+  {
+    group: 'Create',
+    title: 'Text, data, depth and 3D',
+    summary: 'Use the same canvas for non-image results and intermediate data.',
+    steps: [
+      [
+        'Write or describe',
+        'For a language model choose Generate Text. For a caption, choose a model that accepts an image or video as well as a question. Inspect the returned text with Data Viewer before reusing it as a prompt.',
+      ],
+      [
+        'Build a small data flow',
+        'Add Text Value, connect it to Process Text/Data and choose the operation. Use Items to List for several inputs. Split an ordered collection into smaller batches when you need to work through it in groups.',
+      ],
+      [
+        'Measure depth',
+        'Connect an image to a compatible Predict Map workflow. A grayscale preview shows near and far areas. Use the numerical depth output where available for measurements and check which units the selected model provides.',
+      ],
+      [
+        'Inspect a 3D subject',
+        'Choose a text or image to 3D workflow that your backend offers. Preview several angles in the rendered turntable. Check which files the workflow exports before expecting an editable mesh.',
+      ],
+    ],
+    terms: ['caption', 'JSON', 'LLM', 'analysis', 'tensor', 'Shap-E'],
+  },
+  {
+    group: 'Workflow tools',
+    title: 'Nodes, wires and Blocks',
+    summary:
+      'A node does one job. Wires carry values between sockets. A Block groups reusable steps behind a set of inputs and outputs.',
+    steps: [
+      [
+        'Find an action',
+        'Open the Node library and search for a job such as Resize. When a stage offers several actions, use its arrow to choose one before adding it. Click to insert or drag the card to a position. Open Help on the card to check the input roles.',
+      ],
+      [
+        'Make a connection',
+        'Drag between an output and a matching input, or release on blank canvas to find compatible nodes. The wire supplies the effective value. Disconnect to use a saved local value where the field supports one.',
+      ],
+      [
+        'Inspect a group',
+        'Expand a Block to see its stages. Dragging repositions a node. Hold Ctrl on Windows or Linux, or Command on Mac, while dragging to move it into or out of a Block. Check the resulting wires and Undo if the change is unintended.',
+      ],
+      [
+        'Reuse a composition',
+        'Select related nodes and create a Block. Review its public inputs and outputs in Configure Interface. Save a reusable copy and insert it from Saved Blocks. Run Block also needs connected upstream inputs, including sources outside the Block.',
+      ],
+    ],
+    tip: 'Inspect node shows parameters, interface and implementation. For specialist tools use Show task stages, search by action or browse the implementation list.',
+    terms: ['connections', 'ports', 'sockets', 'drag and drop', 'nest', 'group'],
+  },
+  {
+    group: 'Workflow tools',
+    title: 'Adapters and runtime settings',
+    summary: 'Use a small, repeatable test to compare changes to model behaviour and resource use.',
+    steps: [
+      [
+        'Try one LoRA',
+        'Check the base model and adapter revision. Add the compatible adapter, choose its scale and connect it to the model route. Keep the input, prompt and seed fixed. Compare a run with and without the adapter.',
+      ],
+      [
+        'Combine styles',
+        'Use Adapter Stack for compatible weights. Check the order, adapter names and each scale. Inspect the active mix before changing it. Saving a workflow keeps references to the weights, so keep the files available.',
+      ],
+      [
+        'Check attention',
+        'Open Model Setup, Runtime settings, Attention. Start with Automatic. Check this device tests a small operation in the worker. Verify on next run checks what a real denoiser uses. Read Run details after fresh sampling.',
+      ],
+      [
+        'Evaluate quantization',
+        'Reduced precision can lower memory use. Verify the exact checkpoint format, device and package before trying it. A dense model download alone does not install a quantized runtime. Compare image quality and measured memory after a real run.',
+      ],
+    ],
+    tip: 'A result reused from cache describes its original sampling run. Compare elapsed time only for runs with matching inputs, precision and model placement.',
+    terms: ['LoRA', 'attention', 'FlashAttention', 'scheduler', 'GGUF', 'NF4', 'FP8', 'offload'],
+  },
+  {
+    group: 'Workflow tools',
+    title: 'Save, restore and export',
+    summary: 'Save a workflow to keep editing. Export media to send someone a finished result.',
+    steps: [
+      [
+        'Keep a named copy',
+        'Use Save to write to My workflows. Choose Save as before making a variation. Open the Workflow library to return to a saved file. Browser tabs can be lost if you clear site storage.',
+      ],
+      [
+        'Find a result',
+        'Open a completed run from Queue or Session activity. Open Gallery for saved outputs. Use Result details to inspect settings and Restore workflow to reopen a result that has a workflow snapshot.',
+      ],
+      [
+        'Deliver the file',
+        'Use the Download menu in Gallery for an available file. To choose a format in the graph, connect a matching Export stage, configure it and run. Check the delivered media outside the preview.',
+      ],
+      [
+        'Move a project',
+        'Top-bar Export offers Workflow package and Latest output package. Review prompts, paths and media references before sharing. On the other computer, import the package, reconnect missing inputs and check Setup for model revisions and dependencies.',
+      ],
+    ],
+    tip: 'A workflow package can still depend on local files, approved code and model weights. Test a copy before removing the originals.',
+    terms: ['backup', 'JSON', 'history', 'reopen', 'sharing', 'privacy', 'service package'],
+  },
+  {
+    group: 'Workflow tools',
+    title: 'Create a custom node',
+    summary:
+      'Start with a small example and a disposable workflow. Python code runs with the permissions of the backend account.',
+    path: ['Node library', '+ Custom', 'Create'],
+    steps: [
+      [
+        'Create or import',
+        'Choose a starter such as Prompt Style. For existing code, open Import and review the file or repository. Check the selected backend, dependencies and source before enabling anything.',
+      ],
+      [
+        'Read the interface',
+        'Check every input and output name in the preview. Supply example values for the required ports. A preview or imported workflow alone cannot approve Python.',
+      ],
+      [
+        'Test with care',
+        'Enable and test executes the reviewed code through the queue. Inspect the sample output or the failing field. Correct the draft and review it again before testing. Connect the successful node and save the workflow.',
+      ],
+      [
+        'Update safely',
+        'Use Manage to check affected workflows before Reload. A changed port can block reload. Restore a compatible version, or migrate the connected workflows deliberately. Disable unused code and review changes separately on each backend.',
+      ],
+    ],
+    tip: 'Treat a test as real code execution. Do not enable unfamiliar source just to make a shared workflow run.',
+    terms: ['extension', 'plugin', 'developer', 'Git', 'trusted code', 'reload'],
+  },
+  {
+    group: 'Reference',
+    title: 'Keyboard and navigation',
+    summary:
+      'Use Command instead of Ctrl on macOS. For workflow shortcuts, close dialogs and move focus out of text fields first.',
+    steps: [
+      [
+        'Ctrl+K',
+        'Open the command palette. Type a command, use the arrow keys and press Enter. Search for help to return to this guide. Escape closes the dialog.',
+      ],
+      ['Ctrl+S and Ctrl+Shift+S', 'Save the active workflow or open Save as. Use the Save menu for a JSON copy.'],
+      ['Ctrl+Z and Ctrl+Shift+Z', 'Undo and redo edits on the canvas. Delete or Backspace removes the selected item.'],
+      ['Alt+Shift+Left or Right', 'With a workflow tab focused, move it one position. On Mac use Option for Alt.'],
+      [
+        'Tab and Shift+Tab',
+        'Move focus through controls. Use Jump to workflow canvas at the start of the page. On a desktop, focus a side panel separator and use Left or Right to resize it.',
+      ],
+    ],
+    tip: 'On narrow screens choose More toolbar actions for file and memory controls. Open a library or the workspace one at a time to keep room for the canvas.',
+    terms: ['shortcuts', 'accessibility', 'small screen', 'hotkeys', 'command palette', 'mobile'],
+  },
+  {
+    group: 'Reference',
+    title: 'Troubleshooting',
+    summary: 'Find the first blocker and check the affected task before changing settings or trying again.',
+    steps: [
+      [
+        'Disconnected or no workflows',
+        'Check that the local backend is running and open the address printed by the launcher. Reconnect and refresh capabilities. If a job was running, check Queue and its task history before resubmitting.',
+      ],
+      [
+        'Run is blocked',
+        'Open the issue in Studio. Check required inputs, disabled stages and model choices. Review each proposed Fix and apply only changes you intend. Open Setup to inspect model files and runtime requirements for this exact workflow.',
+      ],
+      [
+        'Out of memory',
+        'Check Workflow resources. Save a copy before reducing size, frame count or batch size. Try a smaller supported model if the device falls below the required memory tier. Disk space and free GPU memory are separate limits.',
+      ],
+      [
+        'A run stopped or failed',
+        'Open the task in Queue and read the reported stage and error. Wait for cancellation or recovery to finish. Confirm the worker is ready and there is no pending copy before retrying. Earlier results remain in Gallery.',
+      ],
+      [
+        'Blank or unexpected image',
+        'Check that Preview receives the final result and inspect the saved file. Verify the mask, source and decoder. If a half-precision run on Metal produces black pixels, try a supported float32 configuration with enough memory.',
+      ],
+    ],
+    tip: 'For a support request, include the task, device, relevant settings and exact error. Remove tokens, personal paths, prompts and private media from logs and screenshots.',
+    terms: ['error', 'crash', 'reconnect', 'black image', 'empty', 'issues', 'missing', 'failure', 'OOM', 'cancel'],
+  },
+];
+
+export function stageTopics(matches: StageMatch[]): GuideTopic[] {
+  return matches.map(({ stage, choices }) => ({
+    group: 'Node reference',
+    title: stage.label,
+    summary: stage.summary,
+    steps: choices.map(({ mode, definition }) => [
+      mode.label,
+      stageActionHelp(mode.node, mode.settings?.operation) || definition.description?.trim() || stage.summary,
+    ]),
+    actionAliases: choices.map(({ mode }) => mode.terms ?? []),
+    tip: 'Search for the action in the Node library. Check the selected model, the named sockets and Setup before running. Available actions depend on the task and connections.',
+  }));
+}
+
+function searchable(text: string) {
+  return text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+export function matchingTopics(topics: GuideTopic[], query: string): GuideTopic[] {
+  const search = searchable(query);
+  if (!search) return topics;
+  const words = search.split(' ');
+  const matches = (text: string) => words.every((word) => text.includes(word));
+  const results: { topic: GuideTopic; rank: number }[] = [];
+  for (const topic of topics) {
+    const title = searchable(topic.title);
+    const actions = topic.actionAliases?.map((aliases, i) => [topic.steps[i]?.[0] ?? '', ...aliases].map(searchable));
+    const exact = actions?.findIndex((names) => names.includes(search)) ?? -1;
+    const action = exact >= 0 ? exact : (actions?.findIndex((names) => matches(names.join(' '))) ?? -1);
+    if (matches(title)) {
+      results.push({ topic, rank: title === search ? 0 : 2 });
+    } else if (action >= 0) {
+      // Keep the other operations discoverable, but put the requested one at
+      // the top of the page even when its library alias was used to find it.
+      const steps = [...topic.steps];
+      steps.unshift(...steps.splice(action, 1));
+      results.push({ topic: { ...topic, steps, matchedAction: steps[0]?.[0] }, rank: exact >= 0 ? 1 : 3 });
+    } else if (
+      matches(
+        searchable(
+          [
+            title,
+            topic.summary,
+            ...topic.steps.flat(),
+            topic.tip,
+            ...(topic.path ?? []),
+            ...(topic.terms ?? []),
+            ...(actions?.flat() ?? []),
+          ].join(' '),
+        ),
+      )
+    ) {
+      results.push({ topic, rank: 4 });
+    }
+  }
+  return results.sort((a, b) => a.rank - b.rank).map(({ topic }) => topic);
+}

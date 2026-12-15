@@ -33,7 +33,13 @@ import {
 } from 'react';
 
 import { cx } from '../utils/classNames';
-import { visibleModiffComboboxOptions } from './comboboxOptions';
+import {
+  groupedChoices,
+  optionText,
+  selectableChange,
+  virtualChoices,
+  visibleModiffComboboxOptions,
+} from './comboboxOptions';
 import { controlHeightClasses, controlMinHeightClasses, type ModiffControlSize } from './controlStyles';
 import { ModiffFieldControlContext, useModiffFieldControl } from './fieldContext';
 import { ModiffTooltip } from './overlays';
@@ -387,6 +393,32 @@ export const ModiffTextarea = forwardRef<HTMLTextAreaElement, ModiffTextareaProp
   );
 });
 
+// A canvas zoom can make the trigger much narrower than the option text.
+// Keep compact triggers, but allow the portalled menu to show each full value.
+const choiceMenu =
+  'max-h-72 [--anchor-max-height:18rem] overscroll-contain nowheel min-w-[min(18rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] overflow-auto rounded-modiff-panel border border-modiff-border-subtle bg-modiff-surface p-1 font-sans text-modiff-text shadow-modiff-node outline-none';
+const selectMenu =
+  'w-[var(--button-width)] text-sm transition duration-100 ease-out data-[closed]:pointer-events-none data-[closed]:scale-95 data-[closed]:opacity-0';
+const choiceLabel = 'min-w-0 flex-1 wrap-anywhere whitespace-normal';
+
+// In virtual mode Headless UI owns the row renderer even with zero rows.
+// Keep the empty message in the panel and out of the selectable collection.
+const ChoicePanel = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement> & { emptyMessage?: string }>(
+  function ChoicePanel({ emptyMessage, children, ...props }, ref) {
+    return (
+      <div {...props} ref={ref}>
+        {emptyMessage ? (
+          <div role="status" className="px-2 py-2 text-modiff-metadata text-modiff-subtle-text">
+            {emptyMessage}
+          </div>
+        ) : (
+          children
+        )}
+      </div>
+    );
+  },
+);
+
 export type ModiffComboboxOption = {
   disabled?: boolean;
   label: string;
@@ -422,7 +454,7 @@ export type ModiffComboboxProps = {
 
 export function ModiffCombobox({
   openOnFocus = false,
-  wrapOptions = false,
+  wrapOptions = true,
   'aria-describedby': ariaDescribedBy,
   'aria-errormessage': ariaErrorMessage,
   'aria-label': ariaLabel,
@@ -460,6 +492,22 @@ export function ModiffCombobox({
   const selectedValues = multiple ? (Array.isArray(value) ? value : []) : typeof value === 'string' ? [value] : [];
   const [editingQuery, setEditingQuery] = useState(false);
   const visibleOptions = visibleModiffComboboxOptions(options, query, selectedValues, multiple, editingQuery);
+  const virtual = virtualChoices(options, visibleOptions);
+  const renderOption = (option: ModiffComboboxOption) => (
+    <ComboboxOption
+      key={option.value}
+      value={option.value}
+      disabled={option.disabled}
+      className="group flex w-full min-h-8 cursor-default select-none items-center gap-2 rounded-modiff-compact px-2 py-1.5 text-left text-modiff-text outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 data-[focus]:bg-modiff-selected-surface data-[focus]:text-hf-yellow"
+    >
+      <span className="grid size-4 shrink-0 place-items-center text-hf-yellow">
+        <Check size={13} className="invisible group-data-[selected]:visible" aria-hidden="true" />
+      </span>
+      <span title={option.label} className={wrapOptions ? choiceLabel : 'min-w-0 flex-1 truncate'}>
+        {option.label}
+      </span>
+    </ComboboxOption>
+  );
 
   const content = (
     <div className={cx('relative min-w-0 flex-1', className)}>
@@ -536,33 +584,21 @@ export function ModiffCombobox({
         </ModiffTooltip>
       </div>
       <ComboboxOptions
+        as={ChoicePanel}
+        emptyMessage={visibleOptions.length === 0 ? emptyMessage : undefined}
         anchor="bottom start"
         portal
         modal={false}
-        className="z-[100] max-h-72 [--anchor-max-height:18rem] overscroll-contain nowheel w-[var(--input-width)] min-w-40 overflow-auto rounded-modiff-panel border border-modiff-border-subtle bg-modiff-surface p-1 font-sans text-modiff-control text-modiff-text shadow-modiff-node outline-none empty:invisible"
-      >
-        {visibleOptions.length === 0 ? (
-          <div className="px-2 py-2 text-modiff-metadata text-modiff-subtle-text">{emptyMessage}</div>
-        ) : (
-          visibleOptions.map((option) => (
-            <ComboboxOption
-              key={option.value}
-              value={option.value}
-              disabled={option.disabled}
-              className="group flex min-h-8 cursor-default select-none items-center gap-2 rounded-modiff-compact px-2 py-1.5 text-left text-modiff-text outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 data-[focus]:bg-modiff-selected-surface data-[focus]:text-hf-yellow"
-            >
-              <span className="grid size-4 shrink-0 place-items-center text-hf-yellow">
-                <Check size={13} className="invisible group-data-[selected]:visible" aria-hidden="true" />
-              </span>
-              <span
-                title={option.label}
-                className={cx('min-w-0 flex-1', wrapOptions ? 'break-words whitespace-normal' : 'truncate')}
-              >
-                {option.label}
-              </span>
-            </ComboboxOption>
-          ))
+        className={cx(
+          choiceMenu,
+          // Give the virtualizer a stable viewport during its first row measurement.
+          virtual && visibleOptions.length >= 16 && 'h-72',
+          'z-[100] w-[var(--input-width)] text-modiff-control empty:invisible',
         )}
+      >
+        {virtual
+          ? ({ option }: { option: string }) => renderOption(virtual.row(option))
+          : visibleOptions.map(renderOption)}
       </ComboboxOptions>
     </div>
   );
@@ -571,9 +607,11 @@ export function ModiffCombobox({
     return (
       <Combobox
         immediate={openOnFocus}
+        virtual={virtual?.config}
         multiple
         value={[...selectedValues]}
         onChange={(nextValue) => {
+          if (!selectableChange(visibleOptions, selectedValues, nextValue)) return;
           setEditingQuery(false);
           if (!field.readOnly) onValueChange(nextValue);
         }}
@@ -587,8 +625,10 @@ export function ModiffCombobox({
   return (
     <Combobox
       immediate={openOnFocus}
+      virtual={virtual?.config}
       value={selectedValues[0] ?? null}
       onChange={(nextValue) => {
+        if (nextValue !== null && !selectableChange(visibleOptions, selectedValues, nextValue)) return;
         setEditingQuery(false);
         if (!field.readOnly) onValueChange(nextValue);
       }}
@@ -601,6 +641,7 @@ export function ModiffCombobox({
 
 export type ModiffSelectOption = {
   disabled?: boolean;
+  disabledReason?: string;
   group?: string;
   label: ReactNode;
   value: string;
@@ -655,7 +696,7 @@ export function ModiffSelect({
   readOnly,
   required,
   size = 'dense',
-  title,
+  title: suppliedTitle,
   value,
 }: ModiffSelectProps) {
   const generatedId = useId();
@@ -670,27 +711,21 @@ export function ModiffSelect({
   });
   const buttonId = field.id ?? generatedId;
   const selectedOption = options.find((option) => option.value === value);
-  const optionGroups = options.reduce<Array<{ group?: string; options: ModiffSelectOption[] }>>((groups, option) => {
-    const current = groups[groups.length - 1];
-    if (!current || current.group !== option.group) {
-      groups.push({ group: option.group, options: [option] });
-    } else {
-      current.options.push(option);
-    }
-    return groups;
-  }, []);
+  const title = suppliedTitle ?? optionText(selectedOption?.label ?? placeholder);
+  const optionGroups = groupedChoices(options);
 
   const renderOption = (option: ModiffSelectOption) => (
     <ListboxOption
       key={option.value}
       value={option.value}
       disabled={option.disabled}
+      aria-description={option.disabledReason}
       className="group flex min-h-8 cursor-default select-none items-center gap-2 rounded-modiff-compact px-2 py-1.5 text-left text-modiff-text outline-none data-[active]:bg-modiff-surface-pressed data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 data-[focus]:bg-modiff-selected-surface data-[focus]:text-hf-yellow"
     >
       <span className="grid size-4 shrink-0 place-items-center text-hf-yellow">
         <Check size={14} className="invisible group-data-[selected]:visible" aria-hidden="true" />
       </span>
-      <span className="min-w-0 flex-1 truncate">{option.label}</span>
+      <span className={choiceLabel}>{option.label}</span>
     </ListboxOption>
   );
   const selectButtonClassName = cx(
@@ -794,11 +829,7 @@ export function ModiffSelect({
           portal
           modal={false}
           transition
-          className={cx(
-            'max-h-72 [--anchor-max-height:18rem] overscroll-contain nowheel w-[var(--button-width)] min-w-32 overflow-auto rounded-modiff-panel border border-modiff-border-subtle bg-modiff-surface p-1 font-sans text-sm text-modiff-text shadow-modiff-node outline-none transition duration-100 ease-out data-[closed]:pointer-events-none data-[closed]:scale-95 data-[closed]:opacity-0',
-            layer === 'popover' ? 'z-[120]' : 'z-[100]',
-            optionsClassName,
-          )}
+          className={cx(choiceMenu, selectMenu, layer === 'popover' ? 'z-[120]' : 'z-[100]', optionsClassName)}
         >
           {optionGroups.map((group, groupIndex) => {
             if (!group.group) return group.options.map(renderOption);
@@ -849,7 +880,7 @@ export function ModiffMultiSelect({
   renderValue,
   required,
   size = 'dense',
-  title,
+  title: suppliedTitle,
   value,
 }: ModiffMultiSelectProps) {
   const generatedId = useId();
@@ -864,27 +895,25 @@ export function ModiffMultiSelect({
   });
   const buttonId = field.id ?? generatedId;
   const selectedOptions = options.filter((option) => value.includes(option.value));
-  const optionGroups = options.reduce<Array<{ group?: string; options: ModiffSelectOption[] }>>((groups, option) => {
-    const current = groups[groups.length - 1];
-    if (!current || current.group !== option.group) {
-      groups.push({ group: option.group, options: [option] });
-    } else {
-      current.options.push(option);
-    }
-    return groups;
-  }, []);
+  const title =
+    suppliedTitle ??
+    (selectedOptions.length
+      ? selectedOptions.map((option) => optionText(option.label)).join(', ')
+      : optionText(placeholder));
+  const optionGroups = groupedChoices(options);
 
   const renderOption = (option: ModiffSelectOption) => (
     <ListboxOption
       key={option.value}
       value={option.value}
       disabled={option.disabled}
+      aria-description={option.disabledReason}
       className="group flex min-h-8 cursor-default select-none items-center gap-2 rounded-modiff-compact px-2 py-1.5 text-left text-modiff-text outline-none data-[active]:bg-modiff-surface-pressed data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 data-[focus]:bg-modiff-selected-surface data-[focus]:text-hf-yellow"
     >
       <span className="grid size-4 shrink-0 place-items-center rounded-[3px] border border-modiff-border-subtle bg-modiff-bg text-modiff-on-accent group-data-[selected]:border-hf-yellow group-data-[selected]:bg-hf-yellow">
         <Check size={12} className="invisible group-data-[selected]:visible" aria-hidden="true" />
       </span>
-      <span className="min-w-0 flex-1 truncate">{option.label}</span>
+      <span className={choiceLabel}>{option.label}</span>
     </ListboxOption>
   );
   const multiSelectButtonClassName = cx(
@@ -986,14 +1015,11 @@ export function ModiffMultiSelect({
           </ListboxButton>
         )}
         <ListboxOptions
-          anchor="bottom end"
+          anchor="bottom start"
           portal
           modal={false}
           transition
-          className={cx(
-            'z-[100] max-h-72 [--anchor-max-height:18rem] overscroll-contain nowheel min-w-[var(--button-width)] overflow-auto rounded-modiff-panel border border-modiff-border-subtle bg-modiff-surface p-1 font-sans text-sm text-modiff-text shadow-modiff-node outline-none transition duration-100 ease-out data-[closed]:scale-95 data-[closed]:opacity-0',
-            optionsClassName,
-          )}
+          className={cx(choiceMenu, selectMenu, layer === 'popover' ? 'z-[120]' : 'z-[100]', optionsClassName)}
         >
           {optionGroups.map((group, groupIndex) => {
             if (!group.group) return group.options.map(renderOption);

@@ -5,7 +5,13 @@ BACKEND_PATH="${MODIFF_BACKEND_DIR:-}"
 BACKEND_PORT=8088
 FRONTEND_PORT=5173
 HOST="${MODIFF_DEV_HOST:-}"
-BACKEND_WAIT_SECONDS=25
+# Cold imports of signed native libraries and registry discovery can take
+# longer on Apple Silicon, particularly just after creating the environment.
+DEFAULT_BACKEND_WAIT=25
+if [[ "$(uname -s)" == Darwin ]]; then
+  DEFAULT_BACKEND_WAIT=90
+fi
+BACKEND_WAIT_SECONDS="$DEFAULT_BACKEND_WAIT"
 NO_BROWSER=0
 
 configure_rocm_runtime() {
@@ -28,15 +34,15 @@ configure_rocm_runtime() {
 configure_rocm_runtime
 
 print_usage() {
-  cat <<'EOF'
+  cat <<EOF
 Usage: ./run-dev.sh [options]
 
 Options:
-  --backend-path <path>      MoDiff backend checkout. Defaults to $MODIFF_BACKEND_DIR, ../MoDiff, then ../modiff.
+  --backend-path <path>      MoDiff backend checkout. Defaults to \$MODIFF_BACKEND_DIR, ../MoDiff, then ../modiff.
   --backend-port <port>      Backend port. Default: 8088.
   --frontend-port <port>     First frontend port to try. Default: 5173.
   --host <host>              Vite bind host. Default: 127.0.0.1.
-  --backend-wait-seconds <n> Seconds to wait for backend startup. Default: 25.
+  --backend-wait-seconds <n> Seconds to wait for backend startup. Default: $DEFAULT_BACKEND_WAIT.
   --no-browser               Do not open a browser.
   -h, --help                 Show this help.
 EOF
@@ -338,6 +344,11 @@ else
   BACKEND_READY=0
   deadline=$((SECONDS + BACKEND_WAIT_SECONDS))
   while (( SECONDS < deadline )); do
+    if ! kill -0 "$BACKEND_PID" 2>/dev/null; then
+      echo "Backend exited during startup. See $LOG_DIR/backend.log" >&2
+      tail -n 80 "$LOG_DIR/backend.log" >&2 || true
+      exit 1
+    fi
     if port_listening "$BACKEND_PORT" && (check_existing_backend_health) >/dev/null 2>&1; then
       BACKEND_READY=1
       break

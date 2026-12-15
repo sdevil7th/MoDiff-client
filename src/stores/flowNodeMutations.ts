@@ -211,8 +211,10 @@ export function setFlowNodeSize(id: string, width: number, height: number, set: 
         ? setBlockPresentationV2(owner.data.blockInstanceV2, {
             internalLayout: {
               [semanticNodeId]: {
-                x: node.position.x,
-                y: node.position.y,
+                // A projection may be displaced to clear a sibling or a
+                // header. Resizing must not persist that displacement.
+                x: previousLayout?.x ?? node.position.x,
+                y: previousLayout?.y ?? node.position.y,
                 width,
                 height,
                 // Measurements preserve an existing manual size, but never

@@ -102,8 +102,10 @@ before(async () => {
       },
     });
   }
+  // These fixtures exercise the CPU export contract. Hiding CUDA alone
+  // still lets a Mac select MPS with the saved CUDA offload policy.
   fixture = JSON.parse(
-    execFileSync(python, [path.resolve('scripts/template-operation-fixtures.py')], {
+    execFileSync(python, [path.resolve('scripts/template-operation-fixtures.py'), '--mock-cpu'], {
       cwd: backend,
       encoding: 'utf8',
       maxBuffer: 64 * 1024 ** 2,
@@ -125,7 +127,7 @@ before(async () => {
     (row) => row !== fixture.unboundVace && !fixture.nativeModularVideo.includes(row),
   );
   secondaryFixture = JSON.parse(
-    execFileSync(python, [path.resolve('scripts/template-operation-fixtures.py')], {
+    execFileSync(python, [path.resolve('scripts/template-operation-fixtures.py'), '--mock-cpu'], {
       cwd: backend,
       encoding: 'utf8',
       maxBuffer: 64 * 1024 ** 2,

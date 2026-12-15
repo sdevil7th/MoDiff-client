@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import {
   ArrowLeftRight,
+  BookOpen,
   Download,
   GalleryVerticalEnd,
   Images,
@@ -166,6 +167,15 @@ export function StudioCommandPalette({
         icon: <Settings size={15} />,
         run: onOpenSetup,
       },
+      {
+        id: 'guide',
+        label: 'Open MoDiff guide',
+        detail: 'Help, tutorials, node reference and keyboard shortcuts.',
+        icon: <BookOpen size={15} />,
+        // Let the palette restore focus before the guide claims it, even
+        // when the guide chunk is cached and can mount immediately.
+        run: () => requestAnimationFrame(() => useSettingsStore.getState().setUserGuideOpen(true)),
+      },
     ],
     [
       expertMode,
@@ -199,7 +209,14 @@ export function StudioCommandPalette({
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const modifier = event.ctrlKey || event.metaKey;
-      if (!open && modifier && event.key === 'Enter' && !isWorking && !runBlocked) {
+      if (
+        !open &&
+        modifier &&
+        event.key === 'Enter' &&
+        !isWorking &&
+        !runBlocked &&
+        !useSettingsStore.getState().userGuideOpen
+      ) {
         event.preventDefault();
         onRun();
       }

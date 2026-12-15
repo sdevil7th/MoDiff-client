@@ -403,6 +403,30 @@ test('Run Shot retains its actual model and storyboard without rendering other s
   assert.equal(JSON.parse(nodes.find((n) => n.action === 'Storyboard').params.shots_json.value)[1].seed, 715920);
 });
 
+test('duplicate shot outputs name their actual stages and retain their exact socket bindings', () => {
+  const { graph } = create('ltx_video_long_showcase');
+  const shot = graph.nodes.find((node) => node.data.label.startsWith('Shot 2 '));
+  const instance = shot.data.blockInstanceV2;
+  const before = structuredClone(instance);
+  const view = runtime.materializeBlockProjectionV2(
+    runtime.createBlockRootNodeV2(runtime.setBlockPresentationV2(instance, { expanded: true })),
+  );
+  const generate = view.nodes.find((node) => node.parentId === shot.id && node.data.label === 'Generate');
+  const outputs = Object.entries(generate.data.params).filter(([, param]) => param.display === 'output');
+  for (const label of ['Width', 'Height', 'Frames']) {
+    for (const stage of ['Denoise', 'Decode Latents']) {
+      const result = outputs.find(([, param]) => param.label === `${label} · ${stage}`);
+      assert.ok(result, `${label} must identify ${stage}`);
+      const [key, param] = result;
+      const binding = generate.data.blockProjectionPortBindings[key];
+      assert.equal(binding.fieldOrPortId, `${label.toLowerCase()}_out`);
+      assert.equal(instance.effectiveGraph.nodes.find((node) => node.nodeId === binding.nodeId).data.label, stage);
+      assert.ok(param.fieldOptions.connectionDescription.includes(binding.nodeId));
+    }
+  }
+  assert.deepEqual(instance, before);
+});
+
 test('frame count and conditioning edits use the actual sampler without storyboard overrides', () => {
   const { graph } = create('ltx_video_long_showcase');
   const flat = flow.expandFlowExecutionGraph(graph.nodes, graph.edges);

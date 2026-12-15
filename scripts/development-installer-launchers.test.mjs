@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -19,6 +20,8 @@ import { test } from 'node:test';
 const clientRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const backendRoot = resolve(clientRoot, '../MoDiff');
 const windows = process.platform === 'win32';
+// The shell uses pwd -P. macOS often exposes /private/var through /var.
+const fixtureParent = windows ? resolve(tmpdir()) : realpathSync(tmpdir());
 const backendPython =
   process.env.MODIFF_BACKEND_PYTHON || join(backendRoot, windows ? '.venv/Scripts/python.exe' : '.venv/bin/python');
 const powershell = join(process.env.SystemRoot || 'C:/Windows', 'System32/WindowsPowerShell/v1.0/powershell.exe');
@@ -41,7 +44,7 @@ function executable(path, contents) {
 }
 
 function fixture(shell, scenario) {
-  const root = mkdtempSync(join(tmpdir(), 'modiff dev launcher '));
+  const root = mkdtempSync(join(fixtureParent, 'modiff dev launcher '));
   const client = join(root, 'client checkout with spaces');
   const backend = join(root, 'backend checkout with spaces');
   const tools = join(root, 'operator tools with spaces');
@@ -175,10 +178,48 @@ for (const shell of ['ps1', 'sh']) {
             }
           }
         } finally {
-          assert.equal(dirname(f.root), resolve(tmpdir()), 'Cleanup must stay inside the test temporary directory');
+          assert.equal(dirname(f.root), fixtureParent, 'Cleanup must stay inside the test temporary directory');
           rmSync(f.root, { recursive: true, force: true });
         }
       },
     );
   }
 }
+
+test(
+  'Darwin launchers allow cold startup and stop the only owned listener under system Bash',
+  { skip: windows },
+  () => {
+    const root = mkdtempSync(join(fixtureParent, 'modiff shell lifecycle '));
+    try {
+      const env = { ...process.env, PATH: root + ':' + process.env.PATH, MODIFF_BACKEND_DIR: root };
+      for (const script of ['run-dev.sh', 'stop-dev.sh']) copyFileSync(join(clientRoot, script), join(root, script));
+      executable(join(root, 'uname'), '#!/bin/sh\necho Darwin\n');
+      executable(join(root, 'ps'), '#!/bin/sh\necho "node vite"\n');
+      executable(
+        join(root, 'lsof'),
+        `#!/bin/sh
+if [ "$1" = -a ]; then
+  printf 'n%s\\n' "$PWD"
+elif [ ! -f stopped ]; then
+  printf 'p99999999\\ncnode\\nn127.0.0.1:5173\\n'
+fi
+`,
+      );
+      const stop = () =>
+        successful(
+          '/bin/bash',
+          ['-c', 'kill() { [ "$1" = 99999999 ] || return 1; echo "$1" >> stopped; }; source ./stop-dev.sh'],
+          { cwd: root, env },
+        );
+      assert.match(stop(), /MoDiff dev servers stopped/);
+      assert.equal(readFileSync(join(root, 'stopped'), 'utf8').trim(), '99999999');
+      assert.match(stop(), /No MoDiff dev listeners/);
+      const help = successful('/bin/bash', ['run-dev.sh', '--help'], { cwd: root, env });
+      assert.match(help, /--backend-wait-seconds.*Default: 90\./);
+    } finally {
+      assert.equal(dirname(root), fixtureParent);
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

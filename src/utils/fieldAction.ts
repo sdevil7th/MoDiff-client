@@ -303,7 +303,10 @@ export default async function fieldAction(
     // React can flush a departing canvas's passive effects after the new graph
     // is installed. Never turn an absent/replaced node into an empty request.
     const source = fieldActionSource(props);
-    if (!source) return;
+    if (!source?.node.data.module || !source.node.data.action) return;
+    // A mirrored file selector can retain the original callback after a
+    // sealed recipe has removed the editable ports from its native source.
+    if (data === 'show_authored_outputs' && source.param?.onChange !== data) return;
     const queue = Boolean(props.fieldOptions?.queue);
     const lockField = queue || !options.editorManagesBusy;
     if (lockField) props.updateStore(props.fieldKey, true, 'disabled');

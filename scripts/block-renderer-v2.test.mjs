@@ -1502,8 +1502,16 @@ test('flat-layout Blocks separate overlapping ordinary nodes without changing sa
   flowStore.useFlowStore.getState().setNodeSize(children[0].id, 900, 1000);
   const resized = flowStore.useFlowStore.getState().nodes.filter((node) => node.parentId === instance.instanceId);
   assert.ok(resized[1].position.x >= resized[0].position.x + resized[0].width);
+  // Collision displacement is projection-only, even when the second card's
+  // tray needs a larger minimum after its neighbour was resized.
+  flowStore.useFlowStore.getState().setNodeSize(resized[1].id, 520, 910, { history: false, sizeMode: 'compact' });
   const after = flowStore.useFlowStore.getState().nodes.find((node) => node.id === instance.instanceId)
     .data.blockInstanceV2;
+  assert.deepEqual(after.presentation.internalLayout.second, {
+    ...before.presentation.internalLayout.second,
+    height: 910,
+    sizeMode: 'compact',
+  });
   assert.deepEqual(after.effectiveGraph, before.effectiveGraph);
   assert.deepEqual(after.values, before.values);
 });

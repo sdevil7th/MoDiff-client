@@ -1,5 +1,5 @@
 import { fixedImageWorkflowForm } from '../studio/workflowInference';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, BookOpen } from 'lucide-react';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useFlowStore } from '../stores/useFlowStore';
 import { visualOperationStageKind } from '../workflow/visualOperationGroupProjection';
@@ -230,6 +230,14 @@ export default function DeveloperWorkflowLauncher({ embedded = false }: { embedd
             disabled={Boolean(busy)}
           >
             Browse templates
+          </ModiffButton>
+          <ModiffButton
+            aria-haspopup="dialog"
+            icon={<BookOpen size={15} />}
+            onClick={() => useSettingsStore.getState().setUserGuideOpen(true)}
+            disabled={Boolean(busy)}
+          >
+            Open guide
           </ModiffButton>
         </div>
       ) : null}

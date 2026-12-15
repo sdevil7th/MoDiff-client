@@ -2343,8 +2343,21 @@ function blockProjectionSurfaceV2(instance: BlockInstanceV2): BlockProjectionSur
         ?.slice(parentPath.length + commonPrefix)
         .map(words)
         .join(' / ');
-      const consumer = relativePath || words(sourceNode.nodeId);
+      // Shot members have generated IDs and no modular placement path.
+      // Keep their exact binding in Help, and use the stage name on canvas.
+      const shot = instance.definitionSnapshot.source.provider === STORYBOARD_SHOT_PROVIDER;
+      const stage = shot
+        ? (typeof sourceNode.data.label === 'string' && sourceNode.data.label.trim()) ||
+          (typeof sourceNode.data.action === 'string' && words(sourceNode.data.action)) ||
+          'Stage'
+        : undefined;
+      const consumer = relativePath || stage || words(sourceNode.nodeId);
       let label = duplicates ? `${base} · ${consumer}` : base;
+      if (stage && duplicates) {
+        const name = label;
+        let index = 2;
+        while (used.has(`${direction}\0${label}`)) label = `${name} ${index++}`;
+      }
       if (used.has(`${direction}\0${label}`)) label = `${label} · ${endpoint.fieldOrPortId}`;
       if (used.has(`${direction}\0${label}`)) label = `${base} · ${endpoint.nodeId}.${endpoint.fieldOrPortId}`;
       used.add(`${direction}\0${label}`);
@@ -2354,7 +2367,7 @@ function blockProjectionSurfaceV2(instance: BlockInstanceV2): BlockProjectionSur
         label,
         fieldOptions: {
           ...param.fieldOptions,
-          connectionDescription: `${path?.join(' / ') ?? sourceNode.nodeId} · ${endpoint.fieldOrPortId} (${sourceNode.nodeId})`,
+          connectionDescription: `${path?.join(' / ') ?? stage ?? sourceNode.nodeId} · ${endpoint.fieldOrPortId} (${sourceNode.nodeId})`,
           suppressInitialFieldAction: true,
         },
       };

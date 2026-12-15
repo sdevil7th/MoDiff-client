@@ -185,6 +185,172 @@ test('GPU options use the physical runtime identity without changing the PyTorch
   assert.equal(workflowDeviceLabel('cuda:1', 'cuda:1', torch), 'NVIDIA A100 · CUDA (cuda:1)');
   assert.equal(workflowDeviceLabel('cuda:2', 'cuda:2', torch), 'cuda:2');
   assert.equal(workflowDeviceLabel('cpu', 'cpu', undefined), 'CPU');
+  assert.equal(workflowDeviceLabel('cpu:0', 'cpu:0', undefined), 'CPU (cpu:0)');
+});
+
+test('stock dropdowns describe default weights, precision, model roles and implementation values without edits', async () => {
+  const { default: SelectField } = await server.ssrLoadModule('/src/fields/SelectField.tsx');
+  const render = (action, fieldKey, value, label, module = 'modules.ModularDiffusers') => {
+    const props = Object.freeze({
+      module,
+      action,
+      nodeId: 'original',
+      fieldKey,
+      value,
+      label: 'Setting',
+      options: [
+        {
+          schemaVersion: 1,
+          value,
+          label,
+          compatibility: 'compatible',
+          availability: 'installed',
+          installationState: 'installed',
+        },
+        'another',
+      ],
+      updateStore: () => assert.fail('Displaying the label changed the stored value'),
+    });
+    return renderToStaticMarkup(createElement(SelectField, props));
+  };
+  assert.match(render('AutoModelLoader', 'model_type', '', ''), /Choose a component/);
+  assert.match(render('AutoModelLoader', 'variant', '', ''), /Default weights/);
+  assert.match(render('QuantizationConfigNode', 'bnb_4bit_compute_dtype', '', ''), /Default precision/);
+  assert.match(render('QuantizationConfigNode', 'quant_type', 'bnb_4bit', 'bnb_4bit'), /4-bit BnB/);
+  assert.match(
+    render('LoadPipeline', 'mode', 'text_to_audio', 'text_to_audio', 'modules.DiffusersAudio'),
+    /Text to audio/,
+  );
+  assert.match(render('LoadPipeline', 'mode', 'text_to_audio', 'My own label'), /My own label/);
+  assert.match(render('LoadPipeline', 'mode', 'text_to_audio', 'text_to_audio', 'custom.Audio'), /text_to_audio/);
+  assert.match(render('LoadPipeline', 'model_id', 'text_to_audio', 'text_to_audio'), /text_to_audio/);
+  assert.match(render('LoadPipeline', 'offload_mode', 'constructor', 'constructor'), /constructor/);
+
+  const layers = {
+    nodeId: 'layers',
+    module: 'modules.ModularDiffusers',
+    action: 'Layers',
+    fieldKey: 'blocks_select',
+    label: 'Blocks',
+    value: [],
+    fieldOptions: { multiple: true },
+    options: [{ schemaVersion: 1, label: '', value: '' }],
+  };
+  const hint = renderToStaticMarkup(createElement(SelectField, { ...layers, disabled: true }));
+  assert.match(hint, /Connect Layers/);
+  assert.doesNotMatch(hint, /modiff-disabled|opacity-60|aria-haspopup/);
+  assert.match(renderToStaticMarkup(createElement(SelectField, { ...layers, value: ['saved.block'] })), /saved.block/);
+  assert.doesNotMatch(
+    renderToStaticMarkup(createElement(SelectField, { ...layers, options: ['stage.block'] })),
+    /Connect Layers/,
+  );
+});
+
+test('projected dropdown captions follow the bound stage and retain aliases, custom labels and raw values', async () => {
+  const { default: NodeContent } = await server.ssrLoadModule('/src/components/NodeContent.tsx');
+  const { useFlowStore } = await server.ssrLoadModule('/src/stores/useFlowStore.ts');
+  const initial = useFlowStore.getInitialState();
+  const previous = initial.nodes;
+  function render(module, action, fieldId, value, label = value) {
+    const nodeId = 'stage-node-05';
+    const controlId = nodeId + ':' + fieldId;
+    const ownerId = 'model-setup';
+    const binding = { nodeId, fieldId };
+    const field = {
+      display: 'select',
+      type: 'string',
+      label: 'Setting',
+      value,
+      options: [
+        {
+          schemaVersion: 1,
+          value,
+          label,
+          compatibility: 'compatible',
+          availability: 'installed',
+          installationState: 'installed',
+        },
+        'other',
+      ],
+    };
+    const instance = {
+      instanceId: ownerId,
+      definitionSnapshot: { source: { kind: 'user', provider: 'modiff.visual-stages.v1/setup' } },
+      effectiveGraph: { nodes: [{ nodeId, data: { module, action, params: { [fieldId]: field } } }], edges: [] },
+      effectiveInterface: { controls: [{ controlId, binding }], boundary: { inputs: [], outputs: [] } },
+    };
+    const projected = {
+      ...field,
+      fieldOptions: {
+        blockBindingV2: {
+          schemaVersion: 2,
+          direction: 'control',
+          ownerId,
+          nodeId,
+          fieldOrPortId: fieldId,
+          logicalId: controlId,
+        },
+      },
+    };
+    const params = { [controlId]: projected };
+    initial.nodes = [{ id: ownerId, data: { module: 'MoDiff', action: 'BlockV2', params, blockInstanceV2: instance } }];
+    const before = structuredClone(initial.nodes);
+    const html = renderToStaticMarkup(
+      createElement(NodeContent, {
+        module: 'MoDiff',
+        action: 'BlockV2',
+        nodeId: ownerId,
+        params,
+        mode: 'controls',
+        updateStore: () => assert.fail('Displaying the caption must not edit the graph'),
+      }),
+    );
+    assert.deepEqual(initial.nodes, before);
+    assert.ok(html.includes(`data-key="${controlId}"`), 'the public field retains its alias');
+    return html;
+  }
+  try {
+    for (const [value, caption] of [
+      ['text_to_audio', 'Text to audio'],
+      ['audio_variation', 'Audio variation'],
+      ['audio_continuation', 'Audio continuation'],
+      ['audio_repaint', 'Audio repaint'],
+    ]) {
+      assert.ok(
+        render('modules.DiffusersAudio', 'LoadPipeline', 'mode', value).includes(`title="${caption}"`),
+        caption,
+      );
+    }
+    assert.match(
+      render('modules.DiffusersRuntime', 'DiffusersExecutionRecipe', 'attention_backend', '_native_efficient'),
+      /PyTorch memory-efficient SDPA/,
+    );
+    assert.match(
+      render('modules.DiffusersAudio', 'LoadPipeline', 'mode', 'text_to_audio', 'Sound experiment'),
+      /Sound experiment/,
+    );
+    assert.match(render('custom.Audio', 'LoadPipeline', 'mode', 'text_to_audio'), /title="text_to_audio"/);
+    assert.match(
+      render('custom.Audio', 'LoadPipeline', 'attention_backend', '_native_efficient'),
+      /title="_native_efficient"/,
+    );
+    assert.match(
+      render(
+        'modules.DiffusersRuntime',
+        'DiffusersExecutionRecipe',
+        'attention_backend',
+        '_native_efficient',
+        'Chosen by artist',
+      ),
+      /Chosen by artist/,
+    );
+    assert.match(
+      render('modules.DiffusersAudio', 'LoadPipeline', 'model_id', 'text_to_audio'),
+      /title="text_to_audio"/,
+    );
+  } finally {
+    initial.nodes = previous;
+  }
 });
 
 test('saved Metal device aliases pick the available option in the rendered field without editing the graph', async () => {

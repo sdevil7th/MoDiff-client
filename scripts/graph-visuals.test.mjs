@@ -1306,6 +1306,14 @@ test('stock port help uses exact media and quantity meanings while custom roles 
   assert.match(purpose(id, 'sample_rate', 'int', 'output'), /hertz/);
   assert.match(purpose(id, 'state_out', 'modular_workflow_state', 'output'), /next operation/);
   assert.match(purpose(id, 'prompt_embeds', 'tensor', 'input'), /Encoded text/);
+  assert.match(
+    purpose('modules.DiffusersImage.LoadPipeline', 'pipeline', 'image_diffusion_pipeline', 'output'),
+    /loaded model/i,
+  );
+  assert.match(purpose('modules.DiffusersVideo.Generate', 'encoded_inputs', 'video_conditioning', 'input'), /encoded/i);
+  assert.match(purpose('modules.ModularDiffusers.Layers', 'layers_config', 'layers_config', 'output'), /guidance/i);
+  assert.match(purpose('modules.Video.Compose', 'clips', ['video_collection', 'collection'], 'input'), /order/);
+  assert.equal(purpose('custom.Video.Compose', 'clips', ['video_collection', 'collection'], 'input'), undefined);
   assert.equal(purpose(id, 'width', 'object', 'input'), undefined);
   assert.equal(purpose('custom.Draw', 'mask', 'image', 'input'), undefined);
 });

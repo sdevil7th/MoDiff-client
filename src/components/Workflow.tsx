@@ -1306,7 +1306,11 @@ function Workflow({ toolsHost }: { toolsHost: HTMLElement | null }) {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (!(event.ctrlKey || event.metaKey) || isEditableKeyboardTarget(event.target)) {
+      if (
+        !(event.ctrlKey || event.metaKey) ||
+        isEditableKeyboardTarget(event.target) ||
+        useSettingsStore.getState().userGuideOpen
+      ) {
         return;
       }
 

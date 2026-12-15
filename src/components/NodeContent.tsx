@@ -1,7 +1,7 @@
 import { hasInlineScalarControl } from '../studio/inlineScalarControl';
 // Derived from cubiq/Mellon-client and modified by the MoDiff project.
 
-import { Fragment, lazy, memo, ReactNode, Suspense, useMemo } from 'react';
+import { Fragment, lazy, memo, ReactNode, Suspense, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { AlertTriangle, Pin, RotateCcw } from 'lucide-react';
 import type { Position } from '@xyflow/react';
@@ -85,6 +85,8 @@ export type FieldProps = {
   workflowContext?: WorkflowOperationContext;
   /** DOM identity for an alternate view; graph actions always use nodeId. */
   inputId?: string;
+  /** The bound stage supplies captions. Graph edits still use the displayed node and alias. */
+  boundIdentity?: string;
   fieldKey: string;
   label: string;
   description?: string;
@@ -157,6 +159,15 @@ const NodeContent = memo(function NodeContent({
   // A Studio-only rerender during navigation must not reassign an old canvas
   // contract to the incoming workflow. A new immutable schema gets a new owner.
   const renderedContract = useMemo(() => ({ params, context: captureWorkflowOperationContext() }), [params]);
+  // Load the same prose as the Help panel only when rendering a node with
+  // ports. Labels, types and authored descriptions work without the extra file.
+  const [portHelp, setPortHelp] = useState<typeof import('../workflow/nodePortHelp')>();
+  const hasPorts =
+    mode !== 'controls' &&
+    Object.values(params).some((field) => field.isInput || field.display === 'input' || field.display === 'output');
+  useEffect(() => {
+    if (hasPorts && !portHelp) void import('../workflow/nodePortHelp').then(setPortHelp).catch(() => undefined);
+  }, [hasPorts, portHelp]);
   const autoResourcePlan = useStudioStore((state) => state.autoResourcePlan);
   const studioForm = useStudioStore((state) => state.form);
   const autoFieldOverrides = useStudioStore((state) => state.autoFieldOverrides);
@@ -364,11 +375,16 @@ const NodeContent = memo(function NodeContent({
 
     const props: FieldProps = {
       nodeId,
+      boundIdentity: bound?.identity,
       workflowContext: renderedContract.context,
       inputId: controlIdPrefix ? `${controlIdPrefix}:${nodeId}:${key}` : undefined,
       value,
       label,
-      description: nodeHelpDescription(bound?.identity ?? identity, bound?.key ?? key, data.description),
+      description:
+        nodeHelpDescription(bound?.identity ?? identity, bound?.key ?? key, data.description) ||
+        ((display === 'input' || display === 'output') && !data.fieldOptions?.connectionDescription
+          ? portHelp?.builtinPortPurpose(bound?.identity ?? identity, bound?.key ?? key, data.type, display)
+          : undefined),
       display,
       isConnected,
       dataType,

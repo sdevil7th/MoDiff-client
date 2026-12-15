@@ -35,6 +35,9 @@ export default defineConfig({
   },
   use: {
     ...devices['Desktop Chrome'],
+    // The desktop preset reports Windows even on macOS. React Flow reads
+    // that value to decide whether Command or Control extends a selection.
+    ...(process.platform === 'darwin' ? { userAgent: undefined } : {}),
     baseURL: `http://127.0.0.1:${mockFrontendPort}`,
     channel: process.env.PLAYWRIGHT_CHANNEL || undefined,
     // Model qualification can keep a page open for tens of minutes. Capturing

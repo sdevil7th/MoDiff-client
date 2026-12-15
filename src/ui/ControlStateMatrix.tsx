@@ -110,6 +110,23 @@ export function ControlStateMatrix() {
   const popoverAnchorRef = useRef<HTMLButtonElement>(null);
   const recordCheckboxChange = (name: string, nextChecked: boolean) =>
     setCheckboxEvents((events) => [...events, `${name}:${nextChecked}`]);
+  const menuFixture = new URLSearchParams(window.location.search);
+  const narrowOptions = menuFixture.has('narrow-options');
+  const grouped = menuFixture.has('grouped-options');
+  const options = narrowOptions
+    ? [
+        { value: 'model', label: 'Load in system RAM (CPU)' },
+        { value: 'checkpoint', label: 'stabilityai/stable-diffusion-xl-base-1.0' },
+      ]
+    : menuFixture.has('large-options') || grouped
+      ? Array.from({ length: grouped ? 20 : 1000 }, (_, i) => ({
+          value: String(i),
+          label: `Model ${i}`,
+          disabled: i === 998,
+          disabledReason: i === 998 ? 'Unsupported on this device' : undefined,
+          group: grouped ? (i < 10 ? 'Local' : 'Imported') : undefined,
+        }))
+      : null;
 
   return (
     <main className="mx-auto grid max-w-6xl gap-5 p-6 font-sans text-modiff-text" data-testid="control-state-matrix">
@@ -120,27 +137,27 @@ export function ControlStateMatrix() {
         </p>
       </header>
 
-      {new URLSearchParams(window.location.search).has('large-options') ? (
-        <section className="grid gap-3" aria-label="Large option lists">
-          <ModiffSelect
-            aria-label="Long select"
-            value={select}
-            onValueChange={setSelect}
-            options={Array.from({ length: 1000 }, (_, i) => ({ value: String(i), label: `Model ${i}` }))}
-          />
+      {options ? (
+        <section
+          className={narrowOptions ? 'grid w-32 gap-3' : 'grid gap-3'}
+          aria-label="Choice menus"
+          data-combobox-value={comboboxValue}
+        >
+          <ModiffSelect aria-label="Long select" value={select} onValueChange={setSelect} options={options} />
           <ModiffCombobox
             aria-label="Long combobox"
+            emptyMessage="No matching models"
             value={comboboxValue}
             onValueChange={(value) => setComboboxValue(typeof value === 'string' ? value : null)}
             query={comboboxQuery}
             onQueryChange={setComboboxQuery}
-            options={Array.from({ length: 1000 }, (_, i) => ({ value: String(i), label: `Model ${i}` }))}
+            options={options}
           />
           <ModiffMultiSelect
             aria-label="Long multiselect"
             value={multiSelect}
             onValueChange={setMultiSelect}
-            options={Array.from({ length: 1000 }, (_, i) => ({ value: String(i), label: `Model ${i}` }))}
+            options={options}
           />
         </section>
       ) : null}

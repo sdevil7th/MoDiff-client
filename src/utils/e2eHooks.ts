@@ -13,6 +13,7 @@ import {
   markStudioGraphDefinitionPending,
   syncStudioGraphDefinition,
   validateStudioGraphReadyForRun,
+  waitForStudioGraphDefinitionStability,
   waitForStudioGraphFinalization,
 } from '../studio/graphBridge';
 import {
@@ -329,10 +330,18 @@ async function applyTemplate(
     try {
       validateStudioGraphReadyForRun(useStudioStore.getState().form);
     } catch (error) {
-      if (!(error instanceof Error) || error.message !== 'Graph changed.') throw error;
-      if (!syncStudioGraphDefinition(useStudioStore.getState().form)) {
-        throw new Error('The template graph schema could not be revalidated after layout.');
-      }
+      if (!(error instanceof Error)) throw error;
+      if (error.message === 'Route pending.') {
+        // Late field responses can invalidate the first route proof during
+        // measurement. Let the current workflow finalize again before export.
+        if (!(await waitForStudioGraphDefinitionStability(750, GALLERY_GRAPH_FINALIZATION_TIMEOUT_MS, context))) {
+          throw new Error('The template route did not settle after layout.');
+        }
+      } else if (error.message === 'Graph changed.') {
+        if (!syncStudioGraphDefinition(useStudioStore.getState().form)) {
+          throw new Error('The template graph schema could not be revalidated after layout.');
+        }
+      } else throw error;
       validateStudioGraphReadyForRun(useStudioStore.getState().form);
     }
     useStudioStore.getState().saveActiveWorkflowTab(true);

@@ -5,7 +5,7 @@ import { useSettingsStore } from './stores/useSettingsStore';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { useSnackbar } from './ui/snackbar';
-import { AppWindow, Boxes, GalleryVerticalEnd, LayoutTemplate, Workflow as WorkflowIcon } from 'lucide-react';
+import { AppWindow, BookOpen, Boxes, GalleryVerticalEnd, LayoutTemplate, Workflow as WorkflowIcon } from 'lucide-react';
 
 import Workflow from './components/Workflow';
 import TopBar from './components/TopBar';
@@ -34,6 +34,12 @@ import { useWorkflowBackendSync } from './studio/useWorkflowBackendSync.ts';
 import { supervisorControlCanPoll, waitForSupervisorMetadata } from './utils/supervisorControl';
 
 const DeveloperWorkflowLauncher = lazy(() => import('./components/DeveloperWorkflowLauncher'));
+const UserGuideDialog = recoverableDialog(
+  'the user guide',
+  'UserGuideDialog',
+  () => import('./components/UserGuideDialog'),
+  () => useSettingsStore.getState().setUserGuideOpen(false),
+);
 const GraphFixDialog = recoverableDialog(
   'Fix workflow',
   null,
@@ -166,6 +172,8 @@ export default function App() {
     activeDrawer,
     templateBrowserOpen,
     galleryLibraryOpen,
+    userGuideOpen,
+    setUserGuideOpen,
     mediaViewerOpener,
     mediaExportOpener,
     setLeftPanelOpen,
@@ -574,7 +582,7 @@ export default function App() {
         {/* Icon Tab Bar */}
         <nav
           aria-label="Libraries"
-          className="flex w-[54px] flex-none flex-col items-center justify-center bg-modiff-bg"
+          className="flex w-[54px] flex-none flex-col items-center justify-center-safe overflow-y-auto bg-modiff-bg"
         >
           <LeftRailButton
             active={leftVisible && leftPanelTabIndex === 0}
@@ -620,6 +628,16 @@ export default function App() {
           >
             <WorkflowIcon size={20} />
           </LeftRailButton>
+          <ModiffIconButton
+            aria-haspopup="dialog"
+            label="MoDiff guide"
+            title="Open the MoDiff guide and node reference"
+            className="h-[54px] w-[54px] rounded-none py-1 focus-visible:outline-inset"
+            onClick={() => setUserGuideOpen(true)}
+          >
+            <BookOpen size={19} />
+            <span className="text-xs font-semibold">Guide</span>
+          </ModiffIconButton>
         </nav>
 
         {/* Left Panel */}
@@ -733,6 +751,7 @@ export default function App() {
         {graphFixDialogOpen ? <GraphFixDialog /> : null}
         {templateBrowserOpen ? <TemplateBrowserDialog entry={false} /> : null}
         {galleryLibraryOpen ? <GalleryLibraryDialog /> : null}
+        {userGuideOpen ? <UserGuideDialog /> : null}
         {mediaViewerOpener ? <MediaViewerDialog /> : null}
         {mediaExportOpener ? <MediaExportDialog /> : null}
       </Suspense>

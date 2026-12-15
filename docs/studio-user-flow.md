@@ -16,6 +16,20 @@ The normal local addresses are:
 
 The launcher prints the actual client URL. A different Vite port is normal when `5173` is occupied.
 
+## Get Help Inside MoDiff
+
+Choose **Open guide** in **Workflows**, select **Guide** on the left rail, or press
+`Ctrl+K` (`Command+K` on Mac) and search for **help**. Open **Your first workflow**
+to resize a picture and preview it without downloading a model. The other guides
+cover setup, memory, media editing, generation, reusable Blocks, saving, recovery
+and troubleshooting. Use **Contents** on narrow screens to choose another topic.
+
+Search matches guide text, action names and familiar aliases. For example,
+search for **Resize** and press Enter to see the relevant action in **Process Image**.
+**Node reference** lists the stages and actions available from the connected
+backend. Open **Help** on an individual node to inspect its current settings and
+ports. The written guides remain available when the catalog is unavailable.
+
 ## Check Attention In A Workflow
 
 Open **Model Setup → Runtime settings → Attention** on a supported Diffusers workflow. **Automatic** lets the runtime select a provider. **Use pipeline setting** preserves a saved loader's inherited behavior. **Require PyTorch FlashAttention** selects that exact backend when the route declares it. **Choose exact provider** shows the alternatives declared for this field, including NVIDIA cuDNN where available. A connected recipe owns its settings. Use **Edit connected recipe** to change them.
@@ -42,7 +56,7 @@ When the canvas is empty, the task launcher offers common guided entry points:
 | Text/video transformation  | Prompt and mode-specific video/image input   | Wan VACE                                            | Large, slow, and hardware-dependent                                                        |
 | Advanced workflow          | None                                         | Any backend node family                             | Leaves a blank canvas for direct graph authoring                                           |
 
-**Browse recipes** opens the template browser. Templates are often the clearest way to discover image, video, audio, or advanced workflows that are not shown as first-screen shortcuts.
+**Browse templates** opens the template browser. Use it to discover image, video, audio and advanced workflows beyond the first-screen shortcuts.
 
 In **All templates**, search for a card title, recipe ID, model name or words from its prompt. The **Recommended** sort puts matching names ahead of recipes that only mention the words in their prompts. Choose **Task**, **Model** or **Runtime** to order the same matches by that field.
 
@@ -60,9 +74,8 @@ The model list is filtered by task. A model profile being visible means the clie
   file copy; `Ctrl+S` saves the current name and `Ctrl+Shift+S` opens Save as.
   Opening a saved workflow from the library keeps its saved revision and timestamp.
   Subsequent edits still autosave; opening an unchanged document does not save it again.
-- **Export** provides a workflow package, latest-output package, and Gallery shortcut. Expert also exposes raw workflow/API graph JSON.
-- **Auto view / Expert view** changes editing tools and node discovery. It preserves the graph and execution settings.
-- **Resources → Automatic / Expert overrides** selects this workflow's execution policy in either view.
+- **Export** provides a workflow package, latest-output package, and Gallery shortcut. **Graph files and services** includes Workflow JSON, API graph JSON and Service package.
+- The **Auto / Custom** memory button switches between automatic planning and the workflow's own node settings. Hover or focus the button to check the current policy.
 - **Fix** opens a review dialog only when the client has deterministic graph repairs. Inspect the proposed changes
   before applying them; the tool does not guess at model or creative intent.
 - **Run** validates and submits the current graph. While any work is active or waiting, the same one-shot action is labeled **Queue** and appends an immutable graph snapshot without interrupting the current run. Its menu also contains continuous **Auto** and **Loop** behaviors; use those only when repeated execution is intentional.
@@ -72,7 +85,7 @@ The model list is filtered by task. A model profile being visible means the clie
   evidence, not proof that the selected model will fit.
 - **Models**, **Templates**, **Settings**, **Gallery**, and the connection button open their respective tools.
 
-The view switch controls presentation; Resources controls planning. The Run menu's **Auto** item reruns after graph parameter edits. Prefer one-shot **Run** until you understand the repeated modes.
+The **Auto** item in the Run menu starts repeated runs after parameter edits. It works independently of automatic memory planning. Start with one-shot **Run**.
 
 ### Left Rail
 
@@ -80,6 +93,7 @@ The view switch controls presentation; Resources controls planning. The Run menu
 - **Templates** browses curated workflow recipes.
 - **Gallery** shows retained outputs and imported media. Use **Restore workflow** on a saved result to reopen its graph.
 - **Models** summarizes supported, installed, missing, and downloading artifacts.
+- **Guide** opens the searchable walkthroughs and live node reference.
   Choose **Local files → Check storage** for the Hub cache and the drive holding app data. Two repositories can contain the same text encoder or decoder. Matching file IDs and sizes indicate possible duplicates. Already shared files count once. The list orders repositories by size. Its sizes can include shared data, so they are not a prediction of reclaimed space.
   **No recorded use** looks only at model names in loaded results. Saved workflows and secondary components can still require a model. Use **Review files** to check revisions and dependencies before confirming any removal. **Review partial files** checks unfinished downloads separately. Check storage again after changing the cache.
 - **Workflows** browses backend workflow files.
@@ -151,7 +165,7 @@ compositions. **Saved Blocks** retains each saved name and revision. Existing
 workflow types, action names and library identities are unchanged. Historical
 Cluster/User Node terminology can still occur in older files and migration
 receipts. Use the explicit migration preview for supported historical documents;
-opening a file or switching Auto/Expert does not convert it.
+opening a file or changing its memory policy does not convert it.
 
 New ordinary Diffusers image nodes and connected workflows use the selected
 model’s reviewed dtype, size, steps and guidance when those controls apply.
@@ -208,11 +222,10 @@ Block into, out of, or between Blocks. Overlap alone never changes ownership. Se
 internal node or Block and use **Move out of Block** to move up one level. Toolbar tooltips
 show the available shortcuts or gestures, including **Delete / Backspace**.
 
-**Run Block** executes contained nodes and their internal dependencies only, including
-all enabled terminal branches. Outside sources are ignored even when attached to a
-configured input: the Block uses its stored fallback or reports a missing input. The
-whole-workflow Run includes connected outside sources. Move a source inside when it
-should be part of a Block-only run. This behavior applies to modern Blocks.
+**Run Block** includes connected upstream sources even when they are outside the
+Block. Check those sources before running. A connected value takes precedence
+over its saved fallback. Use the whole-workflow **Run** to include unrelated
+branches as well.
 
 ### Save A Block Or An Internal Modular Block
 
@@ -255,7 +268,7 @@ save operation rather than allowing it to save a different instance.
 - **Setup** reports backend runtime, capability metadata, model/cache state, and install diagnostics.
 - **Setup → Extra feature packages → Optional runtimes → Optimizations** shows available
   accelerators and their requirements. Use **Regional torch.compile → Probe** to test the compiler
-  before selecting **Regional Compile** in a compatible Expert execution recipe. **Attention Backend**
+  before selecting **Regional Compile** in a compatible execution recipe. **Attention Backend**
   distinguishes built-in PyTorch flash SDPA, the separate FlashAttention package, and Hub kernels.
   The available choices depend on the runtime and the selected model. Auto uses an optimization
   after you enable it and review a measured improvement for the same workload.
@@ -264,13 +277,13 @@ save operation rather than allowing it to save a different instance.
   complete download and staging reservation alongside active model downloads,
   preserves a 64 GiB safety margin, and never removes cached models. Restart
   MoDiff after the action completes and active downloads have finished.
-- **Run as app** appears in Expert for graphs with a recognized input/output surface.
+- **Run as app** creates a simplified interface for a workflow with at least one output node.
 
 ## Build And Edit A Guided Workflow
 
 1. Choose a task or template.
 2. In Studio, select a compatible model.
-3. Keep **Resources → Automatic** selected unless you are deliberately testing an experimental configuration.
+3. Leave the memory button on **Auto** while you try the suggested configuration.
 4. Enter the prompt and mode-specific media inputs.
 5. Adjust generation settings that the selected recipe permits.
 6. Use **Sync** when you want to explicitly reconcile Studio values into the managed graph. Most guided changes also synchronize automatically.
@@ -288,7 +301,7 @@ opens their containing Blocks. Custom graph model install/repair actions come fr
 including multiple models; guided task/model selectors and prompt tools appear only for a managed workflow.
 
 For a Block's explicitly required image/audio/video file input, an empty picker
-with no enabled incoming source blocks Run in both Auto and Expert. **Fix → Open
+with no enabled incoming source blocks Run in both Auto and Custom. **Fix → Open
 required input** selects the affected controls; it does not invent a mask or
 change the graph. Upload a file or connect a compatible source, then save normally.
 Optional inputs and disabled branches are not treated as missing required media.
@@ -296,11 +309,11 @@ Selected-node Run and branch preview check media in that node's actual execution
 path, including upstream dependencies. An unrelated unfinished Block does not
 block the selected media path; whole-workflow Run still checks all enabled paths.
 
-## Auto And Expert
+## Auto And Custom Memory Policies
 
 ### Automatic resources
 
-In either authoring view, **Resources → Automatic** requests a backend plan for the current form. A ready plan can select:
+Choose **Auto** on the memory button to request a backend plan for the current workflow. A ready plan can select:
 
 - A specific installed model artifact or repository revision
 - Safe spatial/temporal defaults
@@ -321,16 +334,15 @@ Keeping the same prompt and generation parameters does not require keeping the
 same runtime recipe. A later run can sometimes use a qualified pre-quantized
 artifact, attention backend, compile/cache path, or different device placement.
 Those choices require pipeline reload and cannot safely optimize work already
-in progress. Auto uses only qualified choices; Expert availability alone is not
-runtime qualification.
+in progress. Auto uses only qualified choices. A setting available under Custom
+may still need validation for your device.
 
-### Expert
+### Custom
 
-Expert exposes model artifact, dtype, quantization, offload, device, graph, and output fields. It is intended for contributors, advanced users, and explicitly unproven paths. Opening Expert view keeps automatic resource planning enabled when that is the workflow's saved policy. To use your configured execution settings, choose **Resources → Expert overrides** explicitly. Graph and required-input validation still apply; the override policy does not prove that a combination fits memory or matches a model's runtime contract.
-
-Your editing preference is global; each workflow tab saves its own resource
-policy. Refresh and reopening preserve them independently. Switching views does
-not rebuild the graph, reset parameters, or change the graph's Undo history.
+Choose **Custom** on the memory button to use your configured execution settings.
+Review the model files, precision, quantization, offload and device settings.
+Graph and required-input validation still apply. Check that the combination
+fits the machine and the model supports it. Each workflow saves its own policy.
 
 See [Auto mode design](auto-mode-design.md) for the contributor-level contract.
 
@@ -458,7 +470,7 @@ The top-bar **Export** menu provides:
 - **Workflow package**: Studio metadata, visual graph, API graph when available, and active workflow output context.
 - **Latest output package**: selected output metadata plus a restorable workflow snapshot.
 - **Open Gallery**: direct access to output/import actions.
-- **Workflow JSON** and **API graph JSON**: Expert-only lower-level formats.
+- **Workflow JSON** and **API graph JSON** are available under **Export → Graph files and services**.
 
 Exports can contain prompts, file references, model repositories, graph structure, seeds, settings, and provenance. Inspect files before publishing them. See [Privacy and security](privacy-and-security.md).
 

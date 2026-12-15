@@ -294,6 +294,7 @@ export function attentionBackendLabel(value: string, fallback: string) {
 /** Keep the PyTorch device ID intact on disk while naming the physical device in the picker. */
 export function workflowDeviceLabel(value: string, fallback: string, torch: RuntimePackageStatus | undefined) {
   if (value === 'cpu') return 'CPU';
+  if (value === 'cpu:0' && fallback === value) return 'CPU (cpu:0)';
   const match = /^(cuda|mps|xpu)(?::(\d+))?$/u.exec(value);
   if (!match || !torch) return fallback;
   const [, type = '', index] = match;

@@ -105,6 +105,7 @@ export type WorkflowFocusRequest = {
 interface SettingsStateVolatile {
   activeDrawer: 'left' | 'right' | null;
   commandPaletteOpen: boolean;
+  userGuideOpen: boolean;
   fileBrowserOpener: fileBrowserParams | null;
   //modelManagerOpener: { nodeId: string, fieldKey: string, fileTypes: string[], path: string } | null;
   modelManagerOpener: { nodeId: string | null; fieldKey: string | null; focus?: FocusedModelManagerTarget } | null;
@@ -132,6 +133,7 @@ interface SettingsStateVolatile {
 
 interface SettingsActions {
   setCommandPaletteOpen: (open: boolean) => void;
+  setUserGuideOpen: (open: boolean) => void;
   setWorkflowLibraryView: (view: SettingsStateVolatile['workflowLibraryView']) => void;
   setLeftPanelOpen: (open: boolean) => void;
   setLeftPanelWidth: (width: number) => void;
@@ -199,6 +201,7 @@ const defaultState: SettingsState = {
 const defaultVolatileState: SettingsStateVolatile = {
   activeDrawer: null,
   commandPaletteOpen: false,
+  userGuideOpen: false,
   fileBrowserOpener: null,
   modelManagerOpener: null,
   alertOpener: null,
@@ -221,7 +224,11 @@ migrateLocalStorageKey('settings', SETTINGS_STORAGE_KEY);
 
 export function isToolbarDialogOpen(state: SettingsStateVolatile) {
   return Boolean(
-    state.settingsOpener || state.modelManagerOpener || state.templateBrowserOpen || state.galleryLibraryOpen,
+    state.settingsOpener ||
+    state.modelManagerOpener ||
+    state.templateBrowserOpen ||
+    state.galleryLibraryOpen ||
+    state.userGuideOpen,
   );
 }
 
@@ -234,6 +241,7 @@ export const useSettingsStore = create<SettingsState & SettingsStateVolatile & S
       // Actions
       setWorkflowLibraryView: (view) => set({ workflowLibraryView: view }),
       setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
+      setUserGuideOpen: (open) => set({ userGuideOpen: open }),
       setLeftPanelOpen: (open: boolean) =>
         set((state) => ({
           isLeftPanelOpen: open,
@@ -321,6 +329,7 @@ export const useSettingsStore = create<SettingsState & SettingsStateVolatile & S
           ...(unifiedWorkspaceSettings(current) as unknown as typeof current),
           ...value,
           runRecoveryFocusRequest: null,
+          userGuideOpen: false,
           userBlockGrouping: value.userBlockGrouping === 'workflow' ? 'workflow' : 'source',
           modelTermsAcknowledgements:
             value.modelTermsAcknowledgements && typeof value.modelTermsAcknowledgements === 'object'

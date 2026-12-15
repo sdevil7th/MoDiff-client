@@ -9,6 +9,7 @@ import { visualNodeTitle, visualStageForNode } from '../studio/visualNodeCatalog
 import { componentPortRole, type ComponentRole } from '../theme/componentPortRole';
 import { imagePreviewDecoderVisibility } from '../workflow/imagePreviewControls';
 import { builtinPortPurpose } from '../workflow/nodePortHelp';
+import { stageActionHelp } from '../workflow/stageActionHelp';
 import { boundStageField, nodeFieldDisplayLabel, nodeHelpDescription } from '../workflow/nodePresentation';
 import { builtinUtilityOperationPresentation } from '../workflow/builtinUtilityOperationPresentation';
 import { conditionalInputRequired } from '../workflow/conditionalInputRequirements';
@@ -165,14 +166,20 @@ export default function NodeHelpContent({
   const inputs = ports.filter((port) => port.direction === 'input'),
     outputs = ports.filter((port) => port.direction === 'output');
   const singleMember = instance?.effectiveGraph.nodes.length === 1 ? instance.effectiveGraph.nodes[0]?.data : undefined;
-  const memberIdentity = singleMember ? singleMember.module + '.' + singleMember.action : undefined;
-  const memberDescription = memberIdentity
-    ? nodeHelpDescription(memberIdentity, null, undefined, registry[memberIdentity]?.description)
-    : undefined;
+  const actionDescription = (id: string, saved?: string, operation?: unknown) => {
+    const current = registry[id]?.description?.trim();
+    return nodeHelpDescription(
+      id,
+      null,
+      saved && saved !== current ? saved : undefined,
+      stageActionHelp(id, operation) ?? current,
+    );
+  };
+  const operation = node.data.params.operation;
   const description = [
     definition?.description,
-    nodeHelpDescription(identity, null, node.data.description, registered?.description),
-    memberDescription,
+    actionDescription(identity, node.data.description?.trim(), operation?.value ?? operation?.default),
+    singleMember && actionDescription(singleMember.module + '.' + singleMember.action),
   ]
     .map((text) => text?.trim())
     .find((text) => text && text !== node.data.label);
@@ -202,7 +209,15 @@ export default function NodeHelpContent({
       })
     : Object.entries(node.data.params).flatMap(([key, field]) => {
         const visible = decoderVisibility.get(key) ?? !field.hidden;
-        if (!visible || field.isInput || field.display === 'output' || field.display === 'input') return [];
+        if (
+          !visible ||
+          field.isInput ||
+          field.display === 'output' ||
+          field.display === 'input' ||
+          inactive?.has(key) ||
+          gated.has(key)
+        )
+          return [];
         const description = nodeHelpDescription(identity, key, field.description, registered?.params[key]?.description);
         return description ? [[nodeFieldDisplayLabel(identity, key, field.label || key), description]] : [];
       });

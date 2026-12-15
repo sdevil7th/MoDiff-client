@@ -15,8 +15,11 @@ test('fresh image stages fit their open controls, preserve guidance settings and
     .getByRole('button', { name: /^Text to image /i })
     .first()
     .click();
+  // Wait for starter creation and Auto planning before checking the editors.
+  await expect(launcher).toHaveCount(0, { timeout: 60_000 });
   const encoder = page.locator('[data-testid^="encoding-controls-"]').first();
-  const owner = page.getByRole('button', { name: 'Choose model', exact: true });
+  // The side inspector may also expose the selected stage’s model picker.
+  const owner = page.locator('.react-flow__node').getByRole('button', { name: 'Choose model', exact: true });
   await expect(owner).toContainText('Model');
   const frames = page.locator('[data-node-body]');
   await expect(frames).toHaveCount(4);
@@ -49,6 +52,56 @@ test('fresh image stages fit their open controls, preserve guidance settings and
   await expect(owner).toBeVisible();
   await expect.poll(rects).toEqual(before);
 });
+
+for (const task of ['text to image', 'image to image']) {
+  test(`connected ${task} starter keeps controls usable when implementation ports open`, async ({ page }) => {
+    test.skip(process.env.MODIFF_NODE_UX_ISOLATED !== '1', 'Requires the isolated operation catalog.');
+    await page.setViewportSize({ width: 1920, height: 1200 });
+    const launcher = await freshLauncher(page);
+    await launcher.getByRole('button', { name: 'Empty workflow', exact: true }).click();
+    await page.getByTestId('left-tab-nodes').click();
+    const panel = page.getByRole('region', { name: 'Diffusers operations' });
+    const pipeline = 'StableDiffusionXLModularPipeline';
+    await panel.getByLabel('Operation pipeline').click();
+    await page.getByLabel('Search options', { exact: true }).fill(pipeline);
+    await page.getByRole('option', { name: pipeline, exact: true }).click();
+    await panel.getByLabel('Operation task').click();
+    await page.getByRole('option', { name: task, exact: true }).click();
+    await panel.getByRole('button', { name: 'Preview connected starter', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'Connected starter', exact: true })
+      .getByRole('button', { name: 'Add starter to canvas', exact: true })
+      .click();
+    await page.getByTestId('left-tab-nodes').click();
+    const arrange = page.getByTestId('arrange-graph');
+    await arrange.click();
+    await expect(arrange).toHaveAttribute('aria-busy', 'false', { timeout: 40_000 });
+    // The canvas fits the measured layout two frames after the commit.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+        }),
+    );
+    const generate = page.locator('[data-testid^="generate-node-"]');
+    await expect(generate).toBeVisible();
+    await expect(generate.locator('[data-node-layout-pending]')).toHaveCount(0);
+    const fits = () =>
+      generate.evaluate((frame) => {
+        const body = frame.querySelector<HTMLElement>('[data-node-body]')!;
+        return (
+          body.clientHeight >= 96 &&
+          body.scrollHeight <= body.clientHeight + 2 &&
+          frame.scrollHeight <= frame.clientHeight + 2
+        );
+      });
+    await expect.poll(fits).toBe(true);
+    await generate.getByRole('button', { name: /Show implementation ports/ }).click();
+    await expect(generate.getByRole('button', { name: /Hide implementation ports/ })).toBeVisible();
+    await expect.poll(fits).toBe(true);
+    await generate.screenshot({ path: test.info().outputPath('starter-controls.png') });
+  });
+}
 
 test('a newly added Python node fits both of its authored prompt fields on first insertion', async ({ page }) => {
   test.skip(

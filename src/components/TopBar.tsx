@@ -667,7 +667,7 @@ function TopBar() {
       if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 's') return;
       event.preventDefault();
       event.stopPropagation();
-      if (event.repeat) return;
+      if (event.repeat || useSettingsStore.getState().userGuideOpen) return;
       if (event.shiftKey) {
         openSaveAs('library');
       } else {

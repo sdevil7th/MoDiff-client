@@ -1601,7 +1601,7 @@ for (const [templateId, title] of [
         .poll(() => input.locator('video').evaluate((element: HTMLVideoElement) => element.currentTime))
         .toBeGreaterThan(0);
       await input.locator('[data-key$=":fit"] button').first().click();
-      await page.getByRole('option', { name: 'contain', exact: true }).click();
+      await page.getByRole('option', { name: 'Contain', exact: true }).click();
       await expect
         .poll(
           async () => Object.values((await readGraph()).nodes).find((n) => n.action === 'Normalize')?.params.fit?.value,
@@ -8033,7 +8033,12 @@ async function generateTemplateSchemas(selections: unknown[], mockCuda = false):
     path.join(BACKEND_ROOT, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
   const script = path.join(CLIENT_ROOT, 'scripts', 'template-operation-fixtures.py');
   const command = process.platform === 'win32' ? python : path.join(BACKEND_ROOT, 'scripts', 'with-runtime-env.sh');
-  const args = [...(process.platform === 'win32' ? [script] : [python, script]), ...(mockCuda ? ['--mock-cuda'] : [])];
+  // Keep the mocked runtime and registry on the same device. Otherwise an
+  // Apple host publishes Metal fields to a test advertising only CUDA or CPU.
+  const args = [
+    ...(process.platform === 'win32' ? [script] : [python, script]),
+    mockCuda ? '--mock-cuda' : '--mock-cpu',
+  ];
   // These are the real, source-derived authoring contracts, with no model
   // construction or generation. Each scenario receives an isolated copy.
   return new Promise((resolve, reject) => {
@@ -9713,7 +9718,8 @@ test('custom workspace inspector changes quantization visibility through native 
   await expect(inspector.getByLabel('Int8 Threshold', { exact: true })).toHaveCount(0);
   for (const value of ['bnb_8bit', 'bnb_4bit', 'bnb_8bit']) {
     await inspector.getByLabel('Quant Type', { exact: true }).click();
-    await page.getByRole('option', { name: value, exact: true }).click();
+    const label = value === 'bnb_8bit' ? '8-bit BnB' : '4-bit BnB';
+    await page.getByRole('option', { name: label, exact: true }).click();
     if (value === 'bnb_8bit') {
       await expect(inspector.getByLabel('Int8 Threshold', { exact: true })).toBeVisible();
       await expect(inspector.getByLabel('4-bit Quant Type', { exact: true })).toHaveCount(0);
@@ -15954,12 +15960,12 @@ async function authorPublicFlux3TextEncoderNf4(page: Page) {
   const subfolder = node.locator('[data-key="subfolder"] input');
   await subfolder.fill('text_encoder');
   await subfolder.blur();
-  for (const [field, value] of [
-    ['component', 'text_encoder'],
+  for (const [field, label] of [
+    ['component', 'Text encoder'],
     ['bnb_4bit_compute_dtype', 'bfloat16'],
   ]) {
     await node.locator(`[data-key="${field}"]`).getByRole('button').click();
-    await page.getByRole('option', { name: value, exact: true }).click();
+    await page.getByRole('option', { name: label, exact: true }).click();
   }
   const doubleQuant = node.getByRole('switch', { name: 'Double Quant', exact: true });
   if ((await doubleQuant.getAttribute('aria-checked')) !== 'true') await doubleQuant.click();
@@ -28166,8 +28172,14 @@ test('opaque adapter metadata drives repository, mode, task, and input choices w
   await expect(adapterNode.getByText('Source input', { exact: true })).not.toBeVisible();
   const modeField = adapterNode.locator('[data-key="mode"]');
   const taskField = adapterNode.locator('[data-key="task"]');
-  await expect(modeField).toContainText('mode_alpha');
-  await expect(taskField).toContainText('task_alpha');
+  const savedChoices = () =>
+    page.evaluate((id) => {
+      const node = window.__MODIFF_E2E__!.getState().flow.nodes.find((item) => item.id === id);
+      return [node?.params.mode?.value, node?.params.task?.value];
+    }, nodeId);
+  await expect(modeField).toContainText('Mode alpha');
+  await expect(taskField).toContainText('Task alpha');
+  expect(await savedChoices()).toEqual(['mode_alpha', 'task_alpha']);
 
   const repositoryField = adapterNode.locator('[data-key="repository"]');
   await repositoryField.getByRole('button', { name: 'Show options' }).click();
@@ -28202,11 +28214,12 @@ test('opaque adapter metadata drives repository, mode, task, and input choices w
   await page.getByRole('option', { name: 'Class Beta', exact: true }).click();
   await expect.poll(() => requests.filter((request) => request.values?.adapter_class === 'ClassBeta').length).toBe(1);
   await expect(adapterNode.getByText('Source input', { exact: true })).toBeVisible();
-  await expect(modeField).toContainText('mode_beta');
-  await expect(taskField).toContainText('task_beta');
+  await expect(modeField).toContainText('Mode beta');
+  await expect(taskField).toContainText('Task beta');
+  expect(await savedChoices()).toEqual(['mode_beta', 'task_beta']);
   await modeField.getByRole('button').click();
-  await expect(page.getByRole('option', { name: 'mode_beta_extended', exact: true })).toBeVisible();
-  await expect(page.getByRole('option', { name: 'mode_alpha', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('option', { name: 'Mode beta extended', exact: true })).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Mode alpha', exact: true })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await repositoryField.getByRole('button', { name: 'Show options' }).click();
   await expect(page.getByRole('option', { name: 'org/opaque-beta', exact: true })).toBeVisible();
@@ -31867,7 +31880,7 @@ async function sharedRegisteredBlockEditing(page: Page, workspace: 'auto' | 'exp
     await node
       .locator('header')
       .first()
-      .click({ modifiers: ['Control'] });
+      .click({ modifiers: ['ControlOrMeta'] });
     await page.getByTestId('selection-toolbar-replace-internal').click();
   };
 
@@ -32708,7 +32721,7 @@ async function sharedProtectedBlockReplacement(page: Page, workspace: 'auto' | '
     await source
       .locator('header')
       .first()
-      .click({ modifiers: ['Control'] });
+      .click({ modifiers: ['ControlOrMeta'] });
     await page.getByTestId('selection-toolbar-replace-internal').click();
   };
 
@@ -37499,7 +37512,7 @@ for (const workspace of ['expert'] as const) {
       await page
         .locator(`.react-flow__node[data-id="${selected.id}"] header`)
         .first()
-        .click(index ? { modifiers: ['Control'] } : {});
+        .click(index ? { modifiers: ['ControlOrMeta'] } : {});
     await expect(page.locator('.react-flow__node.selected')).toHaveCount(initial.nodes.length);
     await page.getByTestId('selection-toolbar-create-block').click();
     const create = page.getByTestId('create-user-block-dialog');
@@ -38393,7 +38406,7 @@ test('reusable canvas Blocks and Python nodes explain their different authoring 
     await page
       .locator(`.react-flow__node[data-id="${node.id}"] header`)
       .first()
-      .click(i ? { modifiers: ['Control'] } : {});
+      .click(i ? { modifiers: ['ControlOrMeta'] } : {});
   await page.getByTestId('selection-toolbar-create-block').click();
   const create = page.getByTestId('create-user-block-dialog');
   await expect(create).toContainText('Group the selected canvas nodes into an editable Block.');
@@ -41258,7 +41271,9 @@ async function audioTemplateSchemas(page: Page) {
     path.join(BACKEND_ROOT, '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python');
   const script = path.join(CLIENT_ROOT, 'scripts', 'template-operation-fixtures.py');
   const command = process.platform === 'win32' ? python : path.join(BACKEND_ROOT, 'scripts', 'with-runtime-env.sh');
-  const args = process.platform === 'win32' ? [script] : [python, script];
+  // Match the CPU-only runtime published by openAudioStageTemplate.
+  // Clearing CUDA_VISIBLE_DEVICES still leaves Metal visible on macOS.
+  const args = [...(process.platform === 'win32' ? [script] : [python, script]), '--mock-cpu'];
   const capture = (selections: Array<{ id: string; selection: object }>): Promise<ImageTemplateSchemaFixture> =>
     new Promise((resolve, reject) => {
       const child = execFile(
@@ -42195,6 +42210,48 @@ it('aliased audio Model Setup renders human offload choices and preserves the se
   await expect(runtimeOffload).toHaveText('Off');
   await expect(offload).toHaveCount(0);
   expect(mutations).toEqual([]);
+});
+
+test('MoDiff guide opens from Workflows, the rail and the command palette without losing keyboard focus', async ({
+  page,
+}) => {
+  await ensureFrontend();
+  await installMockRoutes(page);
+  await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
+  const launcher = page.getByTestId('task-launcher');
+  await expect(launcher).toBeVisible({ timeout: 60000 });
+  const guide = page.getByRole('dialog', { name: 'MoDiff guide' });
+  const search = guide.getByRole('searchbox', { name: 'Search guides and nodes' });
+  await launcher.getByRole('button', { name: 'Open guide' }).click();
+  await expect(search).toBeFocused();
+  await expect(guide.getByRole('heading', { name: 'Your first workflow' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(launcher).toBeVisible();
+  await dismissTaskLauncher(page);
+  await page.getByRole('button', { name: 'MoDiff guide' }).click();
+  await expect(search).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(guide).toBeHidden();
+
+  // Reopen the cached dialog from another focus trap.
+  await page.keyboard.press('Control+k');
+  const commands = page.getByRole('combobox', { name: 'Search commands' });
+  await commands.fill('help');
+  await commands.press('Enter');
+  await expect(commands).toBeHidden();
+  await expect(search).toBeFocused();
+  await page.setViewportSize({ width: 390, height: 540 });
+  await page.keyboard.type('keyboard');
+  await expect(guide.getByRole('navigation')).toBeVisible();
+  await search.press('Enter');
+  const topic = guide.getByRole('region', { name: 'Keyboard and navigation' });
+  await expect(topic).toBeFocused();
+  expect(await topic.evaluate((panel) => panel.scrollWidth <= panel.clientWidth)).toBe(true);
+  await guide.getByRole('button', { name: 'Back to results' }).click();
+  await search.fill('xyz-not-a-guide');
+  await expect(guide.getByRole('status')).toContainText('No matching topics');
+  await guide.getByRole('button', { name: 'Show all guides' }).click();
+  await expect(search).toHaveValue('');
 });
 
 test('workspace drawers preserve canvas width and keyboard navigation works across breakpoints', async ({ page }) => {

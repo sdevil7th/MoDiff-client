@@ -8,18 +8,12 @@ import {
   PopoverPanel,
 } from '@headlessui/react';
 import { Check, Search } from 'lucide-react';
-import { isValidElement, useState, type ReactNode, type ComponentProps } from 'react';
+import { useState, type ReactNode, type ComponentProps } from 'react';
 import { cx } from '../utils/classNames';
+import { groupedChoices, optionText, selectableChange, virtualChoices } from './comboboxOptions';
 import type { ModiffSelectOption, ModiffSelectProps } from './controls';
 
 export const SEARCHABLE_OPTION_COUNT = 16;
-
-function optionText(label: ReactNode): string {
-  if (typeof label === 'string' || typeof label === 'number') return String(label);
-  if (Array.isArray(label)) return label.map(optionText).join(' ');
-  if (isValidElement<{ children?: ReactNode }>(label)) return optionText(label.props.children);
-  return '';
-}
 
 type SearchableSelectProps = {
   button: ReactNode;
@@ -58,11 +52,25 @@ export function SearchableSelect({
     const text = [optionText(option.label), option.group, option.value].join(' ').toLowerCase();
     return terms.every((term) => text.includes(term));
   });
+  const virtual = virtualChoices(options, visible);
+  const renderOption = (option: ModiffSelectOption) => (
+    <ComboboxOption
+      key={option.value}
+      value={option.value}
+      disabled={option.disabled}
+      aria-description={option.disabledReason}
+      className="group flex w-full min-h-8 cursor-default items-center gap-2 rounded-modiff-compact px-2 py-1.5 text-left data-[focus]:bg-modiff-selected-surface data-[focus]:text-hf-yellow data-[disabled]:opacity-40"
+    >
+      <Check size={14} aria-hidden="true" className="invisible shrink-0 text-hf-yellow group-data-[selected]:visible" />
+      <span className="min-w-0 wrap-anywhere">{option.label}</span>
+    </ComboboxOption>
+  );
   return (
     <Popover as="div" className={cx('relative min-w-0', className)}>
       {({ open, close }) => (
         <Combobox<string, boolean>
           immediate
+          virtual={virtual?.config}
           multiple={multiple}
           value={multiple ? values : values[0]}
           disabled={disabled}
@@ -70,7 +78,7 @@ export function SearchableSelect({
           form={form}
           name={name}
           onChange={(next: string | string[] | null) => {
-            if (next === null) return;
+            if (next === null || !selectableChange(visible, values, next)) return;
             onChange(Array.isArray(next) ? next : [next]);
             if (!multiple) close();
           }}
@@ -128,27 +136,23 @@ export function SearchableSelect({
                 modal={false}
                 className="nowheel min-h-0 overflow-y-auto overscroll-contain py-1 outline-none"
               >
-                {visible.map((option, index) => (
-                  <div key={option.value} role="presentation">
-                    {option.group && option.group !== visible[index - 1]?.group && (
-                      <div className="px-2 py-1 text-modiff-label font-semibold text-modiff-subtle-text">
-                        {option.group}
-                      </div>
+                {virtual
+                  ? ({ option }: { option: string }) => renderOption(virtual.row(option))
+                  : groupedChoices(visible).map(({ group, options }, index) =>
+                      group ? (
+                        <div key={index} role="group" aria-label={group}>
+                          <div
+                            aria-hidden="true"
+                            className="px-2 py-1 text-modiff-label font-semibold text-modiff-subtle-text"
+                          >
+                            {group}
+                          </div>
+                          {options.map(renderOption)}
+                        </div>
+                      ) : (
+                        options.map(renderOption)
+                      ),
                     )}
-                    <ComboboxOption
-                      value={option.value}
-                      disabled={option.disabled}
-                      className="group flex min-h-8 cursor-default items-center gap-2 rounded-modiff-compact px-2 py-1.5 text-left data-[focus]:bg-modiff-selected-surface data-[focus]:text-hf-yellow data-[disabled]:opacity-40"
-                    >
-                      <Check
-                        size={14}
-                        aria-hidden="true"
-                        className="invisible shrink-0 text-hf-yellow group-data-[selected]:visible"
-                      />
-                      <span className="min-w-0 break-words">{option.label}</span>
-                    </ComboboxOption>
-                  </div>
-                ))}
               </ComboboxOptions>
               {!visible.length && (
                 <p role="status" className="px-2 py-2 text-modiff-subtle-text">

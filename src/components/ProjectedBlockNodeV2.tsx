@@ -87,10 +87,20 @@ const ProjectedBlockNodeV2 = memo((node: NodeProps<CustomNodeType>) => {
   ]);
 
   const collapsedMinimumHeight = useCallback(() => {
+    if (stageKind) {
+      // Shot stages use the ordinary node frame. At a legacy compact size
+      // the non-shrinking status strip and port trays can already overflow
+      // it. Include that overflow before reserving the scrollable body.
+      const frame = document.getElementById(node.id);
+      const body = frame?.querySelector<HTMLElement>('[data-node-body]');
+      if (!frame?.offsetWidth || !body) return 0;
+      const height = frame.closest<HTMLElement>('.react-flow__node')?.offsetHeight ?? frame.offsetHeight;
+      return height + (frame.scrollHeight - frame.clientHeight) - body.clientHeight + 96;
+    }
     const headerHeight = headerRef.current?.offsetHeight ?? 44;
     const connectorHeight = connectorRef.current?.offsetHeight ?? 0;
     return Math.ceil(headerHeight + connectorHeight + 96 + 4);
-  }, []);
+  }, [node.id, stageKind]);
 
   const syncCollapsedMinimumHeight = useCallback(() => {
     if (expanded) return;
@@ -125,7 +135,7 @@ const ProjectedBlockNodeV2 = memo((node: NodeProps<CustomNodeType>) => {
   ]);
 
   useLayoutEffect(() => {
-    if (expanded || stageKind) return undefined;
+    if (expanded || stageKind === 'decode') return undefined;
     syncCollapsedMinimumHeight();
     if (typeof ResizeObserver === 'undefined') return undefined;
     let frame = 0;
@@ -138,11 +148,17 @@ const ProjectedBlockNodeV2 = memo((node: NodeProps<CustomNodeType>) => {
     });
     if (headerRef.current) observer.observe(headerRef.current);
     if (connectorRef.current) observer.observe(connectorRef.current);
+    if (stageKind) {
+      const stage = document.getElementById(node.id);
+      if (stage) {
+        for (const child of stage.children) observer.observe(child);
+      }
+    }
     return () => {
       observer.disconnect();
       if (frame) window.cancelAnimationFrame(frame);
     };
-  }, [expanded, stageKind, syncCollapsedMinimumHeight]);
+  }, [expanded, node.id, stageKind, syncCollapsedMinimumHeight]);
 
   const handleResizeStart = useCallback(
     (event: MouseEvent<HTMLDivElement>) => {

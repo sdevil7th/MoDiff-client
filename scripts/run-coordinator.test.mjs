@@ -5422,6 +5422,43 @@ test('collapsed legacy metadata retains websocket ownership and rejects undeclar
   assert.deepEqual(flow.getState().nodes, []);
 });
 
+test('authored output callbacks require a native source that still exposes the file action', async () => {
+  const flow = flowStoreModule.useFlowStore;
+  const calls = [];
+  globalThis.fetch = async (_url, init) => {
+    calls.push(JSON.parse(init.body));
+    return jsonResponse({ error: false });
+  };
+  const onChange = 'show_authored_outputs';
+  const dispatch = async (module, action, fieldKey, data, param) => {
+    const node = {
+      id: 'source',
+      type: 'custom',
+      position: { x: 0, y: 0 },
+      data: { module, action, ...data, params: { [fieldKey]: { value: 'input/example', ...param } } },
+    };
+    flow.setState({ nodes: [node], edges: [] });
+    await fieldActionModule.default(
+      { nodeId: node.id, module, action, fieldKey, onChange, updateStore: () => {} },
+      'input/example',
+      'onChange',
+      { editorManagesBusy: true },
+    );
+  };
+  // A wrapper with no native implementation cannot receive an HTTP action.
+  await dispatch('', 'visual-example', 'stage-node-example:file', { blockProjectionContainer: true }, { onChange });
+  // A sealed recipe can retain a source field but omit its editable port contract.
+  await dispatch('modules.Image', 'Load', 'file', { blockProjectionOwnerId: 'sealed' }, {});
+  assert.deepEqual(calls, []);
+  for (const module of ['modules.Image', 'modules.Audio', 'modules.Video']) {
+    await dispatch(module, 'Load', 'file', {}, { onChange });
+    assert.equal(calls.at(-1).module, module);
+    assert.equal(calls.at(-1).fn, onChange);
+    assert.equal(calls.at(-1).fieldKey, 'file');
+  }
+  assert.equal(calls.length, 3);
+});
+
 test('collapsed legacy model callbacks retain the live structured action descriptor for debouncing', () => {
   const block = legacyMetadataBlock();
   const onChange = { action: 'exec', data: 'inspect' };
