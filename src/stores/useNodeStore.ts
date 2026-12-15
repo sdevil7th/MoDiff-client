@@ -233,6 +233,10 @@ export type NodeParams = {
   signal?: NodeParamSignal;
   dataSource?: string;
   fieldOptions?: Record<string, unknown>;
+  /** Only the live registry can opt an enabled prompt provider into a Preview request. */
+  promptPreview?: unknown;
+  /** Inert workflow authoring metadata. Never sent as an operation input. */
+  promptBeforeEnhancement?: { original: string; applied: string; proposalSeed: number };
   artifacts?: ImageArtifact[];
   style?: ModiffFieldStyle;
 };

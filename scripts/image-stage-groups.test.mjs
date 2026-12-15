@@ -244,6 +244,7 @@ before(async () => {
     dispatchEvent: () => true,
     location: { origin: 'http://127.0.0.1:5191' },
     localStorage: globalThis.localStorage,
+    sessionStorage: globalThis.localStorage,
   };
   server = await createServer({
     configFile: false,
@@ -1473,4 +1474,318 @@ test('Continue editing distinguishes generation from editing in saved evaluation
     assert.deepEqual(editSource(next, preview.id).value, [selected, ...sources.slice(1)], file);
     assert.deepEqual(editSource(graph, preview.id).value, sources, file);
   }
+});
+
+function captionFixture(file, useFlowStore) {
+  const directory = path.resolve(process.env.MODIFF_BACKEND_DIR || '../MoDiff', 'examples/image/ideogram-4.6');
+  const graph = JSON.parse(readFileSync(path.join(directory, file + '.workflow.json'), 'utf8'));
+  const owner = graph.nodes.find((n) => ['Generate', 'Edit'].includes(n.data.action));
+  const edit = owner.data.action === 'Edit';
+  const files = file.startsWith('two-') ? ['a.png', 'b.png'] : ['a.png'];
+  if (edit) graph.nodes.find((n) => n.data.action === 'Load').data.params.file.value = files;
+  const setup = graph.nodes.find((n) => n.data.blockInstanceV2).data;
+  const device = setup.blockInstanceV2.effectiveInterface.controls.find((c) => c.binding.fieldId === 'device');
+  setup.blockInstanceV2 = runtime.setBlockInstanceValueV2(setup.blockInstanceV2, device.controlId, 'cuda:0');
+  const api = JSON.parse(
+    JSON.stringify(
+      useFlowStore.getState().exportGraph('session', owner.id, { sourceGraph: graph, randomizeSeeds: false }),
+    ),
+  );
+  const op = api.nodes[owner.id],
+    loader = api.nodes[op.params.pipeline.sourceId];
+  const declaration = {
+    schemaVersion: 1,
+    label: 'Enhance',
+    pipelineClass: loader.params.pipeline_class.value,
+    modelId: loader.params.model_id.value.value,
+    revision: loader.params.revision.value,
+    profileId: loader.params.execution_profile_id.value,
+    modes: [loader.params.mode.value],
+    maxReferences: 8,
+    maxPromptCharacters: 8192,
+    maxCaptionCharacters: 65536,
+    dtypes: ['bfloat16'],
+    deviceTypes: ['cuda'],
+  };
+  const reg = {
+    'custom.Provider.Propose': {
+      module: 'custom.Provider',
+      action: 'Propose',
+      params: {
+        pipeline: { type: 'image_diffusion_pipeline', display: 'input', promptPreview: declaration },
+        expected_references: { type: 'int' },
+        caption: { type: 'string', display: 'output' },
+      },
+    },
+  };
+  return { api, owner, op, loader, reg, declaration, files, edit, graph };
+}
+test('a local caption preview uses only the exact connected model and ordered files, never the sampler', async () => {
+  const { captionProvider, planCaptionPreview } = await server.ssrLoadModule('/src/studio/pipelinePromptPreview.ts');
+  const { useFlowStore } = await server.ssrLoadModule('/src/stores/useFlowStore.ts');
+  for (const file of [
+    'letterpress-at-dawn',
+    'first-light-on-the-lake-4k',
+    'golden-hull-4k',
+    'porcelain-in-cobalt',
+    'two-references-one-still-life',
+  ]) {
+    const { api, owner, op, loader, reg, declaration, files, edit } = captionFixture(file, useFlowStore);
+    const provider = captionProvider(reg, owner.data);
+    assert.ok(provider, file);
+    assert.equal(captionProvider({}, owner.data), undefined);
+    const legacy = structuredClone(reg);
+    delete legacy['custom.Provider.Propose'].params.expected_references;
+    assert.equal(captionProvider(legacy, owner.data), undefined);
+    assert.equal(
+      captionProvider(
+        { ...reg, 'custom.Other.Propose': { ...reg['custom.Provider.Propose'], module: 'custom.Other' } },
+        owner.data,
+      ),
+      undefined,
+    );
+    assert.equal(loader.params.device.value, 'cuda:0');
+    const original = structuredClone(api);
+    const plan = planCaptionPreview(api, owner.id, provider, 'preview');
+    assert.deepEqual(api, original);
+    assert.deepEqual(
+      Object.values(plan.graph.nodes).map((n) => n.action),
+      edit ? ['LoadPipeline', 'Load', 'Propose'] : ['LoadPipeline', 'Propose'],
+    );
+    assert.equal(plan.graph.nodes.preview.params.prompt.value, op.params.prompt.value);
+    assert.equal(plan.graph.nodes.preview.params.expected_references.value, edit ? files.length : 0);
+    assert.equal(plan.graph.nodes.preview.params.seed.value, 173);
+    assert.equal(planCaptionPreview(api, owner.id, provider, 'retry', 174).graph.nodes.retry.params.seed.value, 174);
+    assert.equal(op.params.seed.value, 173);
+    assert.equal(plan.graph.paths.length, 1);
+    assert.equal(plan.graph.paths[0].at(-1), 'preview');
+    if (edit) {
+      assert.deepEqual(plan.graph.nodes.preview.params.reference, op.params.image);
+      const reader = api.nodes[op.params.image.sourceId];
+      assert.deepEqual(plan.graph.nodes[op.params.image.sourceId].params.file.value, files);
+      reader.action = 'Generate';
+      assert.throws(() => planCaptionPreview(api, owner.id, provider, 'preview'), /directly/);
+      reader.action = 'Load';
+      for (const path of [
+        'https://remote.invalid/photo.png',
+        ' HTTP://remote.invalid/test',
+        '//host/file',
+        '\\\\host\\file',
+      ]) {
+        reader.params.file.value = [path];
+        assert.throws(() => planCaptionPreview(api, owner.id, provider, 'preview'), /local images/);
+      }
+      reader.module = 'modules.MediaSource';
+      reader.action = 'ReadLocalMedia';
+      reader.params.file.value = ['@data/images/source.png'];
+      assert.equal(planCaptionPreview(api, owner.id, provider, 'preview').references, 1);
+      reader.params.file.value = ['a.png', 'b.png'];
+      assert.throws(() => planCaptionPreview(api, owner.id, provider, 'preview'), /one local image/);
+      reader.module = 'modules.Image';
+      reader.action = 'Load';
+      reader.params.file.value = Array(9).fill('a.png');
+      assert.throws(
+        () => planCaptionPreview(api, owner.id, provider, 'preview'),
+        files.length > 1 ? /8/ : /one local image/,
+      );
+      reader.params.file.value = files;
+    } else assert.equal(plan.graph.nodes.preview.params.reference.sourceId, undefined);
+    loader.params.device.value = 'cpu';
+    assert.throws(() => planCaptionPreview(api, owner.id, provider, 'preview'), /device/);
+    loader.params.device.value = 'cuda:0';
+    loader.params.revision.value = '1'.repeat(40);
+    assert.throws(() => planCaptionPreview(api, owner.id, provider, 'preview'), /Model Setup/);
+    loader.params.revision.value = declaration.revision;
+    op.params.prompt.sourceId = 'another';
+    assert.throws(() => planCaptionPreview(api, owner.id, provider, 'preview'), /prompt/i);
+  }
+});
+
+test('caption suggestions stay private until Apply and restore after Undo, Save and reopening without the provider', async (t) => {
+  const { useFlowStore } = await server.ssrLoadModule('/src/stores/useFlowStore.ts');
+  const { useNodesStore } = await server.ssrLoadModule('/src/stores/useNodeStore.ts');
+  const { useStudioStore } = await server.ssrLoadModule('/src/stores/useStudioStore.ts');
+  const { useWebsocketStore } = await server.ssrLoadModule('/src/stores/useWebsocketStore.ts');
+  const { useSettingsStore } = await server.ssrLoadModule('/src/stores/useSettingsStore.ts');
+  const { usagePolicyAcknowledgementKey } = await server.ssrLoadModule('/src/studio/modelUsagePolicies.ts');
+  const {
+    prepareCaption,
+    retryCaption,
+    applyCaption,
+    restoreCaption,
+    startCaption,
+    checkCaption,
+    stopCaption,
+    captionPolicies,
+  } = await server.ssrLoadModule('/src/studio/pipelinePromptRun.ts');
+  for (const store of [useFlowStore, useNodesStore, useStudioStore, useWebsocketStore, useSettingsStore]) {
+    const saved = store.getState();
+    t.after(() => store.setState(saved, true));
+  }
+  const { owner, graph, reg } = captionFixture('two-references-one-still-life', useFlowStore);
+  useFlowStore.setState({ ...graph, historyPast: [], historyFuture: [] });
+  useNodesStore.setState({ nodesRegistry: reg, instance: 'worker' });
+  useWebsocketStore.setState({ sid: 'session', isConnected: true });
+  const form = useStudioStore.getState().form;
+  useStudioStore.setState({ form: { ...form, resourceMode: 'auto' } });
+  const prepare = () => prepareCaption(owner.id);
+  assert.throws(prepare, /Custom memory/);
+  useStudioStore.setState({ form: { ...form, resourceMode: 'expert' } });
+  const request = prepare();
+  assert.equal(request.references, 2);
+  const flow = useFlowStore.getState();
+  const original = flow.toObject();
+  const prompt = () => useFlowStore.getState().nodes.find((n) => n.id === owner.id).data.params.prompt;
+  const proposal = 'A plate with a gold rim.';
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+  let sent,
+    stopped = 0,
+    cleared = [];
+  const queue = { current: null, queued: {}, recent: [] };
+  let online = true,
+    worker = 'worker';
+  globalThis.fetch = async (url, options = {}) => {
+    const pathname = new URL(url, 'http://localhost').pathname;
+    if (!online) throw new TypeError('Failed to fetch');
+    if (pathname.endsWith('/runtime/status')) return Response.json({ ready: true, instance: worker });
+    if (pathname.endsWith('/queue')) return Response.json(queue);
+    if (pathname.endsWith('/graph')) {
+      sent = JSON.parse(options.body);
+      return Response.json({ task_id: 'request', message: 'Queued' });
+    }
+    if (pathname.endsWith('/stop/request')) {
+      stopped++;
+      return Response.json({ error: false, task_id: 'request' });
+    }
+    if (pathname.endsWith('/cache/' + request.id + '/caption/0'))
+      return new Response(proposal, {
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': String(proposal.length) },
+      });
+    if (pathname.endsWith('/cache') && options.method === 'DELETE') {
+      cleared = JSON.parse(options.body).nodes;
+      return Response.json({ error: false, nodes: cleared });
+    }
+    throw Error('Unexpected path ' + pathname);
+  };
+  useSettingsStore.setState({ modelTermsAcknowledgements: {} });
+  await assert.rejects(startCaption(request), /model terms/);
+  assert.equal(sent, undefined);
+  const policies = captionPolicies(request);
+  assert.equal(policies[0].repository, request.provider.declaration.modelId);
+  assert.equal(policies[0].revision, request.provider.declaration.revision);
+  useSettingsStore.setState({ modelTermsAcknowledgements: { [usagePolicyAcknowledgementKey(policies)]: Date.now() } });
+  queue.queued.other = { task_id: 'other', status: 'queued' };
+  await assert.rejects(startCaption(request), /queue/);
+  assert.equal(sent, undefined);
+  queue.queued = {};
+  const job = await startCaption(request);
+  assert.equal(sent.nodes[request.id].params.prompt.value, prompt().value);
+  assert.equal(sent.runtimeHints.clientRunId, job.clientRunId);
+  queue.current = { task_id: 'other', status: 'running' };
+  await stopCaption(job);
+  assert.equal(stopped, 0);
+  queue.current = { task_id: 'request', status: 'running' };
+  assert.equal((await checkCaption(job)).status, 'waiting');
+  await stopCaption(job);
+  assert.equal(stopped, 1);
+  queue.current = null;
+  queue.recent = [
+    {
+      task_id: 'request',
+      status: 'cancelled',
+      sid: 'session',
+      client_run_id: job.clientRunId,
+      run_input_hash: job.runInputHash,
+    },
+  ];
+  assert.equal((await checkCaption(job)).status, 'cancelled');
+  assert.deepEqual(cleared, [request.id]);
+  cleared = [];
+  online = false;
+  const { workerUnavailable } = await server.ssrLoadModule('/src/studio/pipelinePromptRun.ts');
+  await assert.rejects(checkCaption(job), workerUnavailable);
+  online = true;
+  worker = 'replacement';
+  await assert.rejects(checkCaption(job), workerUnavailable);
+  useWebsocketStore.setState({ sid: 'next-session' });
+  useNodesStore.setState({ instance: worker });
+  const recovered = await checkCaption(job);
+  assert.equal(recovered.status, 'cancelled');
+  assert.equal(recovered.request.graph.sid, 'next-session');
+  assert.notEqual(recovered.request.id, job.request.id);
+  assert.equal(recovered.request.seed, job.request.seed);
+  assert.deepEqual(cleared, []);
+  assert.equal(sent.runtimeHints.clientRunId, job.clientRunId);
+  await assert.rejects(startCaption(request), /worker changed/);
+  queue.recent[0].status = 'completed';
+  await assert.rejects(checkCaption(job), /worker restarted/);
+  useWebsocketStore.setState({ sid: 'session' });
+  worker = 'worker';
+  useNodesStore.setState({ instance: worker });
+  queue.recent = [
+    {
+      task_id: 'request',
+      status: 'completed',
+      sid: 'session',
+      client_run_id: 'other',
+      run_input_hash: job.runInputHash,
+    },
+  ];
+  await assert.rejects(checkCaption(job), /verify/);
+  queue.recent[0].client_run_id = job.clientRunId;
+  const output = await checkCaption(job);
+  assert.equal(output.caption, proposal);
+  assert.deepEqual(flow.toObject(), original);
+  const retry = retryCaption(request);
+  assert.notEqual(request.id, retry.id);
+  assert.equal(retry.seed, 174);
+  const reader = graph.nodes.find((n) => n.data.action === 'Load');
+  flow.setParam(reader.id, 'file', ['b.png', 'a.png']);
+  assert.throws(() => applyCaption(request, proposal), /changed/);
+  assert.throws(() => retryCaption(request), /changed/);
+  flow.setParam(reader.id, 'file', ['a.png', 'b.png']);
+  useNodesStore.setState({ instance: 'different' });
+  assert.throws(() => applyCaption(request, proposal), /changed/);
+  useNodesStore.setState({ instance: 'worker' });
+  flow.setParam(owner.id, 'prompt', 'another prompt');
+  assert.throws(() => applyCaption(request, proposal), /changed/);
+  flow.setParam(owner.id, 'prompt', request.prompt);
+  applyCaption(request, proposal);
+  assert.equal(prompt().value, proposal);
+  assert.equal(prepare().prompt, request.prompt);
+  assert.equal(prepare().seed, 174);
+  assert.equal(useFlowStore.getState().historyPast.length, 1);
+  flow.undo();
+  assert.equal(prompt().value, request.prompt);
+  assert.equal(prompt().promptBeforeEnhancement, undefined);
+  flow.redo();
+  assert.equal(prompt().value, proposal);
+  flow.setParamWithHistory(owner.id, 'prompt', proposal);
+  assert.equal(prompt().promptBeforeEnhancement.original, request.prompt);
+  flow.setParamWithHistory(owner.id, 'prompt', 'A different scene');
+  assert.equal(prompt().promptBeforeEnhancement, undefined);
+  assert.equal(JSON.stringify(flow.toObject()).includes('promptBeforeEnhancement'), false);
+  flow.undo();
+  assert.equal(prompt().value, proposal);
+  assert.equal(prompt().promptBeforeEnhancement.original, request.prompt);
+  const { buildWorkflowPackage, parseWorkflowPackage } = await server.ssrLoadModule('/src/studio/workflowPackage.ts');
+  const reopened = parseWorkflowPackage(
+    JSON.parse(JSON.stringify(buildWorkflowPackage({ graph: flow.toObject(), form: useStudioStore.getState().form }))),
+  );
+  assert.ok(reopened);
+  flow.replaceGraph(reopened.snapshot);
+  const api = flow.exportGraph('session', owner.id, { randomizeSeeds: false });
+  assert.equal(api.nodes[owner.id].params.prompt.value, proposal);
+  assert.equal(JSON.stringify(api).includes('promptBeforeEnhancement'), false);
+  assert.equal(
+    Object.values(api.nodes).some((n) => n.module.startsWith('custom.')),
+    false,
+  );
+  useNodesStore.setState({ nodesRegistry: {} });
+  restoreCaption(owner.id);
+  assert.equal(prompt().value, request.prompt);
+  assert.equal(prompt().promptBeforeEnhancement, undefined);
 });

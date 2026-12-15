@@ -36,6 +36,36 @@ drags, numeric coordinates, source order, model switching and save/reopen.
 For matching source dimensions, preserve inactive custom sizes and wired
 ports. Keep private evaluation examples outside public template eligibility.
 
+An enabled local extension can advertise `params.pipeline.promptPreview` on
+the live node registry. The existing prompt editor offers its action only
+for a matching image pipeline and task. For example, the optional Magic
+Prompt action appears beside **Compose the scene** or **Direct the edit**.
+Choose **Use Custom memory** if prompted. Review the source images in
+Media Input and the device in Model Setup, then choose **Preview**. Review
+any requested terms for the exact model and revision. Only
+the connected loader, a direct image reader when editing, and the enabled
+prompt extension enter the queue. Save an upstream generator's result and
+use it as a local file first. Preview never invokes that generator or
+imports a URL. Use **Load Image** for multiple local references. The
+provider checks that the reader returned every selected image.
+
+**Regenerate** changes the suggestion seed while keeping the original
+instruction and image seed. Review the complete caption before **Apply
+prompt**. This updates the prompt in one undoable edit. **Restore original**
+works after reopening a saved workflow even if the extension is disabled.
+The workflow retains the original instruction, the applied text and the
+suggestion seed on the prompt field. Consider both texts private when
+sharing workflow JSON. The executable graph contains only the active
+prompt. A manual prompt change removes the restore record in the same edit.
+
+The temporary request belongs to one tab and node. The canvas and inspector
+share its in-memory status while the page is open. A changed worker, pipeline,
+prompt, image order or source invalidates the result. Closing a pending
+dialog only hides it. Use **Stop preview** to request task-specific
+cancellation. If the worker restarts to stop a preview, wait for its
+cancellation receipt before requesting another. Reconnection only checks
+status. Opening a workflow cannot enable an extension or run Python.
+
 ## System Boundary
 
 MoDiff Client is a browser application. It does not execute model pipelines itself.

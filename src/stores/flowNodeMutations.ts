@@ -157,6 +157,15 @@ export function writeNodeParam<K extends keyof NodeParams = 'value'>(
       return state;
     }
 
+    const nextParam = { ...node.data.params[targetParam], [paramKey]: value };
+    // A manual change supersedes both texts in the restore record. Discard it
+    // in the same history edit so Undo can restore the previous pair together.
+    if (
+      paramKey === 'value' &&
+      nextParam.promptBeforeEnhancement &&
+      nextParam.promptBeforeEnhancement.applied !== value
+    )
+      delete nextParam.promptBeforeEnhancement;
     return {
       nodes: state.nodes.map((item) =>
         item.id === targetId
@@ -169,10 +178,7 @@ export function writeNodeParam<K extends keyof NodeParams = 'value'>(
                   : {}),
                 params: {
                   ...item.data.params,
-                  [targetParam]: {
-                    ...item.data.params[targetParam],
-                    [paramKey]: value,
-                  },
+                  [targetParam]: nextParam,
                 },
               },
             }

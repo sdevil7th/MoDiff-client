@@ -220,7 +220,7 @@ export function coerceTaskRecord(value: unknown): Record<string, Task> {
   );
 }
 
-function parseQueueResponse(value: unknown) {
+export function parseQueueResponse(value: unknown) {
   if (!isRecord(value)) throw new Error('The task queue response is invalid.');
   const current = value.current == null ? undefined : coerceTask(value.current);
   if (value.current != null && !current) throw new Error('The current task response is invalid.');

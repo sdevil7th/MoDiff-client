@@ -1,6 +1,7 @@
 import config from '../../app.config';
 import { type ReactNode, useMemo, useState } from 'react';
 import { BoxSurface } from '../ui/BoxSurface';
+import { PipelinePromptControl } from './PipelinePromptControl';
 import { useFlowStore } from '../stores/useFlowStore';
 import { ModiffButton, ModiffDialog, ModiffFieldShell, ModiffInput, ModiffSelect, ModiffTextarea } from '../ui';
 import {
@@ -308,6 +309,7 @@ export default function CaptionEditor({
         <ModiffButton disabled={disabled} onClick={() => setEditing(true)}>
           {guide.title}
         </ModiffButton>
+        <PipelinePromptControl nodeId={nodeId} guide={guide} disabled={disabled} />
         {summary && (
           <ModiffButton tone="ghost" onClick={() => setShowText(!showText)}>
             {folded ? 'View JSON' : 'Hide JSON'}
