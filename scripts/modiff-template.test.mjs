@@ -2262,6 +2262,28 @@ after(async () => {
 
 test('template runtime estimates use only stable hardware-matched local history', () => {
   assert.equal(autoResourceModule.localRuntimeEstimate(null), null);
+  const repeated = {
+    id: 'warm',
+    successHistory: {
+      successCount: 27,
+      bestElapsedSeconds: 0.2,
+      lastMeasurement: { elapsedSeconds: 41 },
+      recentElapsedSeconds: [40, 0.2, 39, 44, 41],
+      medianElapsedSeconds: 40,
+      timingStable: true,
+    },
+  };
+  assert.equal(
+    autoResourceModule.localRuntimeEstimate({ selectedCandidate: { id: 'new' }, candidates: [repeated] }),
+    null,
+    'never borrow the runtime of a different candidate',
+  );
+  const recent = autoResourceModule.localRuntimeEstimate({ selectedCandidate: repeated });
+  assert.equal(recent.observedSeconds, 40);
+  assert.equal(recent.sampleCount, 5);
+  assert.match(recent.title, /median/i);
+  repeated.successHistory.timingStable = false;
+  assert.equal(autoResourceModule.localRuntimeEstimate({ selectedCandidate: repeated }), null);
   assert.equal(
     autoResourceModule.localRuntimeEstimate({
       selectedCandidate: {

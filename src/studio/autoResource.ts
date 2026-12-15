@@ -311,34 +311,33 @@ function runtimeBound(seconds: number, direction: 'down' | 'up') {
 
 export function localRuntimeEstimate(plan: StudioAutoResourcePlan | null | undefined): LocalRuntimeEstimate | null {
   if (!plan || plan.error) return null;
-  const candidates = [plan.selectedCandidate, ...(plan.candidates ?? [])].filter(
-    (candidate, index, values): candidate is StudioAutoResourceCandidate =>
-      Boolean(candidate) && values.findIndex((value) => value?.id === candidate?.id) === index,
-  );
-  const candidate = candidates.find((item) => {
-    const history = item.successHistory;
-    const lastMeasurement = isRecord(history?.lastMeasurement) ? history.lastMeasurement : null;
-    return positiveNumber(lastMeasurement?.elapsedSeconds) !== null;
-  });
+  // The runner may select a different precision, device or offload route
+  // than the fastest measured alternative in the list.
+  const candidate = plan.selectedCandidate;
   if (!candidate?.successHistory) return null;
   const history = candidate.successHistory;
+  if (history.timingStable === false) return null;
+  const median = positiveNumber(history.medianElapsedSeconds);
+  // Earlier servers only provide the best and last observations.
   const lastMeasurement = isRecord(history.lastMeasurement) ? history.lastMeasurement : null;
-  const last = positiveNumber(lastMeasurement?.elapsedSeconds);
+  const last = median ?? positiveNumber(lastMeasurement?.elapsedSeconds);
   if (last === null) return null;
-  const best = positiveNumber(history.bestElapsedSeconds) ?? last;
+  const best = median ?? positiveNumber(history.bestElapsedSeconds) ?? last;
   const minimumObserved = Math.min(best, last);
   const maximumObserved = Math.max(best, last);
   // A cold/warm or runtime-recipe spread larger than this is not a useful
   // prediction. Hide it until matching local measurements become stable.
   if (maximumObserved / minimumObserved > 4) return null;
-  const sampleCount = Math.max(1, Math.floor(positiveNumber(history.successCount) ?? 1));
+  const count =
+    median && Array.isArray(history.recentElapsedSeconds) ? history.recentElapsedSeconds.length : history.successCount;
+  const sampleCount = Math.max(1, Math.floor(positiveNumber(count) ?? 1));
   const lower = runtimeBound(minimumObserved * 0.5, 'down');
   const upper = runtimeBound(maximumObserved * 2, 'up');
   return {
     label: `~${lower}–${upper} locally`,
     observedSeconds: last,
     sampleCount,
-    title: `Estimated from ${sampleCount} matching successful local run${sampleCount === 1 ? '' : 's'} on this hardware and runtime.`,
+    title: `${median ? 'Median' : 'Estimated'} from ${sampleCount} matching successful local run${sampleCount === 1 ? '' : 's'} on this hardware and runtime.`,
   };
 }
 

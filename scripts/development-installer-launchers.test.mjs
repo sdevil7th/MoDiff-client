@@ -96,6 +96,11 @@ function fixture(shell, scenario) {
     if (scenario !== 'missing' && scenario !== 'fallback') copyFileSync(compiled, join(tools, 'uv.exe'));
     if (scenario === 'fallback' || scenario === 'broken') copyFileSync(compiled, fallback);
   } else {
+    mkdirSync(join(backend, 'scripts'));
+    executable(
+      join(backend, 'scripts', 'with-runtime-env.sh'),
+      '#!/bin/sh\n[ "$PWD/.venv/bin/python" = "$1" ] || exit 5\nexec "$@"\n',
+    );
     executable(
       join(backend, 'install.sh'),
       `#!/usr/bin/env bash\n[[ "$*" == *--backend-only* ]] || exit 4\nprintf 'installer\\n' >> "$MODIFF_DEV_CALLS"\nexit ${installerExit}\n`,

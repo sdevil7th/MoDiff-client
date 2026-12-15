@@ -16,6 +16,7 @@ import {
   applyGalleryTemplate,
   argsForTemplateInputs,
   acquireRunnerLock,
+  backendProcessEnv,
   clearRuntimeBetweenRuns,
   withCompletedOutputGraph,
   completedVideoExport,
@@ -72,6 +73,23 @@ const portablePath = (value) => value.split(sep).join('/');
 const availableFixtureOverrides = (workflowId, media) => fixtureOverrides(workflowId, media, () => true);
 const fetchWithoutRunReceipt = (url) =>
   String(url).includes('/runs/') ? Promise.resolve(new Response(null, { status: 404 })) : fetch(url);
+
+test('Gallery backend launch preserves operator settings and leaves SDK selection to Python', () => {
+  for (const environment of [
+    {},
+    { MODIFF_RUNTIME_PROFILE: 'cpu' },
+    { MODIFF_RUNTIME_PROFILE: 'amd-instinct-rocm-linux' },
+    {
+      MODIFF_RUNTIME_PROFILE: 'amd-rocm-linux',
+      ROCM_PATH: '/operator/sdk',
+      LD_LIBRARY_PATH: '/operator/sdk/lib',
+      TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL: '0',
+      PYTORCH_HIP_ALLOC_CONF: '',
+    },
+  ]) {
+    assert.deepEqual(backendProcessEnv(Object.freeze(environment)), { ...environment, PYTHONUNBUFFERED: '1' });
+  }
+});
 
 function retainedRepairFixture() {
   const settings = { mode: 'text_to_image', modelType: 'ExamplePipeline', prompt: 'original brief', seed: 73 };

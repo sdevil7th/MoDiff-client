@@ -18,5 +18,8 @@ UV_BIN="$(cd -- "$BACKEND_PATH" && "$PYTHON_BIN" -c "from pathlib import Path; f
 cd -- "$SCRIPT_DIR"
 npm ci --include=dev
 mkdir -p artifacts/dev-install-current
-"$PYTHON_BIN" -m modiff.preflight --json --fail-on-error > artifacts/dev-install-current/backend-preflight.json
+(
+  cd -- "$BACKEND_PATH"
+  ./scripts/with-runtime-env.sh "$PYTHON_BIN" -m modiff.preflight --json --fail-on-error
+) > artifacts/dev-install-current/backend-preflight.json
 echo "Development environment is ready. Run ./run-dev.sh."

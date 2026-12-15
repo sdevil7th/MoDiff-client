@@ -134,6 +134,23 @@ test('development installers avoid duplicate client builds and install backend t
   assert.match(powershell, /& npm\.cmd ci --include=dev\s+if \(\$LASTEXITCODE -ne 0\)/);
 });
 
+test('development and Gallery launchers leave accelerator policy to the backend', () => {
+  const read = (file) => readFileSync(new URL('../' + file, import.meta.url), 'utf8');
+  const install = read('install-dev.sh');
+  const launch = read('run-dev.sh');
+  for (const script of [
+    install,
+    launch,
+    read('scripts/template-gallery-runner.mjs'),
+    read('scripts/template-gallery-input-tools.mjs'),
+  ]) {
+    assert.doesNotMatch(script, /\/opt\/rocm|TORCH_ROCM_AOTRITON|PYTORCH_(CUDA_|HIP_)?ALLOC_CONF/);
+  }
+  assert.match(install, /with-runtime-env\.sh.*-m modiff\.preflight/);
+  assert.match(launch, /with-runtime-env\.sh.*-m modiff\.preflight/);
+  assert.match(launch, /exec .*with-runtime-env\.sh.*main\.py/);
+});
+
 test('development launchers fail closed and keep live E2E shell-neutral', () => {
   const root = new URL('..', import.meta.url);
   const shell = readFileSync(new URL('run-dev.sh', root), 'utf8');

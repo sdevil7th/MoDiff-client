@@ -64,6 +64,17 @@ Pass the path explicitly when the repositories are elsewhere:
 
 The selected directory must contain the compatible backend checkout and environment, not only a copied `web/` build.
 
+## Different performance between the app and the Gallery runner on Ryzen Linux
+
+The development scripts delegate preflight and startup to the backend's
+`scripts/with-runtime-env.sh`. The Gallery runner starts the same Python
+supervisor. Both use the installed backend profile to prepare the worker.
+If you reuse a Ryzen environment without `modiff-profile.json`, set
+`MODIFF_RUNTIME_PROFILE=amd-rocm-linux` and point `ROCM_PATH` at the SDK
+matching its Torch wheel. Check `LD_LIBRARY_PATH` for paths to older SDKs.
+Restart the backend before comparing runs. An already running worker keeps
+its original environment. Check the actual provider in the run details.
+
 ## Port Already In Use
 
 The default backend port is `8088`. Vite starts at `5173` and chooses a later free frontend port. On Windows the launcher treats any listener on the requested backend port as an existing backend, so identify it before relying on it.

@@ -584,27 +584,9 @@ async function stopManagedProcess(child, timeoutMs = 5_000) {
   }
 }
 
-export function backendProcessEnv(environment = process.env, rocmRoot = '/opt/rocm') {
-  const childEnv = { ...environment, PYTHONUNBUFFERED: '1' };
-  if (process.platform === 'win32' || !existsSync(rocmRoot)) return childEnv;
-
-  const libraryPaths = [join(rocmRoot, 'lib')];
-  libraryPaths.push(
-    ...readdirSync(rocmRoot)
-      .filter((entry) => entry.startsWith('core-'))
-      .map((entry) => join(rocmRoot, entry, 'lib')),
-  );
-  const existingPaths = libraryPaths.filter((entry) => existsSync(entry));
-  if (existingPaths.length > 0) {
-    childEnv.LD_LIBRARY_PATH = [
-      ...existingPaths,
-      ...(environment.LD_LIBRARY_PATH ? [environment.LD_LIBRARY_PATH] : []),
-    ].join(':');
-    childEnv.ROCM_PATH ||= rocmRoot;
-    childEnv.HIP_PATH ||= rocmRoot;
-    childEnv.TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL ||= '1';
-  }
-  return childEnv;
+export function backendProcessEnv(environment = process.env) {
+  // The Python supervisor selects the worker's accelerator profile before exec.
+  return { ...environment, PYTHONUNBUFFERED: '1' };
 }
 
 async function ensureBackend(args, managedProcesses, artifactDir) {

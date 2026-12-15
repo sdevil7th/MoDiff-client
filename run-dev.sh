@@ -14,25 +14,6 @@ fi
 BACKEND_WAIT_SECONDS="$DEFAULT_BACKEND_WAIT"
 NO_BROWSER=0
 
-configure_rocm_runtime() {
-  local paths=()
-  local directory
-  [[ -d /opt/rocm/lib ]] && paths+=(/opt/rocm/lib)
-  for directory in /opt/rocm/core-*/lib; do
-    [[ -d "$directory" ]] && paths+=("$directory")
-  done
-  if (( ${#paths[@]} > 0 )); then
-    local joined
-    joined="$(IFS=:; echo "${paths[*]}")"
-    export LD_LIBRARY_PATH="$joined${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-    export ROCM_PATH="${ROCM_PATH:-/opt/rocm}"
-    export HIP_PATH="${HIP_PATH:-/opt/rocm}"
-    export TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL="${TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL:-1}"
-  fi
-}
-
-configure_rocm_runtime
-
 print_usage() {
   cat <<EOF
 Usage: ./run-dev.sh [options]
@@ -218,7 +199,7 @@ run_backend_preflight() {
   mkdir -p "$LOG_DIR"
   if ! (
     cd -- "$BACKEND_PATH_RESOLVED"
-    run_backend_python -m modiff.preflight --json --check-port "$BACKEND_PORT" --fail-on-error
+    ./scripts/with-runtime-env.sh ./.venv/bin/python -m modiff.preflight --json --check-port "$BACKEND_PORT" --fail-on-error
   ) >"$stdout_file" 2>"$stderr_file"; then
     echo "Backend preflight failed. Report: $stdout_file" >&2
     if [[ -s "$stderr_file" ]]; then
@@ -282,9 +263,8 @@ start_backend() {
   local log_file="$LOG_DIR/backend.log"
   (
     cd -- "$BACKEND_PATH_RESOLVED"
-    export PYTORCH_CUDA_ALLOC_CONF="${PYTORCH_CUDA_ALLOC_CONF:-expandable_segments:True}"
     if [[ -x ./.venv/bin/python ]]; then
-      exec ./.venv/bin/python main.py
+      exec ./scripts/with-runtime-env.sh ./.venv/bin/python main.py
     else
       echo "The managed backend environment is missing. Run the client ./install-dev.sh first." >&2
       exit 2
