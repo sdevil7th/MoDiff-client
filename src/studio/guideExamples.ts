@@ -57,7 +57,9 @@ function action({ visualNodeCatalog, nodesRegistry }: Registry, stage: string, n
   return mode && stageDefinition(mode, nodesRegistry);
 }
 
-function exerciseGraph(title: string, definitions: NodeData[], wires: [string, string][]) {
+type ExerciseWire = [from: number, output: string, to: number, input: string];
+
+function exerciseGraph(title: string, definitions: NodeData[], wires: ExerciseWire[]) {
   return {
     kind: 'exercise' as const,
     title,
@@ -66,11 +68,11 @@ function exerciseGraph(title: string, definitions: NodeData[], wires: [string, s
         const key = data.module + '.' + data.action;
         return createNodeFromRegistry(key, { [key]: data }, { x: 80 + index * 480, y: 120 })!;
       });
-      const edges = wires.map(([sourceHandle, targetHandle], index) => ({
+      const edges = wires.map(([from, sourceHandle, to, targetHandle]) => ({
         id: 'edge-' + nanoid(),
-        source: nodes[index]!.id,
+        source: nodes[from]!.id,
         sourceHandle,
-        target: nodes[index + 1]!.id,
+        target: nodes[to]!.id,
         targetHandle,
       }));
       return { nodes, edges };
@@ -103,7 +105,7 @@ function textExample(registry: Registry) {
   )
     return;
   const sample = { ...process, params: { ...process.params, source: { ...source, value: 'Sunrise\nNoon\nSunset' } } };
-  return exerciseGraph('Process Text/Data → Data Viewer', [sample, viewer], [['output', 'value']]);
+  return exerciseGraph('Process Text/Data → Data Viewer', [sample, viewer], [[0, 'output', 1, 'value']]);
 }
 
 /** Resolve the same catalog actions and typed ports as manual insertion.
@@ -136,14 +138,25 @@ function mediaExample(media: Media, operation: string, registry: Registry, save 
   )
     return;
   const title = ['Load ' + label, operation, save ? exportAction(media) : 'Preview ' + label].join(' → ');
-  return exerciseGraph(
-    title,
-    [source, process, destination],
-    [
-      [media, input],
-      [output, media],
-    ],
-  );
+  const definitions = [source, process, destination];
+  const wires: ExerciseWire[] = [
+    [0, media, 1, input],
+    [1, output, 2, media],
+  ];
+  if (media === 'video') {
+    // Load decodes the clip into frames. Trim and Reverse need their rate
+    // to preserve time. Export re-encodes, while Preview plays the file as is.
+    const rate = source.params.fps;
+    if (rate?.display !== 'output' || rate.type !== 'float' || rate.hidden || rate.disabled || rate.signal) return;
+    for (const to of save ? [1, 2] : [1]) {
+      const node = definitions[to]!;
+      const fps = node.params.fps;
+      if (fps?.type !== 'float' || fps.display === 'output' || fps.hidden || fps.disabled || fps.signal) return;
+      definitions[to] = { ...node, params: { ...node.params, fps: { ...fps, isInput: true } } };
+      wires.push([0, 'fps', to, 'fps']);
+    }
+  }
+  return exerciseGraph(title, definitions, wires);
 }
 
 function exportAction(media: Media) {

@@ -500,8 +500,8 @@ const SOURCE_LICENSES = new URL('../public/THIRD_PARTY_LICENSES.txt', import.met
 // in the largest startup chunk, total startup and deferred code. The existing
 // limits cover the measured 588052/770086/381105 bytes.
 const MAX_STARTUP_CHUNK_GZIP_BYTES =
-  // Typed video-source readiness and shared guide helpers, 599387 to 600466 bytes.
-  1079 +
+  // Typed video-source readiness and shared guide helpers, 599387 to 600455 bytes.
+  1068 +
   // Clearing outdated prompt history in an edited card changes the main chunk from 599241 to 599393 bytes.
   152 +
   // Language preference and assembly restoration, 599190 to 599241 bytes.
@@ -892,8 +892,8 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
-  // Same four startup chunks, 781778 to 782949 gzip bytes.
-  1171 +
+  // Same four startup chunks, 781778 to 782936 gzip bytes.
+  1158 +
   // The same four startup chunks with prompt restoration total 781631 to 781786 bytes.
   155 +
   // The same four startup modules total 781578 to 781631 gzip bytes.
@@ -1337,9 +1337,9 @@ const MAX_DEFERRED_CHUNK_GZIP_BYTES = 64 * 1024;
 // 357,530 to 361,671 bytes, including the shared workflow-file picker.
 // The template feature, panel layouts and conditional controls are loaded with their existing surfaces. 361671 to 367446 gzip bytes.
 const MAX_DEFERRED_GZIP_BYTES =
-  // Interactive guide, examples and bilingual tutorials, 498447 to 514842 bytes.
+  // Interactive guide, examples and bilingual tutorials, 498447 to 514757 bytes.
   // Keep the existing lazy module count and individual 64 KiB limit.
-  16395 +
+  16310 +
   // The local preview, review and recovery controls load with the existing caption editor. Deferred code totals 492946 to 498507 bytes.
   5561 +
   // Spanish topics and action descriptions stay in the lazy guide.

@@ -54,6 +54,8 @@ before(async () => {
     };
   }
   nodesRegistry['modules.Video.Load'].params.file = { display: 'filebrowser', type: 'str' };
+  nodesRegistry['modules.Video.Load'].params.fps = { display: 'output', type: 'float' };
+  nodesRegistry['modules.Video.Preview'].params.fps = { type: 'float', default: 24 };
   registry = { nodesRegistry, visualNodeCatalog, operationContracts: [] };
 });
 after(async () => {
@@ -101,7 +103,7 @@ test('media and text examples use the selected action and the correct typed dest
     const { nodes, edges } = example.build();
     assert.equal(nodes[1].data.params.operation.value, operation);
     assert.deepEqual(
-      edges.map((edge) => [edge.sourceHandle, edge.targetHandle]),
+      edges.filter((edge) => edge.sourceHandle !== 'fps').map((edge) => [edge.sourceHandle, edge.targetHandle]),
       [
         [destination, input],
         [output, destination],
@@ -113,6 +115,47 @@ test('media and text examples use the selected action and the correct typed dest
   assert.equal(text.nodes[0].data.params.source.value.split('\n')[1], 'Noon');
   assert.equal(text.edges[0].targetHandle, 'value');
   assert.equal(text.nodes[1].data.action, 'DataViewer');
+});
+
+test('video exercises use the source rate when processing frames and exporting a file', async () => {
+  const { buildApiGraphExport } = await server.ssrLoadModule('/src/stores/flowGraphExport.ts');
+  const original = structuredClone(registry.nodesRegistry);
+  for (const [id, matchedAction, save] of [
+    ['video', undefined, false],
+    ['stage-process-video', 'Reverse clip', false],
+    ['stage-export', 'Export Video', true],
+  ]) {
+    const graph = guide.guideExample({ id, matchedAction }, registry).build();
+    const [load, process, target] = graph.nodes;
+    const exportGraph = (edges) => buildApiGraphExport({ ...graph, edges, sid: 'rate', randomizeSeeds: false }).nodes;
+    const wired = exportGraph(graph.edges);
+    const unwired = exportGraph(graph.edges.filter((edge) => edge.sourceHandle !== 'fps'));
+    const targets = save ? [process, target] : [process];
+    assert.equal(graph.edges.length, 2 + targets.length);
+    for (const node of targets) {
+      assert.equal(node.data.params.fps.isInput, true);
+      assert.equal(wired[node.id].params.fps.sourceId, load.id);
+      assert.equal(wired[node.id].params.fps.sourceKey, 'fps');
+      assert.equal(unwired[node.id].params.fps.value, 24);
+      assert.equal(unwired[node.id].params.fps.sourceId, undefined);
+    }
+    if (!save) assert.equal(wired[target.id].params.fps.sourceId, undefined, 'Preview plays the encoded file');
+  }
+  assert.deepEqual(registry.nodesRegistry, original);
+  for (const [name, patch] of [
+    ['Load', { display: 'input' }],
+    ['ProcessVideo', { type: 'string' }],
+    ['ProcessVideo', { hidden: true }],
+    ['Export', { disabled: true }],
+    ['Export', { display: 'output' }],
+    ['Export', undefined],
+  ]) {
+    const state = structuredClone(registry);
+    const params = state.nodesRegistry['modules.Video.' + name].params;
+    if (patch) Object.assign(params.fps, patch);
+    else delete params.fps;
+    assert.equal(guide.guideExample({ id: 'stage-export', matchedAction: 'Export Video' }, state), undefined);
+  }
 });
 
 test('unrelated searches, missing definitions and incompatible or hidden ports offer no draft', () => {

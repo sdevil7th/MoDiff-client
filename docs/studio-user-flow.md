@@ -47,6 +47,11 @@ contact the configured public Gallery. Media stays paused until you press Play.
    **Run**. The original tab stays open. Model-based exercises use the normal
    task picker defaults and may still need a compatible model and input files.
    Opening the example does not download models, run the graph or authorize code.
+5. Try **Trim clip**, **Reverse clip** or **Export Video** with a short,
+   constant-rate clip. The examples send **FPS** from **Media Input** to
+   **Process Video** and, when present, **Export**. Leave these wires in place
+   to keep the original speed. These exercises process pictures only. They
+   do not carry a soundtrack or variable frame timestamps through the graph.
 
 ### Guide language
 
