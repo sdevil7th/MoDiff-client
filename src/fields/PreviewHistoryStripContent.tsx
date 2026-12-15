@@ -156,7 +156,7 @@ export default function PreviewHistoryStripContent({
   };
 
   return (
-    <div className="nodrag mb-2 rounded-modiff-compact border border-modiff-border bg-modiff-bg/80 p-2">
+    <div className="nodrag mb-2 w-full min-w-0 rounded-modiff-compact border border-modiff-border bg-modiff-bg/80 p-2">
       <div className="mb-2 flex items-center justify-between gap-2 text-xs text-modiff-subtle-text">
         <span className="inline-flex items-center gap-1 font-semibold text-modiff-text">
           <History size={13} />
@@ -170,7 +170,8 @@ export default function PreviewHistoryStripContent({
           Gallery
         </GraphControlButton>
       </div>
-      <div className="flex gap-2 overflow-x-auto pb-1">
+      {/* Scroll thumbnails inside the card without widening the workflow as runs accumulate. */}
+      <div role="group" aria-label="Previous outputs" className="flex gap-2 overflow-x-auto pb-1 [contain:inline-size]">
         {history.map((output) => {
           const type = outputType(output);
           const url = outputUrl(output);

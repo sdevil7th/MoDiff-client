@@ -13577,6 +13577,34 @@ for (const [kind, selectedFile, compact] of [
     await expect(player).toHaveAttribute('src', expected);
     await expect(node.locator(kind)).toHaveCount(1);
     expect(await page.evaluate(() => window.__MODIFF_E2E__!.getState().flow.nodes)).toEqual(before);
+    if (kind === 'video') {
+      const originalWidth = await node.evaluate((element) => element.offsetWidth);
+      await page.evaluate(async (nodeId) => {
+        const { useStudioStore } = await import('/src/stores/useStudioStore.ts');
+        const { activeWorkflowTabId: workflowTabId, form } = useStudioStore.getState();
+        const outputs = Array.from({ length: 6 }, (_, index) => ({
+          ...form,
+          formSnapshot: form,
+          value: null,
+          favorite: false,
+          modelLabel: 'Video history',
+          repo: 'test/fixture',
+          id: 'previous-' + index,
+          nodeId,
+          workflowTabId,
+          fieldKey: 'preview',
+          displayType: 'video' as const,
+          url: '/media/preview?file=prior-' + index + '.mp4',
+          createdAt: Date.now() - index,
+        }));
+        useStudioStore.setState({ outputs });
+      }, id);
+      const history = node.getByRole('group', { name: 'Previous outputs', exact: true });
+      await expect(history.locator('video')).toHaveCount(6);
+      expect(await history.evaluate((strip) => strip.clientWidth)).toBeGreaterThan(originalWidth - 80);
+      expect(await history.evaluate((strip) => strip.scrollWidth > strip.clientWidth)).toBe(true);
+      expect(await node.evaluate((element) => element.offsetWidth)).toBe(originalWidth);
+    }
     // A restored node can extend behind the inspector. Fit the canvas after
     // verifying its saved geometry, then click the actual visible control.
     await page.getByRole('button', { name: 'Fit workflow in view', exact: true }).click();
