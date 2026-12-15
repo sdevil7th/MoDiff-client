@@ -378,7 +378,7 @@ each. You can supply a prepared edge image or use the CPU Canny filter with
 RGB output. Try one image at 512 × 512 first. Auto also checks 768 × 768,
 1024 × 768 and 1024 × 1024 with 1–30 steps. The installed files, device and
 available memory must all match a reviewed placement. See the
-[SDXL memory estimates](https://github.com/sdevil7th/MoDiff/blob/fcd977152d1398cf0027cd76ca5a3d563666cfe9/docs/workflow-auto-memory.md#sdxl-controlnet-in-workflow-auto).
+[SDXL memory estimates](https://github.com/sdevil7th/MoDiff/blob/f48876dd4578172feca73c828f19bfc79118720b/docs/workflow-auto-memory.md#sdxl-controlnet-in-workflow-auto).
 
 On Windows, SDXL IP-Adapter can fail while reloading weights from SSD.
 Auto skips that placement. If **Workflow resources** reports low Windows
