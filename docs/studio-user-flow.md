@@ -24,11 +24,29 @@ to resize a picture and preview it without downloading a model. The other guides
 cover setup, memory, media editing, generation, reusable Blocks, saving, recovery
 and troubleshooting. Use **Contents** on narrow screens to choose another topic.
 
-Search matches guide text, action names and familiar aliases. For example,
-search for **Resize** and press Enter to see the relevant action in **Process Image**.
-**Node reference** lists the stages and actions available from the connected
-backend. Open **Help** on an individual node to inspect its current settings and
-ports. The written guides remain available when the catalog is unavailable.
+Search matches guide text, action names and familiar aliases. **Magic Select**
+explains how to select a region. **Magic Prompt** explains a separate optional
+prompt rewrite. The written guides and their illustrations work without a
+connected catalog. The drawings illustrate the steps. Choose **Show public
+Gallery example** on supported pages to load a reviewed result. This can
+contact the configured public Gallery. Media stays paused until you press Play.
+
+### Explore a node or try a workflow
+
+1. Open **Node reference** or search for **Load Image** and press Enter.
+2. **Media Input** has several actions. Switch **Action** to **Load Audio**
+   or **Load Video** to see the controls and sockets change. The reference
+   uses the connected catalog and shows an example with default settings.
+3. Choose **Load Image** and select its **Image** output. Under **Connect to**,
+   choose **Process Image** with **Resize** to inspect the other end of the
+   wire. Use **Back to Media Input** to return. These examples match socket
+   types. Check the model, input dimensions and active connections in **Help**
+   on the actual canvas node before running.
+4. When available, **Open example** creates a separate workflow tab. For the
+   resize exercise, supply a local picture and set the size before choosing
+   **Run**. The original tab stays open. Model-based exercises use the normal
+   task picker defaults and may still need a compatible model and input files.
+   Opening the example does not download models, run the graph or authorize code.
 
 ### Guide language
 
@@ -49,6 +67,13 @@ En **Workflows**, pulsa **Open guide** y selecciona **Español** (**ES** en
 pantallas pequeñas). También puedes pulsar `Ctrl+K` (`Command+K` en Mac),
 buscar **help** y pulsar Intro. Empieza por **Tu primer flujo de trabajo**
 para cambiar el tamaño de una foto sin descargar modelos.
+
+En **Referencia de nodos**, elige **Media Input** y cambia **Acción** para
+comparar las entradas de imagen, audio y vídeo. Selecciona un conector para
+ver su función y seguir un ejemplo de conexión. **Abrir ejemplo** crea un
+flujo en otra pestaña. Añade los archivos necesarios antes de pulsar **Run**.
+Las ilustraciones son locales. **Ver ejemplo de la galería pública** puede
+conectarse a la galería para cargar un resultado revisado.
 
 Escribe **máscara** o **mascara** en el buscador. Pulsa Intro para abrir el
 primer resultado o elige otro tema de la lista. En **Referencia de nodos**,

@@ -4,7 +4,9 @@ import { createServer } from 'vite';
 const server = await createServer({
   configFile: false,
   optimizeDeps: { noDiscovery: true },
-  server: { middlewareMode: true, ws: false },
+  // This is a single SSR import. Watching the local Gallery and test artifacts
+  // can exhaust the module transport timeout before the fixture loads.
+  server: { middlewareMode: true, ws: false, watch: null },
 });
 const { selectPoint, resetSelection, adjustClick, latestClick, operationFor, initialSelection } = await server
   .ssrLoadModule('/src/components/sourceEditor/magicSelection.ts')

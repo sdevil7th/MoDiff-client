@@ -127,6 +127,101 @@ export const spanishGuides = new Map<string, Translation>([
     },
   ],
   [
+    'magic-prompt',
+    {
+      group: 'Crear',
+      title: 'Mejorar el prompt con Magic Prompt',
+      summary:
+        'Revisa una descripción ampliada antes de generar o editar una imagen. Esta herramienta opcional de Ideogram 4.6 se ejecuta localmente y requiere una configuración aparte para evaluación privada.',
+      steps: [
+        [
+          'Comprueba la disponibilidad',
+          'El servidor necesita el modelo BF16 compatible, los archivos del asistente y una extensión Magic Prompt de confianza en CUDA o ROCm. Consulta examples/ideogram_magic_prompt/README.md en el servidor. Revisa las condiciones y el código Python antes de activarla.',
+        ],
+        [
+          'Empieza con una instrucción breve',
+          'Escribe directamente en Generate Image o Edit Image. Prueba con «Una canoa roja en un lago con niebla al amanecer» o «Pinta la canoa de azul y conserva el reflejo». Conecta Model Setup directamente. Para editar, conecta las imágenes locales desde Media Input en el orden deseado.',
+        ],
+        [
+          'Pide una sugerencia',
+          'Pulsa Magic Prompt junto a Compose the scene o Direct the edit. Si se solicita, elige Use Custom memory. Comprueba el dispositivo y pulsa Preview. Solo se ejecuta el modelo de texto. Puede tardar varios minutos.',
+        ],
+        [
+          'Revisa el texto',
+          'Compara Original prompt con Suggested prompt. Abre Full caption si aparece y comprueba los textos entre comillas, los colores y los objetos. Regenerate solo cambia la semilla de la sugerencia. Pulsa Apply prompt para usarla o Cancel para conservar el original.',
+        ],
+        [
+          'Compara las imágenes',
+          'Pulsa Run. Para comparar, pulsa Restore original y repite con la misma semilla de imagen, tamaño, pasos y archivos de origen. La opción se conserva al guardar y volver a abrir el flujo hasta que cambies el texto aplicado a mano.',
+        ],
+      ],
+      tip: 'Si falta el botón, comprueba que la extensión esté activa en este servidor y que el texto no llegue por una conexión. El flujo guardado puede contener ambos textos. Revísalo antes de compartirlo.',
+      terms: ['mejorar el prompt', 'reescribir', 'ampliar descripción', 'mejorar instrucciones'],
+    },
+  ],
+  [
+    'continue-editing',
+    {
+      group: 'Crear',
+      title: 'Seguir editando desde el historial de versiones',
+      summary:
+        'Elige una imagen anterior como punto de partida. Puedes reutilizar el flujo actual o abrir una edición nueva.',
+      steps: [
+        [
+          'Abre el resultado',
+          'Pulsa Continue editing en el nodo Preview de una imagen. Para recuperar un resultado guardado, usa primero Gallery → Restore workflow. Abrir de nuevo la plantilla inicia otro historial.',
+        ],
+        [
+          'Elige una versión',
+          'Selecciona una miniatura en Version history y revisa la imagen ampliada. Puedes elegir un resultado anterior o una sola imagen de un lote. El archivo debe seguir disponible en este servidor.',
+        ],
+        [
+          'Reutiliza los ajustes',
+          'Si Edit in ofrece This workflow, pulsa Use as source. Se sustituye la primera imagen de origen y se conservan los ajustes y el orden de las demás referencias. Usa Undo para recuperar la imagen anterior.',
+        ],
+        [
+          'O prueba otro editor',
+          'Elige un modelo compatible en Edit in y pulsa Open new edit. La pestaña original queda abierta. Usa esta opción cuando el flujo no tenga una fuente única que puedas sustituir.',
+        ],
+        [
+          'Revisa el siguiente cambio',
+          'Comprueba el texto, las máscaras y las guías necesarias para la imagen elegida. Pulsa Run cuando quieras empezar. Elegir una versión por sí solo no inicia la generación.',
+        ],
+      ],
+      tip: 'Conserva los archivos de imagen en el servidor. El archivo del flujo por sí solo no permite recuperar una imagen eliminada.',
+      terms: ['historial de versiones', 'seguir editando', 'imagen anterior', 'continuar edición'],
+    },
+  ],
+  [
+    'source-guides',
+    {
+      group: 'Crear',
+      title: 'Dibujar un boceto o calcar una foto',
+      summary:
+        'Prepara una guía para un modelo que siga contornos. El mismo nodo Media Input puede suministrar la imagen original.',
+      steps: [
+        [
+          'Empieza con un boceto en blanco',
+          'En una fuente de imagen vacía, abre Source options → Draw sketch. Traza las formas principales con Draw or paint y pulsa Apply to source. El dibujo sale por Image. Si la fuente ya tiene imágenes, revisa cuál vas a sustituir.',
+        ],
+        [
+          'O calca una foto',
+          'Carga una foto en Media Input y abre Edit image and guides → Create an outline. Arrastra el divisor para comparar las líneas con la foto. Ajusta Edge detail hasta que se distingan las formas principales.',
+        ],
+        [
+          'Adapta la guía al modelo',
+          'En Outline settings puedes suavizar las líneas o invertir los colores con Invert outline colours. Comprueba si el modelo espera líneas claras sobre fondo oscuro o al revés. Pulsa Apply to source para guardar la guía editable.',
+        ],
+        [
+          'Conecta la salida correcta',
+          'Para una foto calcada, conecta Structure guide a una entrada de control compatible. La foto sigue saliendo por Image. Para un boceto dibujado directamente como fuente, conecta Image. Comprueba la etiqueta de la entrada antes de pulsar Run.',
+        ],
+      ],
+      tip: 'Prueba Templates → Control & guidance → Edge-Guided Architecture. El dibujo de ejemplo ya está conectado desde Image hasta Control Image. Si calcas otra foto, cambia la conexión a Structure guide.',
+      terms: ['dibujar un boceto', 'calcar', 'contorno', 'detectar bordes', 'guía de estructura'],
+    },
+  ],
+  [
     'mask',
     {
       group: 'Crear',
@@ -135,24 +230,28 @@ export const spanishGuides = new Map<string, Translation>([
         'Pinta una máscara, selecciona un objeto o descríbelo por su nombre. Revisa la selección antes de modificar la imagen.',
       steps: [
         [
-          'Elige una herramienta',
-          'En Media Input, abre Edit image and guides. Usa Magic Select para zonas de color similar o bordes claros. Ajusta la tolerancia y comprueba el contorno. Para un objeto entero, prueba Smart Object. Se ejecuta en la CPU local y puede pedir archivos de modelo adicionales.',
+          'Selecciona por color o borde',
+          'Elige Magic Select y haz clic dentro del objeto. Sube Colour tolerance para incluir más tonos. En Edge-aware, sube Edge sensitivity para detenerte ante cambios de color más pequeños. Estos ajustes afectan al último clic.',
         ],
         [
-          'Ajusta el contorno',
-          'Haz clic dentro del objeto o escribe una frase breve en Find by name. Pulsa Find object. Marca los errores con Exclude point. Acepta con Use selection o pulsa Discard para conservar la máscara anterior.',
+          'Combina varias selecciones',
+          'Add es la opción inicial. Haz clic en otra zona para añadirla. Usa Subtract para quitarla o Replace para empezar de nuevo. Reset region borra la selección de la región actual. Undo la recupera.',
+        ],
+        [
+          'O identifica un objeto entero',
+          'Smart Object se ejecuta en la CPU local y puede requerir modelos adicionales. Haz clic dentro del objeto o descríbelo en Find by name. Marca las zonas no deseadas con Exclude point. Pulsa Find object, revisa el contorno y elige Use selection o Discard.',
         ],
         [
           'Indica qué puede cambiar',
-          'Add suma zonas, Subtract las resta y Replace empieza de nuevo. En Edit mask, el blanco marca lo que se puede editar y el negro lo protegido. Protect selection invierte el área de edición. Corrige los detalles con el pincel.',
+          'Pulsa Inspect exact mask. El blanco indica lo editable y el negro lo protegido. Corrige los detalles con Brush. En un flujo de relleno existente, pulsa Apply to source y conecta Image a Source y Edit mask a Mask.',
         ],
         [
-          'Aplica el cambio',
-          'Elige Edit with a model y revisa el nuevo flujo. Para rellenar una zona, conecta la imagen original a Source y la máscara a Mask. Describe el relleno, ejecuta el flujo y revisa los bordes. Usa PNG para conservar sin pérdidas los píxeles protegidos.',
+          'O abre una edición nueva',
+          'En Edit with a model, elige Automatic para editar la selección o Protect selection para cambiar el entorno. Elige un modelo, escribe la instrucción y pulsa Open edit workflow. Revisa la nueva pestaña antes de pulsar Run. Guarda en PNG para conservar los píxeles protegidos.',
         ],
       ],
       tip: 'Para dar instrucciones distintas por zona, usa Region prompts. Cada paso parte del resultado anterior. Si las zonas se solapan, el último cambio puede reemplazar el primero. Guarda una copia para poder ajustar las formas.',
-      terms: ['quitar objeto', 'fondo', 'selección', 'recortar', 'proteger', 'pincel', 'rellenar'],
+      terms: ['máscara', 'quitar objeto', 'fondo', 'selección', 'recortar', 'proteger', 'pincel', 'rellenar'],
     },
   ],
   [
@@ -198,18 +297,22 @@ export const spanishGuides = new Map<string, Translation>([
         ],
         [
           'Edita en la línea de tiempo',
-          'Abre Edit clip en la fuente de vídeo. Elige un intervalo y revisa un fotograma dentro de él. Apply guarda la edición en el nodo y Cancel conserva la última versión aplicada. Usa Process Video para recortar, invertir o extraer fotogramas en otra etapa.',
+          'Para un recorte sencillo, conecta Load Video a Trim clip en Process Video y envía el resultado a Preview Video. Para editar la fuente, abre Edit clip y elige un intervalo. Pulsa Preview edit antes de Apply to source. Cancel conserva la versión anterior.',
         ],
         [
           'Sigue un objeto',
-          'Elige Track a region, pausa en un fotograma claro y marca el objeto. Revisa el contorno antes de aceptarlo. Activa Follow motion, elige una dirección y mira la vista previa. Corrige los desvíos tras cortes u obstáculos. Conecta el vídeo de la máscara a un flujo de edición compatible.',
+          'En Edit clip, pulsa Track a region → Mark an object to track. Pausa en un fotograma claro. Dibuja un recuadro o selecciona Magic Select en Correction shape. Revisa el contorno. En Between anchors elige Follow motion y ajusta Track direction.',
+        ],
+        [
+          'Revisa la máscara en movimiento',
+          'Pulsa Preview edit y revisa la máscara. Si hay un corte o se pierde el objeto, dibuja una corrección o pulsa Mark absent here. Pulsa Apply to source y conecta Edit mask video a un flujo compatible de relleno de vídeo.',
         ],
         [
           'Monta y exporta',
           'Prepara los planos con Storyboard. Conecta los clips en orden con Assemble Clips. Comprueba los fotogramas por segundo, la duración de las transiciones y la pista de sonido final. Usa Export Video with Audio para guardar con sonido y reproduce el principio y el final.',
         ],
       ],
-      tip: 'La vista previa de una guía de movimiento muestra la trayectoria prevista. Comprueba también el movimiento del vídeo generado.',
+      tip: 'Camera movement y Subject path guardan tiempos y posiciones en Shot plan. Muestran una vista previa del movimiento previsto. El vídeo queda intacto.',
       terms: ['animación', 'cámara', 'seguimiento', 'fotograma', 'película', 'montaje'],
     },
   ],
@@ -223,7 +326,11 @@ export const spanishGuides = new Map<string, Translation>([
       steps: [
         [
           'Prepara una grabación',
-          'Usa Load Audio en Media Input. Abre Edit audio, escucha el intervalo, recórtalo y aplica el cambio. Si grabas desde el navegador, permite el acceso al micrófono solo durante la grabación.',
+          'Conecta Load Audio a Trim audio en Process Audio y envía el resultado a Preview Audio. Para editar la fuente, abre Edit audio y arrastra sobre la forma de onda. Silence range conserva los tiempos. Delete range cierra el hueco y desplaza las marcas posteriores.',
+        ],
+        [
+          'Marca el ritmo',
+          'Abre Beats and cues. Usa Place beat en un instante concreto o pulsa Tap rhythm al escuchar. Find onsets in this window sugiere posibles pulsos. Escucha con Audition cue clicks, corrige las posiciones y pulsa Apply to source.',
         ],
         [
           'Mezcla o ajusta el volumen',
@@ -255,7 +362,7 @@ export const spanishGuides = new Map<string, Translation>([
         ],
         [
           'Procesa datos',
-          'Añade Text Value, conéctalo a Process Text/Data y elige la operación. Usa Items to List para reunir varias entradas. Divide una colección ordenada en lotes pequeños para trabajar por grupos.',
+          'Elige Select Line en Process Text/Data. Escribe Sunrise, Noon y Sunset en líneas separadas y conecta el resultado a Data Viewer. Con Line Index en 0, al pulsar Run verás Sunrise. Cambia el valor a 1 y vuelve a ejecutar para ver Noon.',
         ],
         [
           'Mide la profundidad',

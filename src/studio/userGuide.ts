@@ -22,6 +22,8 @@ export type GuideTopic = {
   terms?: string[];
   actionAliases?: string[][];
   matchedAction?: string;
+  /** Zero-based position in the original catalog choices, before search moves the matching step. */
+  matchedActionIndex?: number;
 };
 
 export const guideTopics: GuideTopic[] = [
@@ -85,7 +87,7 @@ export const guideTopics: GuideTopic[] = [
         'In Models, open Local files and choose Check storage. Review partial downloads and dependencies before removing files. Other saved workflows may use a checkpoint even if its use is absent from recent results.',
       ],
     ],
-    terms: ['uv', 'npm ci', 'install', 'dependencies', 'Hub', 'repair', 'disk space'],
+    terms: ['uv', 'npm ci', 'install', 'dependencies', 'Hub', 'repair', 'disk space', 'optional runtime'],
   },
   {
     group: 'Start here',
@@ -143,30 +145,137 @@ export const guideTopics: GuideTopic[] = [
   },
   {
     group: 'Create',
+    id: 'magic-prompt',
+    title: 'Rewrite with Magic Prompt',
+    summary:
+      'Preview a longer description before generating or editing a picture. The optional Ideogram 4.6 tool runs locally and needs a separate setup for private evaluation.',
+    path: ['Generate Image', 'Magic Prompt', 'Preview'],
+    steps: [
+      [
+        'Check availability',
+        'The backend needs the matching BF16 model, enhancer files and a trusted Magic Prompt extension on CUDA or ROCm. The backend guide examples/ideogram_magic_prompt/README.md explains setup. Review the terms and Python code before enabling it.',
+      ],
+      [
+        'Start with a short instruction',
+        'Type directly in Generate Image or Edit Image. Try “A red canoe on a misty lake at dawn” or “Turn the canoe blue and keep the reflection.” Connect Model Setup directly. For edits, connect local images from Media Input in reference order.',
+      ],
+      [
+        'Preview the suggestion',
+        'Choose Magic Prompt beside Compose the scene or Direct the edit. Choose Use Custom memory if asked, check the device and select Preview. This runs the prompt model only. It can take a few minutes.',
+      ],
+      [
+        'Check before applying',
+        'Compare Original prompt and Suggested prompt. Expand Full caption when available. Check quoted text, colours and objects. Regenerate changes only the suggestion seed. Choose Apply prompt to use the text, or Cancel to keep your original.',
+      ],
+      [
+        'Compare the pictures',
+        'Choose Run. For a comparison, choose Restore original and run with the same image seed, size, steps and source files. Restore original stays available after saving and reopening until you manually change the applied text.',
+      ],
+    ],
+    tip: 'If the button is missing, check that the extension is enabled on this backend and the prompt has no incoming wire. The saved workflow can contain both prompts. Review it before sharing.',
+    terms: ['Magic Prompt', 'Ideogram', 'prompt enhancer', 'rewrite prompt', 'restore original'],
+  },
+  {
+    group: 'Create',
+    id: 'continue-editing',
+    title: 'Continue editing from version history',
+    summary:
+      'Pick an earlier image as the starting point for a change. You can reuse this workflow or open a new edit.',
+    path: ['Preview', 'Continue editing', 'Version history'],
+    steps: [
+      [
+        'Open the result',
+        'On an image Preview, choose Continue editing. To return to a saved result, use Gallery → Restore workflow first. Opening the same template from scratch starts a separate history.',
+      ],
+      [
+        'Pick a version',
+        'In Version history, select a thumbnail and check the larger picture. You can choose an earlier result or a single image from a batch. The image file must still be on this server.',
+      ],
+      [
+        'Reuse the current setup',
+        'When Edit in offers This workflow, choose Use as source. It replaces the first source image and keeps your settings and the order of the other references. Undo restores the previous source.',
+      ],
+      [
+        'Or try another editor',
+        'Choose a compatible model under Edit in and select Open new edit. Your original tab stays open. Use this option if the workflow has no single source to replace.',
+      ],
+      [
+        'Review the next change',
+        'Check the prompt, masks and required guides against the chosen picture. Selecting a version does not start generation. Choose Run when ready.',
+      ],
+    ],
+    tip: 'Keep the saved media on the backend. A workflow file alone cannot restore a deleted image.',
+    terms: ['Continue editing', 'Version history', 'earlier version', 'Use as source', 'Open new edit'],
+  },
+  {
+    group: 'Create',
+    id: 'source-guides',
+    title: 'Draw a sketch or trace a photo',
+    summary:
+      'Create a guide for a model that follows outlines. The same Media Input card can also supply the original picture.',
+    path: ['Media Input', 'Edit image and guides', 'Create an outline'],
+    steps: [
+      [
+        'Start with a blank sketch',
+        'On an empty image source, open Source options → Draw sketch. Use Draw or paint to place the main shapes. Choose Apply to source. Your drawing comes out of Image. On a populated source, check which image you are replacing before you apply.',
+      ],
+      [
+        'Or trace a photograph',
+        'Load a photo in Media Input. Open Edit image and guides → Create an outline. Drag the divider to compare the lines with your photo. Adjust Edge detail until the important shapes are clear.',
+      ],
+      [
+        'Match the guide to the model',
+        'Use Outline settings for smoothing or Invert outline colours. Check whether the control model expects light lines on dark or the reverse. Choose Apply to source to save the editable guide.',
+      ],
+      [
+        'Connect the right output',
+        'For a traced photo, connect Structure guide to a compatible control image input. Image still carries the photo. For a sketch drawn directly as the source, connect Image instead. Check the receiving input label before running.',
+      ],
+    ],
+    tip: 'Try Templates → Control & guidance → Edge-Guided Architecture. The supplied drawing already feeds Control Image from Image. If you trace a new photo, switch that wire to Structure guide.',
+    terms: ['Draw sketch', 'Create outline', 'Structure guide', 'line art', 'edge detection', 'Control Image'],
+  },
+  {
+    group: 'Create',
     id: 'mask',
     title: 'Select and edit part of a picture',
     summary: 'Paint a mask, follow an object or describe it by name. Review the selection before changing pixels.',
     path: ['Media Input', 'Edit image and guides', 'Select a region'],
     steps: [
       [
-        'Choose the selection tool',
-        'Use Magic Select for a patch of similar colour or a clear edge. Adjust tolerance and check the boundary. For a whole object, choose Smart Object. It runs locally on the CPU and may ask for separate model files.',
+        'Pick by colour or edge',
+        'Choose Magic Select and click inside the subject. Raise Colour tolerance to include more shades. In Edge-aware mode, raise Edge sensitivity to stop at smaller colour changes. These settings adjust the last click.',
       ],
       [
-        'Refine the outline',
-        'Click inside the subject or use Find by name with a short phrase. Choose Find object. Mark mistakes with Exclude point. Select Use selection to accept the proposal, or Discard to keep the previous mask.',
+        'Combine several picks',
+        'Add is the default. Click another area to include it, use Subtract for mistakes or Replace to start over. Reset region clears the current region’s selection. Undo brings it back.',
+      ],
+      [
+        'Or identify a whole object',
+        'Smart Object runs on the local CPU and may need extra model files. Click inside the subject or enter a short description in Find by name. Mark unwanted areas with Exclude point. Choose Find object, check the outline and choose Use selection or Discard.',
       ],
       [
         'Decide what may change',
-        'Add combines regions, Subtract removes pixels and Replace starts again. Edit mask uses white for editable areas and black for protected pixels. Protect selection reverses the intended edit. Use a brush to clean up small details.',
+        'Choose Inspect exact mask. White marks editable areas and black protects pixels. Use Brush for corrections. In an existing inpainting workflow, choose Apply to source and connect Image to Source and Edit mask to Mask.',
       ],
       [
-        'Make the edit',
-        'Choose Edit with a model and review the new workflow. For inpainting, connect the original image to Source and the mask to Mask. Describe what should fill the region, run and inspect the edges. Use PNG for an exact copy of protected pixels.',
+        'Or open a new edit',
+        'Under Edit with a model, choose Automatic to edit inside the mask, or Protect selection to change the surroundings. Choose a model, enter an instruction and select Open edit workflow. Check the new tab before Run. Save as PNG to preserve the protected pixels.',
       ],
     ],
     tip: 'To give objects different instructions, use Region prompts. Each pass takes the previous result. Later overlapping edits can replace earlier ones. Keep a copy of the source workflow to revise the shapes.',
-    terms: ['masking', 'Magic Select', 'remove object', 'background', 'inpaint', 'color', 'subject'],
+    terms: [
+      'mask',
+      'masking',
+      'Magic Select',
+      'Smart Object',
+      'Reset region',
+      'remove object',
+      'background',
+      'inpaint',
+      'color',
+      'subject',
+    ],
   },
   {
     group: 'Create',
@@ -207,19 +316,23 @@ export const guideTopics: GuideTopic[] = [
       ],
       [
         'Edit on the timeline',
-        'Open Edit clip on a video source. Set the range and preview a frame inside it. Apply saves the edit to the node. Cancel leaves the last applied version intact. Use Process Video for a separate trim, reversal or frame extraction.',
+        'For a simple cut, connect Load Video to Trim clip in Process Video and send the result to Preview Video. To edit the source directly, open Edit clip and set a range. Choose Preview edit before Apply to source. Cancel keeps the previous version.',
       ],
       [
         'Track a moving subject',
-        'Choose Track a region, pause on a clear frame and mark the object. Review the outline before accepting. Enable Follow motion, choose a direction and preview. Correct drift after obstructions or cuts. Connect the mask clip to a compatible editing workflow.',
+        'In Edit clip, choose Track a region → Mark an object to track. Pause on a clear frame. Draw a box or choose Magic Select under Correction shape. Check the outline. Under Between anchors choose Follow motion and set Track direction.',
+      ],
+      [
+        'Check the moving mask',
+        'Use Preview edit to inspect the mask in motion. At a cut or a lost match, draw a correction or choose Mark absent here. Choose Apply to source and connect Edit mask video to a compatible video inpainting workflow.',
       ],
       [
         'Assemble and deliver',
         'Use Storyboard to prepare shots. Connect completed clips in order with Assemble Clips. Check frame rate, transition length and the final audio track. For a file with sound choose Export Video with Audio. Play the first and last few seconds.',
       ],
     ],
-    tip: 'A motion guide is a set of instructions for a compatible consumer. Previewing it shows the intended path. Inspect the rendered clip separately.',
-    terms: ['tracking', 'fps', 'animation', 'keyframes', 'MP4', 'camera', 'masks'],
+    tip: 'Camera movement and Subject path save timing and positions to Shot plan. These tools preview the intended motion. The clip itself stays unchanged.',
+    terms: ['tracking', 'Track a region', 'Follow motion', 'fps', 'animation', 'keyframes', 'MP4', 'camera', 'masks'],
   },
   {
     group: 'Create',
@@ -229,7 +342,11 @@ export const guideTopics: GuideTopic[] = [
     steps: [
       [
         'Prepare a recording',
-        'Use Load Audio in Media Input. Open Edit audio, audition the range, trim it and apply. If you record through the browser, allow microphone access only for the recording session.',
+        'Connect Load Audio to Trim audio in Process Audio and send the result to Preview Audio. To edit the source directly, open Edit audio and drag across the waveform. Silence range keeps the timing. Delete range closes the gap and shifts later cues.',
+      ],
+      [
+        'Mark the rhythm',
+        'Choose Beats and cues. Use Place beat at a known time or Tap rhythm as you listen. Find onsets in this window suggests possible beats. Use Audition cue clicks, correct the cue positions and choose Apply to source.',
       ],
       [
         'Mix or match sound',
@@ -245,7 +362,7 @@ export const guideTopics: GuideTopic[] = [
       ],
     ],
     tip: 'For a reusable file, connect Export Audio to the finished sound. Check the saved duration, channels and sample rate in a player.',
-    terms: ['speech to text', 'WAV', 'soundtrack', 'song', 'record', 'microphone'],
+    terms: ['speech to text', 'Beats and cues', 'Tap rhythm', 'WAV', 'soundtrack', 'song', 'record', 'microphone'],
   },
   {
     group: 'Create',
@@ -259,7 +376,7 @@ export const guideTopics: GuideTopic[] = [
       ],
       [
         'Build a small data flow',
-        'Add Text Value, connect it to Process Text/Data and choose the operation. Use Items to List for several inputs. Split an ordered collection into smaller batches when you need to work through it in groups.',
+        'Choose Select Line in Process Text/Data. Enter Sunrise, Noon and Sunset on separate lines. Connect the result to Data Viewer. With index 0, Run should show Sunrise. Change the index to 1 and run again for Noon.',
       ],
       [
         'Measure depth',
@@ -480,41 +597,59 @@ function searchable(text: string) {
     .trim();
 }
 
+function showActionFirst(topic: GuideTopic, index: number): GuideTopic {
+  if (!topic.actionAliases || index < 0) return topic;
+  const steps = [...topic.steps];
+  const actionAliases = [...topic.actionAliases];
+  steps.unshift(...steps.splice(index, 1));
+  actionAliases.unshift(...actionAliases.splice(index, 1));
+  return { ...topic, steps, actionAliases, matchedAction: steps[0]?.[0], matchedActionIndex: index };
+}
+
 export function matchingTopics(topics: GuideTopic[], query: string): GuideTopic[] {
   const search = searchable(query);
   if (!search) return topics;
-  const words = search.split(' ');
-  const matches = (text: string) => words.every((word) => text.includes(word));
+  const compact = (name: string) => name.replace(/ /gu, '');
+  const joined = compact(search);
+  const exactMatch = (name: string) => compact(name) === joined;
+  const prefixes = search.split(' ').map((word) => ' ' + word);
+  const matches = (text: string) => prefixes.every((prefix) => (' ' + text).includes(prefix));
+  // In longer prose, require the phrase. Otherwise “Magic Select” can
+  // match instructions saying “Choose Magic Prompt … select Preview”.
+  const mentions = (text: string) => (' ' + searchable(text)).includes(' ' + search);
   const results: { topic: GuideTopic; rank: number }[] = [];
   for (const topic of topics) {
     const title = searchable(topic.title);
-    const actions = topic.actionAliases?.map((aliases, i) => [topic.steps[i]?.[0] ?? '', ...aliases].map(searchable));
-    const exact = actions?.findIndex((names) => names.includes(search)) ?? -1;
-    const action = exact >= 0 ? exact : (actions?.findIndex((names) => matches(names.join(' '))) ?? -1);
-    if (matches(title)) {
-      results.push({ topic, rank: title === search ? 0 : 2 });
-    } else if (action >= 0) {
-      // Keep the other operations discoverable, but put the requested one at
-      // the top of the page even when its library alias was used to find it.
-      const steps = [...topic.steps];
-      steps.unshift(...steps.splice(action, 1));
-      results.push({ topic: { ...topic, steps, matchedAction: steps[0]?.[0] }, rank: exact >= 0 ? 1 : 3 });
-    } else if (
-      matches(
-        searchable(
-          [
-            title,
-            topic.summary,
-            ...topic.steps.flatMap(([heading, detail]) => [heading, detail]),
-            topic.tip,
-            ...(topic.path ?? []),
-            ...(topic.terms ?? []),
-            ...(actions?.flat() ?? []),
-          ].join(' '),
-        ),
-      )
-    ) {
-      results.push({ topic, rank: 4 });
+    if (exactMatch(title)) {
+      results.push({ topic, rank: 0 });
+      continue;
+    }
+    const terms = topic.terms?.map(searchable) ?? [];
+    const names = topic.actionAliases?.map((other, i) => [topic.steps[i]?.[0] ?? '', ...other].map(searchable));
+    // Search one action or instruction at a time. Combining unrelated steps
+    // would match “Magic Prompt” on a page covering Magic Select and region prompts.
+    const exactName = names?.findIndex(([name]) => exactMatch(name ?? '')) ?? -1;
+    const exact = exactName >= 0 ? exactName : (names?.findIndex((row) => row.some(exactMatch)) ?? -1);
+    if (exact >= 0) {
+      results.push({ topic: showActionFirst(topic, exact), rank: 1 });
+    } else if (terms.some(exactMatch)) {
+      results.push({ topic, rank: 2 });
+    } else if (matches(title)) {
+      results.push({ topic, rank: 3 });
+    } else {
+      const action =
+        names?.findIndex((row) =>
+          row.some((name) => matches(title + ' ' + name) || compact(name).startsWith(joined)),
+        ) ?? -1;
+      if (action >= 0) {
+        results.push({ topic: showActionFirst(topic, action), rank: 4 });
+      } else if (terms.some(matches) || matches(searchable(topic.path?.join(' ') ?? ''))) {
+        results.push({ topic, rank: 5 });
+      } else {
+        const step = topic.steps.findIndex(([heading, detail]) => mentions(heading) || mentions(detail));
+        if (step >= 0 || mentions(topic.summary) || mentions(topic.tip ?? ''))
+          results.push({ topic: showActionFirst(topic, step), rank: 6 });
+      }
     }
   }
   return results.sort((a, b) => a.rank - b.rank).map(({ topic }) => topic);

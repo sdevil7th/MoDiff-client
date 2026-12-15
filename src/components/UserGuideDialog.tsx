@@ -7,6 +7,14 @@ import { guideLanguage, localizedGuides, matchingTopics, stageTopics, type Guide
 import { visualStageMatches } from '../studio/visualNodeCatalog';
 import { ModiffButton, ModiffDialog, ModiffSearchInput } from '../ui';
 import { cx } from '../utils/classNames';
+import { guideNodeDetails, type GuideConnection } from '../studio/guideNodeDetails';
+import GuideNodeCard, { type FieldRef } from './GuideNodeCard';
+import GuideExample from './GuideExample';
+import GuideOutput from './GuideOutput';
+import GuideLesson from './GuideLesson';
+
+type View = { action?: string; field?: FieldRef };
+type Origin = View & { id: string; title: string; query: string };
 
 export default function UserGuideDialog() {
   const catalog = useNodesStore((s) => s.visualNodeCatalog);
@@ -15,10 +23,14 @@ export default function UserGuideDialog() {
   const language = guideLanguage(preference, typeof navigator === 'undefined' ? '' : navigator.language);
   const spanish = language === 'es';
   const guides = useMemo(() => localizedGuides(language), [language]);
-  const reference = useMemo(
-    () => (catalog ? stageTopics(visualStageMatches(catalog, registry, '', { all: true }), language) : []),
-    [catalog, registry, language],
+  const matches = useMemo(
+    () => (catalog ? visualStageMatches(catalog, registry, '', { all: true }) : []),
+    [catalog, registry],
   );
+  const reference = useMemo(() => stageTopics(matches, language), [matches, language]);
+  const details = useMemo(() => guideNodeDetails(matches), [matches]);
+  const [view, setView] = useState<View>({});
+  const [origins, setOrigins] = useState<Origin[]>([]);
   const [nodes, setNodes] = useState(false);
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
@@ -33,7 +45,10 @@ export default function UserGuideDialog() {
   );
   const selected = topics[index] ? index : 0;
   const topic = topics[selected];
-  const StepList = topic?.actionAliases ? 'ul' : 'ol';
+  const actions = topic?.actionAliases ? details.filter((action) => 'stage-' + action.stageId === topic.id) : [];
+  const action = actions.find((a) => a.label === (view.action ?? topic?.matchedAction)) ?? actions[0];
+  const exampleTopic = topic && action ? { ...topic, matchedAction: action.label } : topic;
+  const origin = origins[origins.length - 1];
   const searchLabel = spanish ? 'Buscar en guías y nodos' : 'Search guides and nodes';
   const referenceLabel = spanish ? 'Referencia de nodos' : 'Node reference';
 
@@ -42,6 +57,7 @@ export default function UserGuideDialog() {
     if (language === next || !searching) return;
     // An old search may have no translation. Keep the current page by stable id.
     const showNodes = Boolean(topic?.actionAliases);
+    setView({ action: action?.label });
     setQuery('');
     setNodes(showNodes);
     setIndex(
@@ -53,6 +69,8 @@ export default function UserGuideDialog() {
   }
 
   function browse(showNodes: boolean) {
+    setView({});
+    setOrigins([]);
     setQuery('');
     setNodes(showNodes);
     setContents(true);
@@ -60,12 +78,16 @@ export default function UserGuideDialog() {
   }
 
   function filter(text: string) {
+    setView({});
+    setOrigins([]);
     setQuery(text);
     setIndex(0);
     setContents(true);
   }
 
-  function read(next: number) {
+  function read(next: number, target: View = {}, stack: Origin[] = []) {
+    setView(target);
+    setOrigins(stack);
     setIndex(next);
     setContents(false);
     requestAnimationFrame(() => {
@@ -73,6 +95,34 @@ export default function UserGuideDialog() {
       article.current?.scrollTo({ top: 0 });
       article.current?.focus({ preventScroll: true });
     });
+  }
+
+  function follow(peer: GuideConnection, kind: FieldRef['kind'], from: FieldRef) {
+    const next = reference.findIndex((item) => item.id === 'stage-' + peer.stageId);
+    if (next < 0 || !topic || !action) return;
+    setQuery('');
+    setNodes(true);
+    read(next, { action: peer.actionLabel, field: { key: peer.portKey, kind } }, [
+      ...origins.slice(-19),
+      { id: topic.id, title: topic.title, action: action.label, field: from, query },
+    ]);
+  }
+
+  function goBack(previous: Origin) {
+    const list = previous.query ? matchingTopics([...guides, ...reference], previous.query) : reference;
+    const next = list.findIndex((item) => item.id === previous.id);
+    setQuery(next < 0 ? '' : previous.query);
+    setNodes(true);
+    read(
+      next < 0
+        ? Math.max(
+            0,
+            reference.findIndex((item) => item.id === previous.id),
+          )
+        : next,
+      previous,
+      origins.slice(0, -1),
+    );
   }
 
   return (
@@ -93,7 +143,7 @@ export default function UserGuideDialog() {
         </span>
       }
       testId="user-guide"
-      panelClassName="max-w-5xl h-[min(48rem,90dvh)]"
+      panelClassName="max-w-6xl h-[min(53rem,92dvh)]"
       bodyClassName="flex flex-1 !overflow-hidden !p-0"
       toolbar={
         <div className="flex flex-wrap items-center gap-2 px-3 py-2">
@@ -228,7 +278,7 @@ export default function UserGuideDialog() {
           </nav>
           <div
             role="region"
-            key={language + topic.id + (topic.matchedAction ?? '')}
+            key={language + topic.id + (topic.matchedAction ?? '') + origins.length}
             ref={article}
             tabIndex={0}
             aria-labelledby="guide-page-title"
@@ -249,6 +299,20 @@ export default function UserGuideDialog() {
             >
               {spanish ? (searching ? 'Volver a resultados' : 'Índice') : searching ? 'Back to results' : 'Contents'}
             </ModiffButton>
+            {origin && (
+              <ModiffButton
+                tone="ghost"
+                className="mb-2 max-w-full"
+                size="compact"
+                icon={<ArrowLeft size={14} />}
+                onClick={() => goBack(origin)}
+              >
+                <span className="truncate">
+                  {spanish ? 'Volver a ' : 'Back to '}
+                  {origin.title}
+                </span>
+              </ModiffButton>
+            )}
             <p className="text-xs font-semibold uppercase tracking-wide text-hf-yellow">{topic.group}</p>
             <h3
               lang={topic.actionAliases ? 'en' : topic.language}
@@ -275,26 +339,50 @@ export default function UserGuideDialog() {
                 ))}
               </ol>
             )}
-            <StepList className="mt-5 grid gap-4">
-              {topic.steps.map(([title, body, detailLanguage], i) => (
-                <li className="flex gap-3" key={i}>
-                  <span
-                    aria-hidden
-                    className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-modiff-panel text-xs font-semibold text-hf-yellow"
-                  >
-                    {topic.actionAliases ? <ChevronRight size={14} /> : i + 1}
-                  </span>
-                  <div className="min-w-0">
-                    <h4 lang={topic.actionAliases ? 'en' : topic.language} className="font-semibold">
-                      {title}
-                    </h4>
-                    <p lang={detailLanguage ?? topic.language} className="mt-0.5">
-                      {body}
-                    </p>
-                  </div>
-                </li>
-              ))}
-            </StepList>
+            {action && (
+              <GuideNodeCard
+                action={action}
+                actions={actions}
+                language={language}
+                topic={topic}
+                initial={view.field}
+                onSelect={(label) => setView({ action: label })}
+                follow={follow}
+              />
+            )}
+            {!action && <GuideLesson language={language} topic={topic} />}
+            {exampleTopic && (
+              <div className="mt-4 grid gap-3 empty:hidden">
+                <GuideOutput key={topic.id + action?.modeKey} topic={exampleTopic} language={language} />
+                <GuideExample
+                  key={language + ':' + topic.id + ':' + action?.modeKey}
+                  topic={exampleTopic}
+                  language={language}
+                />
+              </div>
+            )}
+            {!action && (
+              <ol className="mt-5 grid gap-4">
+                {topic.steps.map(([title, body, detailLanguage], i) => (
+                  <li className="flex gap-3" key={i}>
+                    <span
+                      aria-hidden
+                      className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-modiff-panel text-xs font-semibold text-hf-yellow"
+                    >
+                      {topic.actionAliases ? <ChevronRight size={14} /> : i + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <h4 lang={topic.actionAliases ? 'en' : topic.language} className="font-semibold">
+                        {title}
+                      </h4>
+                      <p lang={detailLanguage ?? topic.language} className="mt-0.5">
+                        {body}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
             {topic.tip && (
               <aside
                 lang={topic.actionAliases ? language : topic.language}

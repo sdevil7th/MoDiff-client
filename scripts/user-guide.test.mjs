@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { guideLanguage, guideTopics, localizedGuides, matchingTopics, stageTopics } from '../src/studio/userGuide.ts';
 import { stageActionHelp } from '../src/workflow/stageActionHelp.ts';
@@ -12,6 +13,79 @@ test('the guide works without a registry and explains common tasks before specia
   }
   assert.deepEqual(matchingTopics(guideTopics, 'unlikely-unknown-action'), []);
   assert.deepEqual(matchingTopics(guideTopics, '   '), guideTopics);
+});
+
+test('Magic Prompt and selection lead to distinct walkthroughs in both languages', () => {
+  for (const language of ['en', 'es']) {
+    const topics = localizedGuides(language);
+    const prompts = matchingTopics(topics, 'Magic Prompt');
+    assert.deepEqual(
+      prompts.map((t) => t.id),
+      ['magic-prompt'],
+    );
+    const selections = matchingTopics(topics, 'Magic Select');
+    assert.equal(selections[0].id, 'mask');
+    assert.ok(!selections.some(({ id }) => id === 'magic-prompt'));
+    for (const [query, id] of [
+      ['Continue editing', 'continue-editing'],
+      ['Version history', 'continue-editing'],
+      ['draw sketch', 'source-guides'],
+      ['create outline', 'source-guides'],
+      ['reset region', 'mask'],
+      ['track a region', 'video'],
+      ['beats and cues', 'audio'],
+    ]) {
+      assert.equal(matchingTopics(topics, query)[0]?.id, id, language + ' ' + query);
+    }
+    const labels = (topic) => topic.steps.flat().join(' ');
+    assert.match(labels(prompts[0]), /Use Custom memory.*Preview.*Regenerate.*Apply prompt.*Restore original/);
+    assert.match(labels(topics.find((t) => t.id === 'continue-editing')), /Use as source.*Open new edit/);
+  }
+  const spanish = localizedGuides('es');
+  assert.equal(matchingTopics(spanish, 'mascara')[0].id, 'mask');
+  assert.equal(matchingTopics(spanish, 'historial de versiones')[0].id, 'continue-editing');
+  assert.equal(matchingTopics(spanish, 'mejorar el prompt')[0].id, 'magic-prompt');
+});
+
+test('exact titles and actions precede aliases and passing mentions without mixing unrelated steps', () => {
+  const tutorial = {
+    id: 'demo',
+    group: 'Tutorials',
+    title: 'Choose a view',
+    summary: 'Test a local filter.',
+    steps: [
+      ['Filter', 'Set the resolution.'],
+      ['Preview', 'Check the sound.'],
+    ],
+    terms: ['local pixels'],
+  };
+  const exact = { ...tutorial, id: 'exact', title: 'Local pixels' };
+  const mention = { ...tutorial, id: 'mention', title: 'Inspect local pixels', terms: [] };
+  const stage = {
+    id: 'stage-views',
+    group: 'Node reference',
+    title: 'Custom views',
+    summary: 'Apply a filter.',
+    steps: [
+      ['Filter', 'Change the colour.'],
+      ['Detail', 'View the original image.'],
+    ],
+    actionAliases: [['Monochrome'], ['Local pixels']],
+  };
+  const topics = [mention, tutorial, stage, exact];
+  const results = matchingTopics(topics, 'LoCaL-PIXELS');
+  assert.deepEqual(
+    results.map((t) => t.id),
+    ['exact', 'stage-views', 'demo', 'mention'],
+  );
+  assert.equal(results[1].matchedAction, 'Detail');
+  assert.equal(results[1].matchedActionIndex, 1);
+  assert.deepEqual(results[1].actionAliases[0], ['Local pixels']);
+  assert.deepEqual(stage.actionAliases[0], ['Monochrome']);
+  assert.equal(matchingTopics([stage], 'views detail')[0]?.matchedAction, 'Detail');
+  assert.deepEqual(matchingTopics(topics, 'resolution sound'), []);
+  assert.deepEqual(matchingTopics(topics, 'colour original'), []);
+  assert.deepEqual(matchingTopics(topics, 'monochrome pixels'), []);
 });
 
 test('node reference follows the available choices and aliases, even with a limited backend', () => {
@@ -34,7 +108,7 @@ test('node reference follows the available choices and aliases, even with a limi
   assert.equal(topics[0].steps.length, 2);
   assert.match(topics[0].steps[0][1], /blur/i);
   assert.equal(topics[0].steps[1][1], 'Keep the original pixels.');
-  for (const query of ['soft focus', '  BLUR  ', '海岸', 'original pixels', 'filters blur']) {
+  for (const query of ['soft focus', 'SoftFocus', '  BLUR  ', '海岸', 'original pixels', 'filters blur']) {
     assert.deepEqual(
       matchingTopics(topics, query).map((topic) => topic.title),
       ['Custom filters'],
@@ -43,6 +117,33 @@ test('node reference follows the available choices and aliases, even with a limi
   assert.deepEqual(matchingTopics(topics, 'hidden alias'), []);
   assert.equal(matchingTopics(topics, '海岸')[0].steps[0][0], 'Preserve');
   assert.equal(topics[0].steps[0][0], 'Blur');
+});
+
+test('every published action can be found by name in each guide language', () => {
+  const catalog = JSON.parse(readFileSync(new URL('../../MoDiff/modiff/visual_node_catalog.v1.json', import.meta.url)));
+  const matches = catalog.stages.map((stage) => ({
+    stage,
+    choices: stage.modes.map((mode) => ({ mode, definition: {} })),
+  }));
+  for (const language of ['en', 'es']) {
+    const reference = stageTopics(matches, language);
+    const topics = [...localizedGuides(language), ...reference];
+    for (const stage of reference) {
+      for (const [index, [label]] of stage.steps.entries()) {
+        const result = matchingTopics(topics, label).find(({ id }) => id === stage.id);
+        assert.ok(result, language + ' ' + label);
+        if (label === stage.title) continue;
+        assert.equal(result.matchedAction, label);
+        assert.equal(result.matchedActionIndex, index);
+      }
+    }
+    assert.equal(matchingTopics(topics, 'IPAdapter')[0]?.id, 'stage-adapter-stack');
+    assert.equal(matchingTopics(topics, 'K Sampler')[0]?.matchedAction, 'Text to image');
+    assert.deepEqual(
+      matchingTopics(topics, 'Magic Prompt').map((topic) => topic.id),
+      ['magic-prompt'],
+    );
+  }
 });
 
 test('an exact action ranks ahead of passing mentions and opens the right operation', () => {

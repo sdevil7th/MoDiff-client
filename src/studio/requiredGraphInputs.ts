@@ -6,12 +6,52 @@ import type { NodeData } from '../stores/useNodeStore';
 import { nodeDisplayLabel } from '../workflow/nodePresentation';
 import type { RunReadinessIssue } from './types';
 import { runtimeProgressTarget } from './userBlocks';
-import { connectionTypesAreCompatible } from '../theme/connectionTypes';
+import { connectionTypes, connectionTypesAreCompatible } from '../theme/connectionTypes';
 import { operationInputIsSuppliedByBundle } from '../workflow/componentBundleInputs';
 import type { OperationContract } from '../workflow/operationContracts';
 import { processImageInputRequirements } from '../workflow/processImageInputRequirements';
 import { conditionalInputRequired } from '../workflow/conditionalInputRequirements';
 import { selectedBlockInputRequirements } from '../workflow/selectedBlockInputRequirements';
+
+// Process Video uses its file picker only when no source is supplied. Follow the
+// actual lowered wire used by buildApiGraphExport, never a saved isConnected flag.
+function hasProcessVideoSource(
+  node: CustomNodeType,
+  edges: Edge[],
+  enabled: Map<string, CustomNodeType>,
+  registry: Record<string, NodeData>,
+) {
+  const input = node.data.params.source;
+  const declared = registry['modules.Video.ProcessVideo']?.params.source;
+  if (
+    input?.display !== 'input' ||
+    input.disabled ||
+    input.hidden ||
+    declared?.display !== 'input' ||
+    declared.disabled ||
+    declared.hidden
+  )
+    return false;
+  const [wire, duplicate] = edges.filter(
+    (edge) => edge.target === node.id && edge.targetHandle === 'source' && enabled.has(edge.source),
+  );
+  if (!wire?.sourceHandle || duplicate || wire.source === node.id) return false;
+  const source = enabled.get(wire.source)!.data;
+  const output = source.params[wire.sourceHandle];
+  if (output?.display !== 'output' || output.disabled || output.hidden) return false;
+  const definition = registry[source.module + '.' + source.action];
+  const live = definition?.params[wire.sourceHandle];
+  // The editor can reveal declared auxiliary outputs, but it cannot restore
+  // an output that the current source no longer provides.
+  if (definition && (live?.display !== 'output' || live.disabled)) return false;
+  const types = connectionTypes(output.type);
+  const produced = live ? connectionTypes(live.type) : types;
+  const saved = connectionTypes(input.type);
+  const allowed = connectionTypes(declared.type);
+  return types.some(
+    (type) => type !== 'any' && produced.includes(type) && saved.includes(type) && allowed.includes(type),
+  );
+}
 
 /** Inspect current declarations on the same lowered graph used by Run. */
 export function inspectRequiredGraphInputs(
@@ -87,6 +127,14 @@ export function inspectRequiredGraphInputs(
         present = value.trim();
       }
       if (present !== undefined && present !== null && present !== '' && (!Array.isArray(present) || present.length))
+        continue;
+      if (
+        field === 'videos' &&
+        param.display === 'filebrowser' &&
+        node.data.module === 'modules.Video' &&
+        node.data.action === 'ProcessVideo' &&
+        hasProcessVideoSource(node, graph.edges, enabled, registry)
+      )
         continue;
       const supplied = graph.edges.some((edge) => {
         if (edge.target !== node.id || edge.targetHandle !== field) return false;

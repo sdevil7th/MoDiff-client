@@ -42255,6 +42255,111 @@ test('MoDiff guide opens from Workflows, the rail and the command palette withou
   await expect(search).toHaveValue('');
 });
 
+test('Visual guide switches actions, follows a typed socket and opens a separate draft without running', async ({
+  page,
+}) => {
+  await ensureFrontend();
+  await installMockRoutes(page);
+  const load = 'modules.Image.Load';
+  const process = 'modules.ImageOperations.ProcessImage';
+  const preview = 'modules.Image.Preview';
+  const stage = (id: string, label: string, modes: unknown[]) => ({
+    id,
+    tier: 'browse',
+    label,
+    summary: label + ' example',
+    modes,
+  });
+  const image = { type: 'image', label: 'Image' };
+  const requests: string[] = [];
+  page.on('request', (request) => {
+    if (
+      /\/(?:graph|queue|run|install|template-gallery|task-starter)(?:\?|$|\/)/.test(new URL(request.url()).pathname) &&
+      request.method() === 'POST'
+    )
+      requests.push(request.url());
+  });
+  await page.route('**/nodes**', (route) =>
+    route.fulfill({
+      json: {
+        instance: 'mock',
+        nodes: {
+          ...mockRegistry,
+          [load]: nodeDef('modules.Image', 'Load', 'image', {
+            file: { display: 'filebrowser', type: 'string' },
+            image: { ...image, display: 'output' },
+          }),
+          [process]: nodeDef('modules.ImageOperations', 'ProcessImage', 'image', {
+            operation: {
+              display: 'select',
+              type: 'string',
+              options: ['image_crop', 'image_upscale'],
+              value: 'image_crop',
+            },
+            image: { ...image, display: 'input' },
+            output: { ...image, display: 'output' },
+          }),
+          [preview]: nodeDef('modules.Image', 'Preview', 'image', { image: { ...image, display: 'input' } }),
+        },
+        visualNodeCatalog: {
+          version: 1,
+          stages: [
+            stage('media-input', 'Media Input', [{ node: load, label: 'Load Image' }]),
+            stage('process-image', 'Process Image', [
+              { node: process, label: 'Crop', settings: { operation: 'image_crop' } },
+              { node: process, label: 'Resize', settings: { operation: 'image_upscale' } },
+            ]),
+            stage('preview', 'Preview', [{ node: preview, label: 'Preview Image' }]),
+          ],
+        },
+      },
+    }),
+  );
+  await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
+  const launcher = page.getByTestId('task-launcher');
+  await expect(launcher).toBeVisible({ timeout: 60000 });
+  await launcher.getByRole('button', { name: 'Open guide' }).click();
+  const guide = page.getByRole('dialog', { name: 'MoDiff guide' });
+  const search = guide.getByRole('searchbox');
+  await guide.getByRole('button', { name: 'Half size' }).click();
+  await expect(guide.getByTestId('guide-lesson')).toContainText('600 × 300');
+  await search.fill('Magic Prompt');
+  await expect(guide.getByRole('heading', { name: 'Rewrite with Magic Prompt' })).toBeVisible();
+  await expect(guide.getByTestId('guide-open-example')).toHaveCount(0);
+  await search.fill('Load Image');
+  await search.press('Enter');
+  await guide.getByTestId('guide-node-card').getByRole('button', { name: 'Output · Image' }).press('Enter');
+  await guide
+    .getByTestId('guide-inspection')
+    .getByRole('button', { name: /Process Image .*Resize/ })
+    .click();
+  await expect(guide.getByTestId('guide-action')).toContainText('Resize');
+  await expect(guide.getByRole('button', { name: 'Input · Image', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await guide.getByTestId('guide-action').click();
+  await page.getByRole('option', { name: 'Crop', exact: true }).click();
+  await expect(guide.getByTestId('guide-action')).toContainText('Crop');
+  await guide.getByRole('button', { name: 'Back to Media Input' }).click();
+  await expect(search).toHaveValue('Load Image');
+  await page.setViewportSize({ width: 320, height: 568 });
+  const region = guide.getByRole('region', { name: 'Media Input' });
+  await expect(region).toBeVisible();
+  expect(await region.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await guide.getByRole('button', { name: 'Open example' }).click();
+  await expect(guide).toBeHidden();
+  await expect(launcher).toBeHidden();
+  await expect(page.getByRole('tab', { name: 'Load Image → Resize → Preview Image' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.locator('.react-flow__node')).toHaveCount(3);
+  await expect(page.locator('.react-flow__edge')).toHaveCount(2);
+  expect(requests).toEqual([]);
+});
+
 test.describe('Spanish guide', () => {
   test.use({ locale: 'es-MX' });
 
