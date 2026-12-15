@@ -1711,9 +1711,12 @@ The activity shelf can fold into its heading without dismissing notifications.
 Its disclosure is volatile component state, independent of workflow data and
 task ownership. The heading retains active-work status while folded; explicit
 toolbar download navigation opens the list. Clear and per-item dismissal keep
-their existing meanings. Collapsing must preserve graph values, positions,
-viewport and all active, failed and finished records; test actual pointer access
-behind the overlay as well as keyboard disclosure behavior at scaled viewports.
+their existing meanings. Shelf height changes temporarily pan the visible cards
+up and reduce zoom only when vertical space requires it. The adjustment uses
+the original view across successive rows and stays out of the saved graph.
+Folding restores the view unless the user has moved it. Preserve graph values,
+positions and all active, failed and finished records. Check pointer access
+without pressing Fit, including after rapid completions and keyboard disclosure.
 
 Saved User Nodes retain model/prompt/settings provenance independently of
 registered-route authority. For an unambiguous Modular Diffusers User Node,

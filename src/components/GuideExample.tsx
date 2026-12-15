@@ -97,17 +97,31 @@ export default function GuideExample({ topic, language }: { topic: GuideTopic; l
       const snapshot = workflowSnapshotFromGraph(draft.graph, settings.edgeType);
       snapshot.studioForm.resourceMode = resourceMode;
       snapshot.studioGraphBinding = null;
-      useStudioStore.getState().createWorkflowTab(draft.title, snapshot);
+      const workflowTabId = useStudioStore.getState().createWorkflowTab(draft.title, snapshot);
+      // A file edit during measurement cancels automatic layout. Use the
+      // same pending state as a fresh task until the cards and view settle.
+      const transition = {
+        type: 'task_graph_building' as const,
+        workflowTabId,
+        keepLauncher: false,
+        startedAt: Date.now(),
+      };
+      useStudioStore.getState().setCanvasTransition(transition);
       settings.setUserGuideOpen(false);
       for (const message of draft.notices ?? []) {
         if (message) enqueueSnackbar(message, { variant: 'info' });
       }
-      void settleExampleWorkflowCanvas().catch(() =>
+      try {
+        await settleExampleWorkflowCanvas();
+      } catch {
         enqueueSnackbar(
           spanish ? 'Usa Arrange graph para ajustar la vista.' : 'Use Arrange graph to fit the example.',
           { variant: 'warning' },
-        ),
-      );
+        );
+      } finally {
+        const studio = useStudioStore.getState();
+        if (studio.canvasTransition === transition) studio.setCanvasTransition(null);
+      }
     } catch (cause) {
       if (!controller.signal.aborted)
         setError(formatRequestError(cause, spanish ? 'No se pudo abrir el ejemplo.' : 'Could not open this example.'));

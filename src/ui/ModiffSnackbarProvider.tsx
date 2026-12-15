@@ -80,7 +80,8 @@ export function ModiffSnackbarProvider({ children }: ModiffSnackbarProviderProps
                   role={item.variant === 'error' ? 'alert' : 'status'}
                   aria-live={item.variant === 'error' ? 'assertive' : 'polite'}
                   className={cx(
-                    'pointer-events-auto isolate flex w-full items-stretch rounded-modiff-panel border opacity-100 shadow-modiff-node',
+                    'pointer-events-auto isolate flex items-stretch rounded-modiff-panel border opacity-100 shadow-modiff-node',
+                    item.action?.outcome === 'completed' ? 'max-w-full' : 'w-full',
                     variantClasses[item.variant],
                   )}
                 >

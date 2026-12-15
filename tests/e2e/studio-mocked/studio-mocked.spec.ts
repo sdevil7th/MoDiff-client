@@ -383,11 +383,7 @@ for (const [viewport, deviceScaleFactor] of [
       await assertSeparateRegions();
       await showActivity.click();
       await assertSeparateRegions();
-      const fit = page.getByRole('button', { name: 'Fit workflow in view' });
-      await fit.click();
-      await expect(fit).toHaveAttribute('aria-busy', 'false');
       const output = page.locator('[data-nodeid="viewport-prompt"].react-flow__handle.source').first();
-      await output.hover();
       await expect
         .poll(() =>
           output.evaluate((handle) => {
@@ -396,6 +392,7 @@ for (const [viewport, deviceScaleFactor] of [
           }),
         )
         .toBe(true);
+      await output.hover();
       expect(await page.evaluate(() => window.devicePixelRatio)).toBe(deviceScaleFactor);
       const before = await page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph());
       const hide = shelf.getByRole('button', { name: 'Hide session activity', exact: true });
@@ -659,6 +656,8 @@ test('restored finished session activity keeps canvas fields and ports reachable
   await expect(list).toBeHidden();
   const restored = await readGraph();
   expect(restored.viewport).toEqual(viewport);
+  const transform = () => page.locator('.react-flow__viewport').evaluate((el) => getComputedStyle(el).transform);
+  const initialView = await transform();
   const hit = (target: Locator) =>
     target.evaluate((element) => {
       const bounds = element.getBoundingClientRect();
@@ -670,14 +669,49 @@ test('restored finished session activity keeps canvas fields and ports reachable
   await toggle.click();
   await expect(list).toBeVisible();
   await expect(list.locator('[data-testid^="session-run-restored-activity-"]')).toHaveCount(4);
-  await expect.poll(() => hit(field)).toBe(false);
-  await expect.poll(() => hit(port)).toBe(false);
-  await page.screenshot({ path: testInfo.outputPath('restored-activity-explicitly-opened.png') });
-  await toggle.click();
-  await expect(list).toBeHidden();
   await expect.poll(() => hit(field)).toBe(true);
   await expect.poll(() => hit(port)).toBe(true);
   expect(await readGraph()).toEqual(restored);
+  await page.screenshot({ path: testInfo.outputPath('restored-activity-explicitly-opened.png') });
+  const adjusted = await transform();
+  const current = await page.evaluate(async () => {
+    const { useStudioStore } = await import('/src/stores/useStudioStore.ts');
+    const id = useStudioStore.getState().activeWorkflowTabId!;
+    useStudioStore.getState().createWorkflowTab('Other canvas');
+    return id;
+  });
+  await expect(node).toHaveCount(0);
+  await expect.poll(transform).not.toBe(adjusted);
+  await page.evaluate(async (id) => {
+    const { useStudioStore } = await import('/src/stores/useStudioStore.ts');
+    useStudioStore.getState().switchWorkflowTab(id);
+  }, current);
+  await expect(field).toHaveValue('Saved canvas field');
+  await expect.poll(transform).toBe(adjusted);
+  await expect.poll(() => hit(port)).toBe(true);
+  expect((await readGraph()).viewport).toEqual(restored.viewport);
+  await toggle.click();
+  await expect(list).toBeHidden();
+  await expect.poll(transform).toBe(initialView);
+  await expect.poll(() => hit(field)).toBe(true);
+  await expect.poll(() => hit(port)).toBe(true);
+  expect(await readGraph()).toEqual(restored);
+
+  // A deliberate move while the list is open supersedes the temporary view.
+  await toggle.click();
+  await expect.poll(transform).not.toBe(initialView);
+  const pane = (await page.locator('.react-flow__pane').boundingBox())!;
+  await page.mouse.move(pane.x + 90, pane.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(pane.x + 150, pane.y + 80, { steps: 5 });
+  await page.mouse.up();
+  await expect.poll(async () => (await readGraph()).viewport).not.toEqual(restored.viewport);
+  const manual = await transform();
+  const moved = await readGraph();
+  await toggle.click();
+  await expect(list).toBeHidden();
+  await expect.poll(transform).toBe(manual);
+  expect(await readGraph()).toEqual(moved);
   expect(submissions).toBe(0);
 });
 
@@ -25957,6 +25991,9 @@ test('session activity and generation notifications open the originating workflo
     .getByRole('button', { name: /Open run details/ })
     .filter({ hasText: 'Generation completed' });
   await expect(successToast).toBeVisible();
+  const toast = (await successToast.boundingBox())!;
+  const canvas = (await page.locator('.react-flow__pane').boundingBox())!;
+  expect(toast.x).toBeGreaterThanOrEqual(canvas.x + canvas.width);
 
   await page.getByRole('button', { name: 'New', exact: true }).click();
   await expect
@@ -42357,6 +42394,20 @@ test('Visual guide switches actions, follows a typed socket and opens a separate
   );
   await expect(page.locator('.react-flow__node')).toHaveCount(3);
   await expect(page.locator('.react-flow__edge')).toHaveCount(2);
+  await expect(page.getByText('Preparing workflow', { exact: true })).toBeHidden();
+  await expect
+    .poll(() =>
+      page.locator('.react-flow__node').evaluateAll((cards) => {
+        const pane = document.querySelector('.react-flow__pane')!.getBoundingClientRect();
+        return cards.every((card) => {
+          const rect = card.getBoundingClientRect();
+          return (
+            rect.left >= pane.left && rect.right <= pane.right && rect.top >= pane.top && rect.bottom <= pane.bottom
+          );
+        });
+      }),
+    )
+    .toBe(true);
   expect(requests).toEqual([]);
 });
 

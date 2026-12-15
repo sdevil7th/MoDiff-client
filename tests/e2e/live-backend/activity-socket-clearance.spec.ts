@@ -43,7 +43,6 @@ async function importCards(page: Page, nodes: object[]) {
 }
 
 async function hitCenter(element: Locator) {
-  await element.hover();
   await expect
     .poll(() =>
       element.evaluate((el) => {
@@ -88,7 +87,6 @@ test('an open activity shelf leaves a real source socket draggable at 1280×720'
   await assertDocked();
   await shelf.getByRole('button', { name: 'Show session activity' }).click();
   await assertDocked();
-  await fitCards(page);
   const source = page.locator('[data-nodeid="node-07"].source[data-handleid="image"]');
   const target = page.locator('[data-nodeid="node-08"].target[data-handleid="image"]');
   await hitCenter(source);

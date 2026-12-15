@@ -475,6 +475,8 @@ The submitted Studio run captures the exact API graph, form, graph binding, and 
 
 ## Queue, Progress, And Stop
 
+When Session activity opens or grows, MoDiff keeps the visible part of your workflow in view. It moves the canvas up first and zooms out only when needed. Fold the list to return to your previous view. If you pan or zoom yourself, MoDiff keeps your choice. Your node positions and connections stay in place.
+
 The Queue panel and session shelf use HTTP snapshots plus websocket updates. Depending on backend support, a task can report:
 
 - Queued/running/completed/failed/cancelled state

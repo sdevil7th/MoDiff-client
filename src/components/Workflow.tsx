@@ -52,6 +52,7 @@ import { createNodeMeasurementDispatch } from '../workflow/nodeMeasurementDispat
 import { FRESH_STAGE_CONTROL_LOAD_TIMEOUT_MS, waitForGraphNodeMeasurements } from '../workflow/graphLayout';
 import { visualStageForNode } from '../studio/visualNodeCatalog';
 import { useStageWireRouting } from '../workflow/useStageWireRouting';
+import { useActivityViewport } from '../workflow/useActivityViewport';
 import { useWorkflowConnections, workflowConnectionParam } from '../workflow/useWorkflowConnections';
 import { useWorkflowDrop } from '../workflow/useWorkflowDrop';
 import { enqueueSnackbar } from '../ui/snackbar';
@@ -277,7 +278,6 @@ function Workflow({ toolsHost }: { toolsHost: HTMLElement | null }) {
   const getParam = useFlowStore((state) => state.getParam);
   const removeEdges = useFlowStore((state) => state.removeEdges);
   const setParam = useFlowStore((state) => state.setParam);
-  const updateViewportStore = useFlowStore((state) => state.setViewport);
   const beginHistoryTransaction = useFlowStore((state) => state.beginHistoryTransaction);
   const commitHistoryTransaction = useFlowStore((state) => state.commitHistoryTransaction);
   const withHistory = useFlowStore((state) => state.withHistory);
@@ -1178,12 +1178,7 @@ function Workflow({ toolsHost }: { toolsHost: HTMLElement | null }) {
     return () => window.removeEventListener('keydown', cancel);
   }, [selectionDragging]);
 
-  const handleMoveEnd = useCallback(
-    (_event: MouseEvent | TouchEvent | null, viewport: Viewport) => {
-      updateViewportStore(viewport);
-    },
-    [updateViewportStore],
-  );
+  const handleMoveEnd = useActivityViewport(canvasSuspended);
 
   const createBlockDisabledReason = validateUserBlockSelection(
     { nodes: exactVisibleNodes, edges: exactVisibleEdges },
