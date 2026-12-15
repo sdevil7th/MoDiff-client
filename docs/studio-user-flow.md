@@ -364,6 +364,29 @@ Those choices require pipeline reload and cannot safely optimize work already
 in progress. Auto uses only qualified choices. A setting available under Custom
 may still need validation for your device.
 
+### Using Auto with SDXL ControlNet
+
+For a modular SDXL workflow, start with **SDXL Base 1.0** in FP16 and the
+reviewed Canny model or Union in Canny mode. Connect the same ControlNet
+model output to both the SDXL model loader and the ControlNet stage.
+The control image tells the model which edges to follow. For an edit, also
+provide the original image. For inpainting, add the mask that selects the
+area to change. An IP-Adapter reference is a separate input for appearance.
+
+Use one local still image per input, up to 1024 pixels per side and 32 MiB
+each. You can supply a prepared edge image or use the CPU Canny filter with
+RGB output. Try one image at 512 × 512 first. Auto also checks 768 × 768,
+1024 × 768 and 1024 × 1024 with 1–30 steps. The installed files, device and
+available memory must all match a reviewed placement. See the
+[SDXL memory estimates](https://github.com/sdevil7th/MoDiff/blob/fcd977152d1398cf0027cd76ca5a3d563666cfe9/docs/workflow-auto-memory.md#sdxl-controlnet-in-workflow-auto).
+
+On Windows, SDXL IP-Adapter can fail while reloading weights from SSD.
+Auto skips that placement. If **Workflow resources** reports low Windows
+commit, close other memory-intensive apps and check again. Windows commit
+measures how much more memory the system can promise to applications.
+It can run low even with free physical RAM. For a failed Custom run, try
+RAM/CPU model offload in **Model Setup** before running again.
+
 ### Custom
 
 Choose **Custom** on the memory button to use your configured execution settings.

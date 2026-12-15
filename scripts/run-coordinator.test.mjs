@@ -4445,6 +4445,33 @@ test('run from a reinserted generic User Node excludes its sibling instance', as
   assert.equal(flowStoreModule.resolveFlowExecutionTargetNodeId([first, second], second.id, []), 'second__preview');
 });
 
+test('resource assessment counts an active component loader without adding a separate recipe', async () => {
+  const { buildWorkflowResourceRequestV2 } = await server.ssrLoadModule('/src/studio/workflowResourceAssessmentV2.ts');
+  const loader = (id, action, params) => ({
+    id,
+    type: 'custom',
+    position: { x: 0, y: 0 },
+    data: { type: 'custom', module: 'modules.ModularDiffusers', action, label: id, params },
+  });
+  const base = loader('base', 'ModelsLoader', { controlnet: { type: 'diffusers_auto_model', display: 'input' } });
+  const control = loader('control', 'AutoModelLoader', { model: { type: 'diffusers_auto_model', display: 'output' } });
+  const edge = { id: 'wire', source: 'control', sourceHandle: 'model', target: 'base', targetHandle: 'controlnet' };
+  const root = blockV2Root('other-block');
+  const nodes = [base, control, root];
+  const request = buildWorkflowResourceRequestV2(nodes, [edge]);
+  assert.equal(request.loaderCount, 2);
+  assert.deepEqual(
+    request.items.map((item) => item.loaderIds),
+    [['base']],
+  );
+  assert.equal(buildWorkflowResourceRequestV2(nodes, [edge], root.id).loaderCount, 0);
+  control.data.module = 'modules.Other';
+  assert.equal(buildWorkflowResourceRequestV2(nodes, [edge]).loaderCount, 1);
+  control.data.module = 'modules.ModularDiffusers';
+  control.data.uiState = { disabled: true };
+  assert.equal(buildWorkflowResourceRequestV2(nodes, [edge]).loaderCount, 1);
+});
+
 test('resource assessment uses actual Block scope and invalidates semantic edits without changing the graph', async () => {
   const assessment = await server.ssrLoadModule('/src/studio/workflowResourceAssessmentV2.ts');
   const root = blockV2Root('resource-scope');

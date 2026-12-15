@@ -68,6 +68,10 @@ export function buildWorkflowResourceRequestV2(
   const canonical = canonicalizePersistedBlockGraphV2(nodes, edges);
   const owners = canonical.nodes.filter((node) => node.data.blockInstanceV2);
   const loaders = active.filter((node) => LOADER_ACTION.test(node.data.action ?? ''));
+  // Component loaders count in the summary but share their pipeline's assessment.
+  const componentCount = active.filter(
+    (node) => node.data.module === 'modules.ModularDiffusers' && node.data.action === 'AutoModelLoader',
+  ).length;
   const adapters = active.filter((node) => /lora|adapter/iu.test(`${node.data.action} ${node.data.module}`));
   const assigned = new Set<string>();
   const issues: string[] = [];
@@ -197,7 +201,7 @@ export function buildWorkflowResourceRequestV2(
     autoReason: eligibility.reason,
     autoEligible: eligibility.eligible,
     nodeCount: active.length,
-    loaderCount: loaders.length,
+    loaderCount: loaders.length + componentCount,
     adapterCount: adapters.length,
   };
 }
