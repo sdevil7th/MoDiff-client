@@ -42402,6 +42402,29 @@ test('Visual guide switches actions, follows a typed socket and opens a separate
   const search = guide.getByRole('searchbox');
   await guide.getByRole('button', { name: 'Half size' }).click();
   await expect(guide.getByTestId('guide-lesson')).toContainText('600 × 300');
+  const comparison = guide.getByTestId('guide-comparisons');
+  await comparison.getByRole('button', { name: 'Contain', exact: true }).click();
+  await expect(comparison).toContainText('600 × 300');
+  await comparison.getByRole('button', { name: 'Gaussian Blur' }).click();
+  await comparison.getByRole('button', { name: '8', exact: true }).press('Enter');
+  await expect(comparison).toContainText('outline of the canoe blurs');
+  await guide.getByRole('button', { name: 'How to read a node' }).click();
+  await expect(guide.getByTestId('guide-node-tour')).toBeVisible();
+  await guide.getByTestId('guide-node-help').click();
+  await expect(guide.getByTestId('guide-node-detail')).toContainText('Node help');
+  const start = guide.getByTestId('guide-wire-output');
+  const end = guide.getByTestId('guide-wire-input');
+  await start.dragTo(end);
+  await expect(guide.getByTestId('guide-wire-status')).toContainText('Connected');
+  await guide.getByTestId('guide-wire-reset').click();
+  await start.press('Enter');
+  await end.press('Enter');
+  await expect(guide.getByTestId('guide-wire-status')).toContainText('Connected');
+  await search.fill('Troubleshooting');
+  await search.press('Enter');
+  await expect(comparison).toContainText('Edit mask → Mask');
+  await comparison.getByRole('button', { name: 'Wrong area changes' }).click();
+  await expect(comparison).toContainText('Protect selection');
   await search.fill('Magic Prompt');
   await expect(guide.getByRole('heading', { name: 'Rewrite with Magic Prompt' })).toBeVisible();
   await expect(guide.getByTestId('guide-open-example')).toHaveCount(0);
@@ -42450,6 +42473,51 @@ test('Visual guide switches actions, follows a typed socket and opens a separate
       }),
     )
     .toBe(true);
+  // Locate a socket and a control on the actual example without modifying the graph.
+  const canvas = page.locator('#workflow-canvas');
+  const view = canvas.locator('.react-flow__viewport');
+  const transform = await view.getAttribute('style');
+  await page.getByRole('button', { name: 'MoDiff guide' }).click();
+  await search.fill('Resize');
+  await search.press('Enter');
+  await guide.getByRole('button', { name: 'Input · Image', exact: true }).click();
+  const locate = guide.getByRole('button', { name: 'Show on canvas' });
+  const spot = page.getByTestId('guide-highlight');
+  await locate.click();
+  await expect(spot).toBeVisible();
+  const port = canvas
+    .locator('.react-flow__node')
+    .filter({ hasText: 'Process Image' })
+    .locator('[data-handleid="image"]');
+  const socket = await port.boundingBox();
+  const ring = await spot.boundingBox();
+  expect(
+    socket &&
+      ring &&
+      socket.x >= ring.x &&
+      socket.x + socket.width <= ring.x + ring.width &&
+      socket.y >= ring.y &&
+      socket.y + socket.height <= ring.y + ring.height,
+  ).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(locate).toBeFocused();
+  await expect(search).toHaveValue('Resize');
+  await guide.getByRole('button', { name: 'Setting · Operation' }).click();
+  await guide.getByRole('button', { name: 'How to read a node' }).click();
+  await guide.getByRole('button', { name: 'Back to Process Image' }).click();
+  await expect(guide.getByRole('button', { name: 'Setting · Operation' })).toHaveAttribute('aria-pressed', 'true');
+  await locate.press('Enter');
+  await expect(spot).toBeVisible();
+  await page.getByRole('button', { name: 'Back to guide', exact: true }).click();
+  await expect(locate).toBeFocused();
+  await guide.getByTestId('guide-action').click();
+  await page.getByRole('option', { name: 'Crop', exact: true }).click();
+  await expect(locate).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(guide).toBeHidden();
+  await expect(view).toHaveAttribute('style', transform!);
+  await expect(canvas.locator('.react-flow__node')).toHaveCount(3);
+  await expect(canvas.locator('.react-flow__edge')).toHaveCount(2);
   expect(requests).toEqual([]);
 });
 
@@ -42505,6 +42573,16 @@ test.describe('Spanish guide', () => {
     await expect(guide.getByRole('status')).toContainText('No hay resultados');
     await guide.getByRole('button', { name: 'Ver todas las guías' }).click();
     await page.setViewportSize({ width: 320, height: 568 });
+    await search.fill('Nodos, conexiones y bloques');
+    await search.press('Enter');
+    await guide.getByTestId('guide-node-help').press('Enter');
+    await expect(guide.getByTestId('guide-node-detail')).toContainText('Ayuda del nodo');
+    const lesson = guide.getByRole('region', { name: 'Nodos, conexiones y bloques' });
+    expect(await lesson.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    await search.fill('Solución de problemas');
+    await search.press('Enter');
+    await guide.getByRole('button', { name: 'Cambia el fondo' }).click();
+    await expect(guide.getByTestId('guide-comparisons')).toContainText('conserva la canoa');
     await search.fill('atajos');
     await search.press('Enter');
     const topic = guide.getByRole('region', { name: 'Teclado y navegación' });

@@ -9,30 +9,34 @@ export const spanishGuides = new Map<string, Translation>([
       group: 'Primeros pasos',
       title: 'Tu primer flujo de trabajo',
       summary:
-        'Cambia el tamaño de una foto y revisa el resultado sin descargar modelos. Necesitas una imagen local y el servidor de MoDiff conectado. Los botones de la aplicación conservan sus nombres en inglés.',
+        'Crea una copia más pequeña de una foto. Cada tarjeta es un nodo que realiza una tarea. Las tarjetas conectadas forman un flujo de trabajo. Solo necesitas una imagen local y el servidor de MoDiff conectado. No hace falta descargar modelos.',
       steps: [
         [
-          'Abre un lienzo vacío',
-          'En Workflows, selecciona Empty workflow. Si ya tienes un proyecto abierto, pulsa New para trabajar en otra pestaña.',
+          'Empieza con tres tarjetas o con el lienzo vacío',
+          'Pulsa Abrir ejemplo para ver las tarjetas ya conectadas en otra pestaña. Elige tu foto y ajusta el tamaño antes de pulsar Run. Si prefieres montarlo paso a paso, pulsa New y elige Empty workflow en Workflows.',
         ],
         [
           'Añade una imagen',
-          'Abre Node library a la izquierda, busca Load Image y selecciona Media Input. Elige una foto propia y espera a que aparezca la miniatura.',
+          'En el lienzo vacío, abre Node library a la izquierda. Busca Load Image y selecciona Media Input. Elige una foto propia y espera a que aparezca la miniatura.',
         ],
         [
-          'Cambia el tamaño',
-          'Busca Resize en Node library y comprueba que sea la acción que aparece debajo de Process Image. Añade el nodo. Arrastra desde la salida Image de Media Input hasta la entrada de imagen de Process Image. Elige un tamaño menor.',
+          'Conecta la imagen',
+          'Busca Resize y añade Process Image con esa acción. Arrastra desde el cuadrado junto a Image en la parte inferior derecha de Media Input hasta Image en la parte inferior izquierda de Process Image. Una línea debería unir las tarjetas.',
+        ],
+        [
+          'Reduce el tamaño a la mitad',
+          'Si la foto mide 1200 × 600, pon 600 en Resize Width y 300 en Resize Height. Para otro tamaño, divide ambas medidas entre dos para conservar las proporciones.',
         ],
         [
           'Revisa el resultado',
-          'Arrastra el conector de salida hasta un espacio vacío del lienzo. Elige Preview Image entre las opciones compatibles. Pulsa Run una vez y compara la imagen de Preview con la original.',
+          'Si has creado las tarjetas, arrastra Processed Image a un espacio vacío del lienzo y elige Preview Image. Pulsa Run una vez. En Preview deberías ver la misma escena con el nuevo tamaño.',
         ],
         [
           'Guarda el trabajo',
           'Pulsa Save y ponle nombre al flujo. Puedes abrirlo desde Workflow library, en My workflows. Para obtener un archivo de imagen, conecta la salida de Process Image a Export con la acción Save Image y vuelve a pulsar Run.',
         ],
       ],
-      tip: 'Si no puedes conectar dos nodos, comprueba las etiquetas de los conectores. Una imagen, un archivo de imagen y una representación codificada por el modelo pueden tener tipos distintos.',
+      tip: 'Si la conexión falla, lee las etiquetas junto a los cuadrados. Para este ejercicio usa la salida Image. Un nombre de archivo o una imagen codificada para un modelo contienen otro tipo de información.',
       terms: ['empezar', 'ejemplo', 'redimensionar', 'primer proyecto', 'foto', 'vista previa', 'tutorial'],
     },
   ],
@@ -87,7 +91,7 @@ export const spanishGuides = new Map<string, Translation>([
         ],
         [
           'Configura la memoria manualmente',
-          'Custom respeta los ajustes de cada nodo. En Model Setup, revisa el dispositivo, la precisión y las opciones para trasladar pesos. En Metal, mantén los pesos en memoria. No se admite trasladarlos a la CPU ni al disco durante la ejecución. Más espacio en disco no amplía la memoria unificada.',
+          'Custom conserva tus ajustes en cada nodo. En Model Setup, offload permite trasladar partes del modelo a la memoria de la CPU o al disco para liberar memoria de la GPU. Puede ralentizar la ejecución. En Metal no existe esa opción y el modelo debe caber en la memoria compartida.',
         ],
         [
           'Ejecuta una vez o repite',
@@ -103,27 +107,57 @@ export const spanishGuides = new Map<string, Translation>([
     {
       group: 'Crear',
       title: 'Instrucciones, imágenes y plantillas',
-      summary: 'Empieza con una plantilla ya conectada, cambia un ajuste y compara los resultados.',
+      summary:
+        'Describe una imagen, genérala y prueba un cambio. Este glosario explica los ajustes a medida que los usas. Los controles dependen del modelo.',
       steps: [
         [
           'Elige una plantilla',
-          'Selecciona Text to image o abre Browse templates. Busca una tarea o un modelo. La vista previa muestra un resultado anterior. Consulta Setup para saber qué necesita tu equipo.',
+          'Selecciona Text to image o busca una tarea o un modelo en Browse templates. Una plantilla es un flujo ya preparado. La vista previa muestra un resultado anterior. Consulta Setup para saber qué necesitas para ejecutarlo.',
         ],
         [
           'Elige un modelo compatible',
-          'Revisa el modelo y la tarea en Model Setup. Conserva el tamaño y el número de pasos iniciales para la primera prueba. Cambiar de modelo puede cambiar las entradas disponibles. Revisa los cambios propuestos antes de aplicarlos.',
+          'Revisa el modelo y la tarea en Model Setup. Conserva el tamaño y el número de pasos iniciales para la primera prueba. Si cambias de modelo, revisa qué entradas y conexiones se modificarán antes de aceptar.',
         ],
         [
           'Describe una escena concreta',
-          'Prueba con «Una taza de cerámica verde sobre una mesa de madera, luz de ventana desde la izquierda, fotografía cenital». Indica el sujeto, la composición y la luz. Añade una instrucción negativa solo si el modelo la admite.',
+          'El prompt describe lo que quieres crear. Prueba con «Una taza de cerámica verde sobre una mesa de madera, luz de ventana desde la izquierda, fotografía cenital». Si el modelo admite un prompt negativo, úsalo para indicar qué evitar, por ejemplo, letras.',
         ],
         [
-          'Compara los resultados',
-          'Mantén la misma semilla y cambia una parte del texto. Compara las imágenes en Gallery. El número de pasos influye en el tiempo de cálculo. La intensidad de la guía determina cuánto sigue el modelo las instrucciones. Los valores útiles dependen del modelo.',
+          'Qué orienta al modelo',
+          'El condicionamiento es la información que guía el resultado. El texto describe la taza. Un contorno compatible también puede guiar su forma. Si te basta con una descripción, empieza solo con el texto.',
+        ],
+        [
+          'Seed determina el punto de partida',
+          'La semilla es el número que determina el patrón de ruido inicial. Déjala fija, cambia «verde» por «azul» y compara las fotos en Gallery. Cambia solo la semilla para obtener otra versión. Los resultados pueden variar entre dispositivos.',
+        ],
+        [
+          'Steps determina cuántas veces se refina la imagen',
+          'El modelo parte de una imagen con ruido y lo va reduciendo. Steps indica el número de pasos que intentará dar. Más pasos suelen requerir más tiempo. Si el modelo se entrenó para pocos pasos, añadir más puede empeorar el resultado.',
+        ],
+        [
+          'Intensidad de guía y CFG',
+          'La técnica CFG (classifier-free guidance) compara una predicción basada en tu texto con otra basada en un texto vacío o un prompt negativo. Si la taza sale de otro color, sube un poco CFG. Si los colores son excesivos, bájalo. Algunos modelos usan otro ajuste llamado Guidance Scale.',
+        ],
+        [
+          'Strength indica cuánto puede cambiar una foto',
+          'En Image to image, baja Strength para conservar más de la foto original. Súbelo para cambiarla más. Algunos modelos de edición siguen las instrucciones directamente y no ofrecen este ajuste.',
         ],
       ],
       tip: 'Para cambiar el estilo de una foto, prueba Image to image y describe la escena final. Para dar una orden concreta, como «sustituye la taza por un jarrón», usa Image edit.',
-      terms: ['texto a imagen', 'prompt', 'semilla', 'generar', 'pasos', 'ejemplo', 'galería'],
+      terms: [
+        'texto a imagen',
+        'prompt',
+        'semilla',
+        'generar',
+        'pasos',
+        'ejemplo',
+        'galería',
+        'glosario',
+        'condicionamiento',
+        'intensidad de guía',
+        'reducción de ruido',
+        'prompt negativo',
+      ],
     },
   ],
   [
@@ -227,7 +261,7 @@ export const spanishGuides = new Map<string, Translation>([
       group: 'Crear',
       title: 'Seleccionar y editar parte de una imagen',
       summary:
-        'Pinta una máscara, selecciona un objeto o descríbelo por su nombre. Revisa la selección antes de modificar la imagen.',
+        'Una máscara marca la zona que quieres editar. Para cambiar el color de una canoa y dejar intacto el lago, selecciona solo la canoa.',
       steps: [
         [
           'Selecciona por color o borde',
@@ -243,7 +277,11 @@ export const spanishGuides = new Map<string, Translation>([
         ],
         [
           'Indica qué puede cambiar',
-          'Pulsa Inspect exact mask. El blanco indica lo editable y el negro lo protegido. Corrige los detalles con Brush. En un flujo de relleno existente, pulsa Apply to source y conecta Image a Source y Edit mask a Mask.',
+          'Pulsa Inspect exact mask. El blanco marca la zona editable y el negro protege el resto. Si el agua aparece en blanco, usa Brush para corregir el borde.',
+        ],
+        [
+          'Usa la selección en un flujo existente',
+          'El relleno o inpainting modifica la zona seleccionada. Pulsa Apply to source. En Inpaint Image, conecta Image a Source y Edit mask a Mask. La salida Alpha mask indica la transparencia del original. En una foto puede verse completamente blanca.',
         ],
         [
           'O abre una edición nueva',
@@ -251,7 +289,18 @@ export const spanishGuides = new Map<string, Translation>([
         ],
       ],
       tip: 'Para dar instrucciones distintas por zona, usa Region prompts. Cada paso parte del resultado anterior. Si las zonas se solapan, el último cambio puede reemplazar el primero. Guarda una copia para poder ajustar las formas.',
-      terms: ['máscara', 'quitar objeto', 'fondo', 'selección', 'recortar', 'proteger', 'pincel', 'rellenar'],
+      terms: [
+        'máscara',
+        'quitar objeto',
+        'fondo',
+        'selección',
+        'recortar',
+        'proteger',
+        'pincel',
+        'rellenar',
+        'transparencia',
+        'máscara de edición',
+      ],
     },
   ],
   [
@@ -260,19 +309,19 @@ export const spanishGuides = new Map<string, Translation>([
       group: 'Crear',
       title: 'Guías, referencias y ampliación del lienzo',
       summary:
-        'Elige la entrada que indica al modelo qué debe conservar. Además del tipo de conector, comprueba que el modelo admita la guía.',
+        'Usa una guía de control para indicar la forma y posición de los objetos. Usa una imagen de referencia para orientar su apariencia. Comprueba en Setup qué admite el modelo.',
       steps: [
         [
-          'Sigue un contorno o una postura',
-          'Abre Edit image and guides en Media Input. Crea una guía con Structure guide o un mapa de bordes con Control Map. Conéctala a Control en un flujo compatible de Image conditioning. Elige un modelo de control que admita ese tipo de guía.',
+          'Conserva la forma de la canoa',
+          'En Image conditioning, elige un modelo que siga contornos. En Control Map, selecciona Canny Edge Detection y añade la foto. Conecta la salida Image a Control Image. Para SDXL con ControlNet de tipo Canny, elige RGB en Output Mode. Las guías de postura o profundidad requieren modelos específicos.',
         ],
         [
           'Usa varias imágenes',
-          'Selecciona Edit with image references. Añade el sujeto principal y las referencias en el orden solicitado. Identifica cada imagen por su posición en el texto y comprueba el límite del modelo antes de añadir más.',
+          'Selecciona Edit with image references. Si el modelo admite dos imágenes, añade primero la canoa y luego una muestra de tela. Prueba con «Pinta la canoa de la imagen 1 con el estampado de la imagen 2». Mantén las fotos en ese orden.',
         ],
         [
           'Orienta el estilo',
-          'Si el flujo admite IP-Adapter, conecta la referencia al codificador de imagen. Verifica en Setup que el adaptador sea compatible con el modelo. Empieza con una referencia y ajusta la intensidad poco a poco.',
+          'Para imitar una acuarela, usa una pintura de referencia. En un flujo modular compatible, elige Adapter Stack → IP-Adapter Embeddings. Conecta Loaded denoiser de Model Setup a Denoise Model para que aparezca la entrada de imagen. Añade la pintura y ajusta la intensidad poco a poco.',
         ],
         [
           'Amplía la imagen',
@@ -382,27 +431,59 @@ export const spanishGuides = new Map<string, Translation>([
       group: 'Herramientas del flujo',
       title: 'Nodos, conexiones y bloques',
       summary:
-        'Cada nodo realiza una tarea. Las conexiones transmiten valores entre conectores. Un bloque agrupa pasos reutilizables y presenta sus propias entradas y salidas.',
+        'Un nodo es una tarjeta que realiza una tarea. Sigue las conexiones desde el origen hasta Preview para ver cómo cambia la imagen. Un bloque agrupa varias tarjetas que quieres usar juntas.',
       steps: [
         [
           'Encuentra una acción',
-          'Abre Node library y busca una tarea como Resize. Si una etapa tiene varias acciones, despliega la flecha y elige una. Haz clic para insertarla o arrastra la tarjeta hasta su posición. Abre Help en la tarjeta para consultar las entradas.',
+          'La etapa indica la tarea, por ejemplo Process Image. La acción define qué hacer, como Resize para cambiar el tamaño o Crop para recortar. En Node library, pulsa Show task stages para explorar o busca una acción. Elígela con la flecha de la etapa y haz clic o arrastra la tarjeta al lienzo.',
         ],
         [
-          'Conecta dos nodos',
-          'Arrastra una salida hasta una entrada compatible o suéltala en el lienzo vacío para buscar nodos que puedan recibirla. El valor conectado tiene prioridad. Al desconectar, se recupera el valor guardado si el campo lo admite.',
+          'Crea una conexión',
+          'Los cuadrados de la parte inferior son conectores. Arrastra desde una salida a la derecha de una tarjeta hasta una entrada compatible a la izquierda de otra. Suelta en un espacio vacío para ver opciones. Abre Help en la tarjeta para saber qué necesita cada entrada.',
+        ],
+        [
+          'Encuentra un ajuste en el lienzo',
+          'Deja la tarjeta y el campo a la vista. Si varias tarjetas usan la misma acción, selecciona una antes de abrir la guía. En Referencia de nodos, elige esa acción, selecciona un ajuste o conector y pulsa Mostrar en el lienzo para resaltarlo.',
+        ],
+        [
+          'Comprueba de dónde viene un valor',
+          'Si conectas un número al ajuste de anchura, la conexión determina el ancho. Al desconectarlo, se recupera el valor guardado en la tarjeta. Solo los ajustes con un conector de entrada pueden recibir valores de otro nodo.',
+        ],
+        [
+          'Localiza el texto que usa el modelo',
+          'Encode Inputs convierte el texto o las imágenes en números que el modelo puede utilizar. Si tu flujo incluye esta etapa, cambia «taza verde» por «taza azul» en Prompt. Conserva las conexiones con Generate Image. Algunos modelos realizan la codificación en la tarjeta de generación.',
+        ],
+        [
+          'Convierte los latentes en una imagen',
+          'Los latentes representan una imagen como una cuadrícula compacta de números. El VAE convierte los píxeles en latentes y viceversa. Generate Image suele decodificar el resultado. Si envías latentes a Preview, conecta un VAE compatible del mismo modelo cuando aparezca la entrada.',
         ],
         [
           'Inspecciona un grupo',
-          'Expande el bloque para ver las etapas. Arrastra un nodo para cambiar su posición. Para meterlo en un bloque o sacarlo, mantén pulsado Ctrl en Windows o Linux, o Command en Mac, mientras lo arrastras. Revisa las conexiones y usa Undo para deshacer el cambio si hace falta.',
+          'Expande el bloque para ver sus tarjetas. Arrastra una tarjeta para cambiar su posición en el lienzo. Para moverla dentro o fuera del bloque, mantén pulsado Ctrl en Windows o Linux, o Command en Mac, mientras la arrastras. Revisa las conexiones y usa Undo si hace falta.',
         ],
         [
-          'Reutiliza una composición',
-          'Selecciona nodos relacionados y crea un bloque. Revisa sus entradas y salidas públicas en Configure Interface. Guarda una copia e insértala desde Saved Blocks. Run Block también requiere conectar las entradas que vienen de fuera del bloque.',
+          'Reutiliza un bloque para crear miniaturas',
+          'Conecta dos tarjetas Process Image, primero Crop y después Resize. Selecciona ambas y elige Create Block. En Configure Interface, muestra la primera entrada de imagen y la salida final. Pulsa Save as new Block. Insértalo desde Saved Blocks y conecta otra foto. Run Block también necesita esa foto externa.',
         ],
       ],
-      tip: 'Inspect node muestra los parámetros, la interfaz y la implementación. Para encontrar funciones especializadas, usa Show task stages, busca por acción o revisa la lista de implementaciones.',
-      terms: ['cable', 'puertos', 'arrastrar', 'soltar', 'anidar', 'agrupar', 'conectores'],
+      tip: 'En Referencia de nodos, busca Load Image. Selecciona Image en Salidas y después Process Image en Conectar a. Puedes explorar ambos extremos sin modificar el lienzo. En el lienzo, usa Inspect node para ver los ajustes actuales.',
+      terms: [
+        'cable',
+        'puertos',
+        'arrastrar',
+        'soltar',
+        'anidar',
+        'agrupar',
+        'conectores',
+        'glosario',
+        'latentes',
+        'espacio latente',
+        'decodificador',
+        'codificador',
+        'Cómo leer un nodo',
+        'Conecta dos nodos',
+        'Mostrar en el lienzo',
+      ],
     },
   ],
   [
@@ -411,27 +492,41 @@ export const spanishGuides = new Map<string, Translation>([
       group: 'Herramientas del flujo',
       title: 'Adaptadores y ajustes de ejecución',
       summary:
-        'Prepara una prueba pequeña que puedas repetir para comparar los resultados del modelo y el consumo de recursos.',
+        'Un adaptador añade una habilidad o un estilo a un modelo compatible. Prueba un cambio cada vez con la misma imagen, el mismo texto y la misma semilla para ver su efecto.',
       steps: [
         [
           'Prueba un LoRA',
-          'Verifica el modelo base y la revisión del adaptador. Añade un adaptador compatible, ajusta su intensidad y conéctalo al modelo. Mantén fijas la entrada, las instrucciones y la semilla. Compara el resultado con y sin el adaptador.',
+          'Un LoRA es un complemento pequeño entrenado para un modelo base. Para probar un estilo de acuarela en un modelo modular compatible, elige Adapter Stack → Lora. Selecciona un archivo compatible y conecta su salida a LoRA adapters en Model Setup. Compara con el original. Baja Scale si el efecto es excesivo.',
         ],
         [
           'Combina estilos',
-          'En Adapter Stack, combina pesos compatibles. Revisa el orden, los nombres y las intensidades. Comprueba la mezcla activa antes de modificarla. El flujo guarda referencias a los pesos, así que conserva los archivos.',
+          'Para añadir un trazo de lápiz, conecta la salida del primer Lora a Previous LoRAs en una segunda tarjeta Lora. Conecta la salida de la segunda a Model Setup. Comprueba que ambos archivos correspondan al mismo modelo base. Ajusta una intensidad cada vez y conserva los archivos tras guardar.',
+        ],
+        [
+          'Cuándo cambiar el planificador',
+          'El planificador o scheduler fija los niveles de ruido que usa el modelo al refinar la imagen. Conserva el inicial salvo que el flujo requiera otro. En flujos compatibles, usa Runtime Settings → Configure Scheduler. Compara con la misma semilla y el mismo número de pasos.',
         ],
         [
           'Verifica la atención',
-          'En Model Setup, abre Runtime settings y luego Attention. Empieza con Automatic. Check this device prueba una operación pequeña en el servidor. Verify on next run comprueba qué método usa el modelo al quitar ruido. Consulta Run details después de una generación nueva.',
+          'La atención ayuda al modelo a relacionar las partes de la entrada. En Model Setup → Runtime settings → Attention, empieza con el ajuste inicial. Check this device hace una prueba pequeña. Pulsa Verify on next run y consulta en Run details qué método usó tu modelo.',
         ],
         [
           'Valora la cuantización',
-          'Una precisión menor puede reducir el uso de memoria. Verifica el formato del modelo, el dispositivo y el paquete necesario. Descargar el modelo sin cuantizar deja pendiente la instalación del motor de cuantización. Compara la calidad y la memoria medida con una ejecución real.',
+          'La cuantización guarda los números del modelo con menos bits para ahorrar memoria. Puede afectar al detalle. Comprueba el formato del archivo, el dispositivo y los paquetes en Setup. Compara las imágenes y la memoria consumida tras una ejecución nueva.',
         ],
       ],
       tip: 'Un resultado en caché conserva los datos de la generación original. Para comparar tiempos, usa las mismas entradas y precisión, con los componentes del modelo en los mismos dispositivos.',
-      terms: ['atención', 'cuantizar', 'ajustes', 'rendimiento', 'pesos', 'adaptador'],
+      terms: [
+        'atención',
+        'cuantizar',
+        'ajustes',
+        'rendimiento',
+        'pesos',
+        'adaptador',
+        'glosario',
+        'planificador',
+        'cuantización',
+      ],
     },
   ],
   [

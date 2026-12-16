@@ -191,6 +191,7 @@ export function ModiffStatusOverlay({
 
 export function ModiffDialog({
   open,
+  backdrop,
   lang,
   onClose,
   title,
@@ -205,6 +206,7 @@ export function ModiffDialog({
   closeLabel = 'Close',
 }: {
   open: boolean;
+  backdrop?: ReactNode;
   onClose: () => void;
   title: ReactNode;
   description?: ReactNode;
@@ -224,7 +226,9 @@ export function ModiffDialog({
   const hasPanelWidth = /(?:^|\s)!?max-w-/u.test(panelClassName ?? '');
   return (
     <Dialog lang={lang} open={dialogOpen} onClose={dismissible ? onClose : () => undefined} className="relative z-50">
-      <DialogBackdrop className="fixed inset-0 bg-modiff-dialog-backdrop/70" />
+      <DialogBackdrop className={cx('fixed inset-0', !backdrop && 'bg-modiff-dialog-backdrop/70')}>
+        {backdrop}
+      </DialogBackdrop>
       <div className="fixed inset-0 flex items-center justify-center p-2 sm:p-4">
         <DialogPanel
           data-testid={testId}

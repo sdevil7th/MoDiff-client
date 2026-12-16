@@ -15,6 +15,70 @@ test('the guide works without a registry and explains common tasks before specia
   assert.deepEqual(matchingTopics(guideTopics, '   '), guideTopics);
 });
 
+test('the glossary leads to a written explanation with or without the node catalog', () => {
+  const catalog = JSON.parse(readFileSync(new URL('../../MoDiff/modiff/visual_node_catalog.v1.json', import.meta.url)));
+  const matches = catalog.stages.map((stage) => ({
+    stage,
+    choices: stage.modes.map((mode) => ({ mode, definition: {} })),
+  }));
+  for (const language of ['en', 'es']) {
+    const guides = localizedGuides(language);
+    const topics = [...guides, ...stageTopics(matches, language)];
+    const glossary = matchingTopics(guides, language === 'es' ? 'glosario' : 'glossary');
+    for (const [query, id, explanation] of [
+      ['CFG', 'images', /classifier.free guidance/i],
+      ['Guidance Scale', 'images', /CFG/],
+      ['conditioning', 'images', /conditioning|condicionamiento/i],
+      ['seed', 'images', /seed|semilla/i],
+      ['steps', 'images', /steps|pasos/i],
+      ['strength', 'images', /strength/i],
+      ['latents', 'nodes', /VAE/],
+      ['VAE', 'nodes', /latent/i],
+      ['scheduler', 'adapters', /scheduler/i],
+    ]) {
+      const guide = glossary.find((t) => t.id === id);
+      assert.ok(guide, language + ' glossary missing ' + id);
+      assert.match(guide.steps.map(([, detail]) => detail).join(' '), explanation);
+      assert.equal(matchingTopics(guides, query)[0]?.id, id, language + ' ' + query);
+      assert.ok(
+        matchingTopics(topics, query).some((t) => t.id === id),
+        query,
+      );
+    }
+    // The exact published alias still opens the real action first.
+    assert.equal(matchingTopics(topics, 'scheduler')[0]?.matchedAction, 'Configure Scheduler');
+  }
+  const spanish = localizedGuides('es');
+  for (const query of ['condicionamiento', 'semilla', 'pasos', 'intensidad de guia', 'latentes', 'planificador']) {
+    assert.ok(matchingTopics(spanish, query).length, query);
+  }
+});
+
+test('beginner and advanced lessons name the actual controls and wiring in both languages', () => {
+  for (const language of ['en', 'es']) {
+    const topics = localizedGuides(language);
+    const lesson = (id) =>
+      topics
+        .find((t) => t.id === id)
+        .steps.flat()
+        .join(' ');
+    const first = lesson('first');
+    assert.match(first, /Media Input.*Process Image.*Resize Width.*Resize Height.*Processed Image.*Preview Image/);
+    assert.match(first, language === 'es' ? /derecha.*izquierda/ : /right.*left/);
+    const tour = language === 'es' ? 'Cómo leer un nodo' : 'How to read a node';
+    const locate = language === 'es' ? 'Mostrar en el lienzo' : 'Show on canvas';
+    for (const query of [tour, locate, 'Show on canvas']) assert.equal(matchingTopics(topics, query)[0]?.id, 'nodes');
+    const locating = topics.find((t) => t.id === 'nodes').steps.find(([, text]) => text.includes(locate));
+    assert.match(locating?.[1], language === 'es' ? /varias.*selecciona una.*conector/ : /several.*select one.*socket/);
+    assert.match(lesson('nodes'), /Encode Inputs.*Generate Image/);
+    assert.match(lesson('nodes'), /Crop.*Resize.*Create Block.*Configure Interface.*Save as new Block.*Saved Blocks/);
+    assert.match(lesson('mask'), /Edit mask.*Mask.*Alpha mask/);
+    assert.match(lesson('references'), /Control Map.*Canny Edge Detection.*Control Image/);
+    assert.match(lesson('references'), /Adapter Stack.*IP-Adapter Embeddings/);
+    assert.match(lesson('adapters'), /Adapter Stack.*Lora.*LoRA adapters.*Previous LoRAs/);
+  }
+});
+
 test('Magic Prompt and selection lead to distinct walkthroughs in both languages', () => {
   for (const language of ['en', 'es']) {
     const topics = localizedGuides(language);

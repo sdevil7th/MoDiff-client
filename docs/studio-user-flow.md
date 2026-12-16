@@ -31,6 +31,31 @@ connected catalog. The drawings illustrate the steps. Choose **Show public
 Gallery example** on supported pages to load a reviewed result. This can
 contact the configured public Gallery. Media stays paused until you press Play.
 
+### Find your way around a node
+
+Open **Your first workflow → How to read a node**, or look up **Nodes, wires
+and Blocks**. Pick a part of the example card to see what it does. Use the
+arrows beside the explanation to move through all 14 parts. In **Try a
+connection**, drag **Processed Image** to **Image or latents**. With a keyboard,
+activate the output and then the input. The line becomes solid when connected.
+**Reset** clears only this practice wire.
+
+To find a control in your own workflow, bring the card into view. Select it
+first if several cards use the same action. Open **Guide → Node reference**,
+choose that action, then select a setting, input or output. **Show on canvas**
+highlights the matching control. **Back to guide** or Escape returns to the
+same page. **Return to canvas** closes the guide so you can edit. If the
+control is hidden, check the node's **Help**, expand the card or fit the
+workflow in view. The guide leaves your wiring, values and zoom alone.
+
+Try **Compare settings** in **Your first workflow**. Watch what happens to
+the sun and the edges of the picture as you switch between **Stretch**,
+**Contain** and **Cover**. Choose **Gaussian Blur** to compare three amounts.
+The illustrations explain the controls without running a model. If a mask
+edits the wrong area, open **Troubleshooting** and choose the symptom that
+matches your result. Search for terms such as **CFG**, **latents** or
+**scheduler** to see what they change and when they matter.
+
 ### Explore a node or try a workflow
 
 1. Open **Node reference** or search for **Load Image** and press Enter.

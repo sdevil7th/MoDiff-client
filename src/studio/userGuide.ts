@@ -32,31 +32,35 @@ export const guideTopics: GuideTopic[] = [
     id: 'first',
     title: 'Your first workflow',
     summary:
-      'Resize a picture and inspect the result. All you need is a local image and a connected backend. This exercise uses no model weights.',
+      'Make a smaller copy of a photo. Each card is a node with one job. The connected cards form a workflow. You need a local picture and a connection to the MoDiff server. No model download is needed.',
     path: ['Media Input', 'Process Image', 'Preview'],
     steps: [
       [
-        'Open an empty canvas',
-        'Choose Empty workflow in Workflows. If you already have a project open, choose New first to keep it in its own tab.',
+        'Start with three cards or a blank canvas',
+        'Choose Open example to get the cards already connected in a new tab. Supply your photo and set the size before Run. To build it yourself, choose New, then Empty workflow in Workflows.',
       ],
       [
         'Add a picture',
-        'Open the Node library on the left. Search for Load Image and click Media Input. Choose a picture you own and wait for its thumbnail.',
+        'On an empty canvas, open the Node library on the left. Search for Load Image and click Media Input. Choose a picture you own and wait for its thumbnail.',
       ],
       [
-        'Resize it',
-        'Search for Resize in the Node library. Check the action below Process Image before adding it. Drag a wire from the Image output on Media Input to the image input on Process Image. Choose a smaller size.',
+        'Connect the picture',
+        'Search for Resize and add Process Image with that action. Drag from the small square beside Image at the bottom right of Media Input to Image at the bottom left of Process Image. A wire should join the two cards.',
+      ],
+      [
+        'Make it half the size',
+        'For a 1200 × 600 photo, set Resize Width to 600 and Resize Height to 300. For another size, halve both numbers to keep the same proportions.',
       ],
       [
         'See the result',
-        'Drag the resized output to blank canvas space and choose Preview Image from the compatible choices. Choose Run once. Check the picture on Preview and compare it with the source.',
+        'If you built the cards yourself, drag Processed Image to empty canvas space and choose Preview Image. Press Run once. Preview should show the same scene at the new size.',
       ],
       [
         'Keep your work',
         'Use Save to name the workflow. Reopen it from the Workflow library under My workflows. For an image file, connect the resized output to Export with Save Image and run again.',
       ],
     ],
-    tip: 'If the wire will not connect, check the socket labels. An image, an image file and a model’s encoded image can have different types.',
+    tip: 'If the wire will not connect, check the labels by the squares. For this exercise use the Image output. A file name or an image encoded for a model carries different information.',
   },
   {
     group: 'Start here',
@@ -106,7 +110,7 @@ export const guideTopics: GuideTopic[] = [
       ],
       [
         'Use Custom for explicit settings',
-        'Custom keeps the choices on each node. Inspect Model Setup for device, precision and supported offload choices. On Metal use resident weights. CPU and disk offload hooks are unavailable there. Extra disk capacity cannot increase unified memory.',
+        'Custom keeps your choices on each node. In Model Setup, offload means moving parts of a model to CPU memory or disk to free space on the GPU. This can slow a run. On Metal the model must fit in shared memory. CPU and disk offload are unavailable there.',
       ],
       [
         'Run once or repeat',
@@ -120,28 +124,62 @@ export const guideTopics: GuideTopic[] = [
     group: 'Create',
     id: 'images',
     title: 'Prompts, images and templates',
-    summary: 'Start with a connected workflow, change one setting and compare results.',
+    summary:
+      'Describe a picture, generate it and try one change. This glossary explains the settings as you use them. Each model offers different controls.',
     path: ['New', 'Workflows', 'Text to image'],
     steps: [
       [
         'Choose a starting point',
-        'Select Text to image, or choose Browse templates to see saved recipes. Search by task or model. A preview shows a previous result. Check Setup before assuming it will run on your machine.',
+        'Choose Text to image or search Browse templates by task or model. A template is a workflow someone has already set up. Its preview shows a previous result. Check Setup for what you need to run it.',
       ],
       [
         'Pick a compatible model',
-        'Use Model Setup to check the selected model and task. Keep the starting size and step count for the first run. Changing models may change the available inputs. Review the proposed changes before applying them.',
+        'Check the model and task in Model Setup. Keep the suggested size and step count for the first run. When switching models, check which inputs and wires would change before you apply.',
       ],
       [
         'Write a concrete prompt',
-        'Try “A green ceramic cup on a wooden table, window light from the left, photographed from above.” Describe the subject, composition and lighting. Add a negative prompt only where the model supports it.',
+        'A prompt describes what to make. Try “A green ceramic cup on a wooden table, window light from the left, photographed from above.” If the model supports a negative prompt, use it to name things to avoid, such as lettering.',
       ],
       [
-        'Make a controlled comparison',
-        'Keep the seed fixed and change one part of the prompt. Compare completed outputs in Gallery. Steps affect sampling time and guidance changes how strongly the model follows the prompt. The useful ranges differ between models.',
+        'Conditioning gives the model clues',
+        'Conditioning is information that guides the result. The prompt describes the cup. A compatible outline can also guide its shape. If you only need a description, start with the prompt alone.',
+      ],
+      [
+        'Seed controls the starting pattern',
+        'Seed is a number that sets the starting noise. Keep it fixed, change “green” to “blue” and compare the pictures in Gallery. Change only the seed for a fresh variation. Results can still differ across devices.',
+      ],
+      [
+        'Steps control how long the model refines the picture',
+        'During denoising the model refines a noisy starting image. Use Steps to choose how many updates to try. More steps usually take longer. Models trained for a few steps can look worse if you add more.',
+      ],
+      [
+        'Guidance and CFG',
+        'CFG (classifier-free guidance) compares a prediction using your prompt with one using empty text or a negative prompt. If the cup comes out the wrong colour, try raising CFG a little. Lower it if colours look harsh. Some models use a separate Guidance Scale.',
+      ],
+      [
+        'Strength controls how much a source may change',
+        'In Image to image, lower Strength to keep more of the photo. Raise it for a bigger change. Some editing models follow instructions directly and have no strength control.',
       ],
     ],
     tip: 'For a new look based on a source, try Image to image and describe the finished scene. For a specific instruction such as “replace the mug with a vase”, choose Image edit.',
-    terms: ['text to image', 'seed', 'guidance', 'strength', 'generate', 'starter', 'example'],
+    terms: [
+      'text to image',
+      'seed',
+      'guidance',
+      'strength',
+      'generate',
+      'starter',
+      'example',
+      'glossary',
+      'steps',
+      'sampling steps',
+      'CFG',
+      'classifier-free guidance',
+      'guidance scale',
+      'conditioning',
+      'denoising',
+      'negative prompt',
+    ],
   },
   {
     group: 'Create',
@@ -239,7 +277,8 @@ export const guideTopics: GuideTopic[] = [
     group: 'Create',
     id: 'mask',
     title: 'Select and edit part of a picture',
-    summary: 'Paint a mask, follow an object or describe it by name. Review the selection before changing pixels.',
+    summary:
+      'A mask marks where to edit. To change the colour of a canoe and keep the lake as it is, select only the canoe.',
     path: ['Media Input', 'Edit image and guides', 'Select a region'],
     steps: [
       [
@@ -256,7 +295,11 @@ export const guideTopics: GuideTopic[] = [
       ],
       [
         'Decide what may change',
-        'Choose Inspect exact mask. White marks editable areas and black protects pixels. Use Brush for corrections. In an existing inpainting workflow, choose Apply to source and connect Image to Source and Edit mask to Mask.',
+        'Choose Inspect exact mask. White marks the area to edit and black protects the rest. If the water is white, use Brush to correct the boundary.',
+      ],
+      [
+        'Use the selection in an existing workflow',
+        'Inpainting fills a selected area. Choose Apply to source. For Inpaint Image, connect Image to Source and Edit mask to Mask. The separate Alpha mask shows the original transparency. It can be entirely white on a photo.',
       ],
       [
         'Or open a new edit',
@@ -273,6 +316,9 @@ export const guideTopics: GuideTopic[] = [
       'remove object',
       'background',
       'inpaint',
+      'alpha mask',
+      'edit mask',
+      'transparency',
       'color',
       'subject',
     ],
@@ -282,19 +328,19 @@ export const guideTopics: GuideTopic[] = [
     id: 'references',
     title: 'Guides, references and outpainting',
     summary:
-      'Choose the input that tells the model what to keep. Matching a socket type alone does not establish model compatibility.',
+      'Use a control guide for the shape and position of objects. Use a reference image for their appearance. Check which kinds of guidance the model accepts in Setup.',
     steps: [
       [
-        'Follow an outline or pose',
-        'Open Edit image and guides on Media Input. Create a Structure guide, or use Control Map for an edge map. Connect it to the Control input of a compatible Image conditioning workflow. Match the guide type to the control model.',
+        'Keep the shape of the canoe',
+        'In Image conditioning, choose a model that follows outlines. In Control Map, choose Canny Edge Detection and supply the photo. Connect its Image output to Control Image. For SDXL with a Canny ControlNet, set Output Mode to RGB. A pose or depth guide needs its own compatible model.',
       ],
       [
         'Use more than one image',
-        'Choose Edit with image references. Add the main subject and reference images in the requested order. Refer to each image by position in the prompt. Check the model’s input limits before adding more.',
+        'Choose Edit with image references. If the model accepts two pictures, supply the canoe first and a fabric sample second. Try “Paint the canoe in image 1 with the pattern from image 2.” Keep the pictures in that order.',
       ],
       [
         'Guide appearance with an adapter',
-        'For a supported IP-Adapter workflow, connect the reference to the image encoder. Verify the adapter and model pair in Setup. Start with a single reference and adjust scale in small increments.',
+        'For a watercolour look, try a painting as a reference. In a compatible modular workflow, choose Adapter Stack → IP-Adapter Embeddings. Connect Loaded denoiser from Model Setup to Denoise Model so the image input appears. Add the painting and adjust the scale in small steps.',
       ],
       [
         'Extend a picture',
@@ -302,7 +348,17 @@ export const guideTopics: GuideTopic[] = [
       ],
     ],
     tip: 'A control guide suggests structure. A mask defines a region. For strict preservation, check the final composite against the source.',
-    terms: ['ControlNet', 'canny', 'edges', 'depth', 'sketch', 'pose', 'canvas expansion'],
+    terms: [
+      'ControlNet',
+      'canny',
+      'edges',
+      'depth',
+      'sketch',
+      'pose',
+      'canvas expansion',
+      'image references',
+      'control guide',
+    ],
   },
   {
     group: 'Create',
@@ -394,53 +450,106 @@ export const guideTopics: GuideTopic[] = [
     id: 'nodes',
     title: 'Nodes, wires and Blocks',
     summary:
-      'A node does one job. Wires carry values between sockets. A Block groups reusable steps behind a set of inputs and outputs.',
+      'A node is a card that does one job. Follow the wires from the source to Preview to see how a picture changes. A Block groups cards you want to use together.',
     steps: [
       [
         'Find an action',
-        'Open the Node library and search for a job such as Resize. When a stage offers several actions, use its arrow to choose one before adding it. Click to insert or drag the card to a position. Open Help on the card to check the input roles.',
+        'A stage describes the job, such as Process Image. An action says how to do it, such as Resize or Crop. In the Node library, use Show task stages to browse or search for an action. Pick it with the stage arrow, then click or drag the card onto the canvas.',
       ],
       [
         'Make a connection',
-        'Drag between an output and a matching input, or release on blank canvas to find compatible nodes. The wire supplies the effective value. Disconnect to use a saved local value where the field supports one.',
+        'The small squares along the bottom are sockets. Drag from an output on the right of one card to a matching input on the left of another. Drop on empty space to see compatible choices. Open Help on the card to check what each input needs.',
+      ],
+      [
+        'Find a setting on your canvas',
+        'Keep the card and field visible. If several cards use the same action, select one before opening the guide. In Node reference, choose that action, select a setting or socket and use Show on canvas to highlight it.',
+      ],
+      [
+        'Follow a connected setting',
+        'If you connect a number to a width setting, the wire supplies the width. Disconnect it to use the value saved on that card again. Only settings with an input socket can receive a wire.',
+      ],
+      [
+        'Find where a prompt goes',
+        'Encode Inputs turns words or pictures into numbers a model can use. In a workflow with this stage, try changing “green cup” to “blue cup” in Prompt. Keep the wires to Generate Image in place. Some models handle encoding inside the generation card.',
+      ],
+      [
+        'Turn latents into a picture',
+        'Latents represent a picture as a compact grid of numbers. A VAE converts between pixels and latents. Generate Image usually decodes the result for you. If you send latents directly to Preview, connect a compatible VAE from the same model when the input appears.',
       ],
       [
         'Inspect a group',
-        'Expand a Block to see its stages. Dragging repositions a node. Hold Ctrl on Windows or Linux, or Command on Mac, while dragging to move it into or out of a Block. Check the resulting wires and Undo if the change is unintended.',
+        'Expand a Block to see its cards. Dragging a card moves it on the canvas. To move it into or out of a Block, hold Ctrl on Windows or Linux, or Command on Mac, while dragging. Check the wires and use Undo if needed.',
       ],
       [
-        'Reuse a composition',
-        'Select related nodes and create a Block. Review its public inputs and outputs in Configure Interface. Save a reusable copy and insert it from Saved Blocks. Run Block also needs connected upstream inputs, including sources outside the Block.',
+        'Reuse a thumbnail maker',
+        'Connect two Process Image cards, Crop then Resize. Select both and choose Create Block. In Configure Interface, expose the first image input and the final image output. Choose Save as new Block. Insert it from Saved Blocks and connect another photo. Run Block still needs that outside source.',
       ],
     ],
-    tip: 'Inspect node shows parameters, interface and implementation. For specialist tools use Show task stages, search by action or browse the implementation list.',
-    terms: ['connections', 'ports', 'sockets', 'drag and drop', 'nest', 'group'],
+    tip: 'In Node reference, look up Load Image. Select Image under Outputs, then Process Image under Connect to. This lets you inspect both ends of a wire without changing your canvas. Use Inspect node on the canvas for the actual settings.',
+    terms: [
+      'connections',
+      'ports',
+      'sockets',
+      'drag and drop',
+      'nest',
+      'group',
+      'Show task stages',
+      'glossary',
+      'latent',
+      'latents',
+      'latent space',
+      'VAE',
+      'decoder',
+      'encoder',
+      'Encode Inputs',
+      'How to read a node',
+      'Try a connection',
+      'Show on canvas',
+    ],
   },
   {
     group: 'Workflow tools',
     id: 'adapters',
     title: 'Adapters and runtime settings',
-    summary: 'Use a small, repeatable test to compare changes to model behaviour and resource use.',
+    summary:
+      'An adapter adds a skill or style to a compatible model. Try one change at a time with the same picture, prompt and seed so you can see its effect.',
     steps: [
       [
         'Try one LoRA',
-        'Check the base model and adapter revision. Add the compatible adapter, choose its scale and connect it to the model route. Keep the input, prompt and seed fixed. Compare a run with and without the adapter.',
+        'A LoRA is a small add-on trained for a base model. To try a watercolour style on a compatible modular model, choose Adapter Stack → Lora. Select a matching file and connect the output to LoRA adapters on Model Setup. Compare with the original. Lower Scale if the effect dominates.',
       ],
       [
         'Combine styles',
-        'Use Adapter Stack for compatible weights. Check the order, adapter names and each scale. Inspect the active mix before changing it. Saving a workflow keeps references to the weights, so keep the files available.',
+        'To add a pencil outline, connect the first Lora output to Previous LoRAs on a second Lora card. Send the second output to Model Setup. Check both files support the same base model. Adjust one scale at a time and keep both files available after saving.',
+      ],
+      [
+        'Choose a scheduler only when needed',
+        'A scheduler sets the noise levels the model works through as it refines a picture. Keep the default unless a recipe calls for a specific one. In compatible workflows, use Runtime Settings → Configure Scheduler. Compare with the same seed and step count.',
       ],
       [
         'Check attention',
-        'Open Model Setup, Runtime settings, Attention. Start with Automatic. Check this device tests a small operation in the worker. Verify on next run checks what a real denoiser uses. Read Run details after fresh sampling.',
+        'Attention helps the model relate parts of the input to each other. In Model Setup → Runtime settings → Attention, keep the default to start. Check this device tests a small calculation. Choose Verify on next run to see which method your model actually uses in Run details.',
       ],
       [
         'Evaluate quantization',
-        'Reduced precision can lower memory use. Verify the exact checkpoint format, device and package before trying it. A dense model download alone does not install a quantized runtime. Compare image quality and measured memory after a real run.',
+        'Quantization stores model numbers using fewer bits to save memory. It can affect detail. Check the exact file format, device and required packages in Setup. Compare the pictures and measured memory after a fresh run.',
       ],
     ],
     tip: 'A result reused from cache describes its original sampling run. Compare elapsed time only for runs with matching inputs, precision and model placement.',
-    terms: ['LoRA', 'attention', 'FlashAttention', 'scheduler', 'GGUF', 'NF4', 'FP8', 'offload'],
+    terms: [
+      'LoRA',
+      'attention',
+      'FlashAttention',
+      'scheduler',
+      'GGUF',
+      'NF4',
+      'FP8',
+      'offload',
+      'glossary',
+      'schedulers',
+      'adapter stack',
+      'quantization',
+    ],
   },
   {
     group: 'Workflow tools',

@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArrowRight, Cable, SlidersHorizontal } from 'lucide-react';
+import { ArrowRight, Cable, LocateFixed, SlidersHorizontal } from 'lucide-react';
 import { useFlowStore } from '../stores/useFlowStore';
 import { useNodesStore } from '../stores/useNodeStore';
 import type { GuideAction, GuideConnection, GuideField, GuidePort } from '../studio/guideNodeDetails';
@@ -8,8 +8,76 @@ import type { GuideLanguage, GuideTopic } from '../studio/userGuide';
 import { ModiffButton, ModiffDisclosure, ModiffSelect } from '../ui';
 import { cx } from '../utils/classNames';
 import { workflowTaskLabel } from '../workflow/workflowChoices';
+import { stageDragKey, visualStageForNode } from '../studio/visualNodeCatalog';
+import { findField, type ShowField } from './useGuideHighlight';
 
 export type FieldRef = { kind: 'input' | 'output' | 'control'; key: string };
+
+function GuideLocate({
+  action,
+  kind,
+  field,
+  es,
+  show,
+}: {
+  action: GuideAction;
+  kind: FieldRef['kind'];
+  field: GuideField;
+  es: boolean;
+  show: ShowField;
+}) {
+  const catalog = useNodesStore((s) => s.visualNodeCatalog);
+  const nodes = useFlowStore((s) => s.nodes);
+  const [unavailable, setUnavailable] = useState(false);
+  const matches = nodes.filter(({ data, hidden }) => {
+    if (hidden || data.module + '.' + data.action !== action.nodeKey) return false;
+    const match = visualStageForNode(catalog, data);
+    if (!match || stageDragKey(match.stage, match.mode) !== action.modeKey) return false;
+    return Object.entries(match.mode.settings ?? {}).every(
+      ([key, value]) => (data.params[key]?.value ?? data.params[key]?.default) === value,
+    );
+  });
+  if (!matches.length) return null;
+  const selected = matches.filter((node) => node.selected);
+  const candidates = selected.length === 1 ? selected : matches;
+  if (candidates.length > 1)
+    return (
+      <p className="mt-2 text-modiff-subtle-text">
+        {es
+          ? 'Hay varios nodos con esta acción. Selecciona uno en el lienzo y vuelve a la guía.'
+          : 'Several nodes use this action. Select one on the canvas, then reopen the guide.'}
+      </p>
+    );
+  return (
+    <div className="mt-2">
+      <ModiffButton
+        size="compact"
+        icon={<LocateFixed size={15} />}
+        onClick={(event) => {
+          const found = findField(candidates[0]!.id, kind, field.key);
+          setUnavailable(!found);
+          if (found)
+            show({
+              ...found,
+              opener: event.currentTarget,
+              label: action.label + ' · ' + field.label,
+              purpose: field.purpose,
+              kind,
+            });
+        }}
+      >
+        {es ? 'Mostrar en el lienzo' : 'Show on canvas'}
+      </ModiffButton>
+      {unavailable && (
+        <p role="status" className="mt-2 text-modiff-subtle-text">
+          {es
+            ? 'Este control no está a la vista. Amplía el nodo o encuadra el flujo. En Help puedes ver qué controles admite la acción actual.'
+            : 'This control is out of view or inactive. Expand the node or fit the workflow in view. Open Help on the node to check which controls are available.'}
+        </p>
+      )}
+    </div>
+  );
+}
 
 function ModelHint({ action, es }: { action: GuideAction; es: boolean }) {
   const descriptors = useNodesStore((s) => s.workflowModelDescriptors);
@@ -57,16 +125,19 @@ type FieldChoice = FieldRef & { field: GuideField; examples?: GuideConnection[] 
 
 function Inspection({
   action,
-  initial,
+  show,
+  picked,
+  onPick,
   es,
   follow,
 }: {
   action: GuideAction;
-  initial?: FieldRef;
+  show: ShowField;
+  picked?: FieldRef;
+  onPick: (field: FieldRef) => void;
   es: boolean;
   follow: (peer: GuideConnection, kind: FieldRef['kind'], from: FieldRef) => void;
 }) {
-  const [picked, setPicked] = useState<FieldRef | undefined>(initial);
   const description = useRef<HTMLDivElement>(null);
   const controls: FieldChoice[] = action.controls.map((field) => ({ field, kind: 'control', key: field.key }));
   const sockets = (ports: GuidePort[], kind: 'input' | 'output'): FieldChoice[] =>
@@ -99,7 +170,7 @@ function Inspection({
           kind === 'output' && 'flex-row-reverse text-right',
         )}
         onClick={() => {
-          setPicked({ kind, key });
+          onPick({ kind, key });
           requestAnimationFrame(() => description.current?.scrollIntoView({ block: 'nearest' }));
         }}
       >
@@ -188,6 +259,7 @@ function Inspection({
                 : 'Set this value on the canvas node. Open Help there to see the options for the current operation.')}
           </p>
         </div>
+        <GuideLocate key={kind + ':' + field.key} action={action} field={field} kind={kind} es={es} show={show} />
         {examples?.length ? (
           <div className="mt-3">
             <p className="mb-1 flex items-center gap-1.5 font-semibold">
@@ -239,19 +311,21 @@ function Inspection({
 
 export default function GuideNodeCard({
   actions,
+  show,
   action,
   topic,
   language,
-  initial,
+  picked,
   onSelect,
   follow,
 }: {
   actions: GuideAction[];
+  show: ShowField;
   action: GuideAction;
   topic: GuideTopic;
   language: GuideLanguage;
-  initial?: FieldRef;
-  onSelect: (label: string) => void;
+  picked?: FieldRef;
+  onSelect: (label: string, field?: FieldRef) => void;
   follow: (peer: GuideConnection, kind: FieldRef['kind'], from: FieldRef) => void;
 }) {
   const es = language === 'es';
@@ -269,7 +343,7 @@ export default function GuideNodeCard({
             className="min-w-0 flex-1 basis-44"
             layer="popover"
             value={action.label}
-            onValueChange={onSelect}
+            onValueChange={(next) => onSelect(next)}
             options={actions.map((a) => ({ value: a.label, label: a.label }))}
           />
         </div>
@@ -287,7 +361,15 @@ export default function GuideNodeCard({
           ? 'Selecciona un ajuste o un conector para ver su función.'
           : 'Choose a setting or socket to see what it does.'}
       </p>
-      <Inspection key={action.modeKey} action={action} es={es} initial={initial} follow={follow} />
+      <Inspection
+        key={action.modeKey}
+        action={action}
+        es={es}
+        picked={picked}
+        onPick={(field) => onSelect(action.label, field)}
+        follow={follow}
+        show={show}
+      />
       {action.modelBound && <ModelHint es={es} action={action} />}
     </>
   );
