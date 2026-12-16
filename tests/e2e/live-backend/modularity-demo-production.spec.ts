@@ -58,15 +58,13 @@ test('deployed modularity workflow retains values through custom reload, refresh
   }
   if (!baseline) {
     await page.getByTestId('left-tab-nodes').click();
-    await page.getByRole('button', { name: 'Custom nodes', exact: true }).click();
+    await page.getByRole('button', { name: 'Add custom node', exact: true }).click();
     const dialog = page.getByTestId('custom-extensions-dialog');
-    const card = dialog.getByText(moduleName!, { exact: true }).locator('..').locator('..');
-    await card.getByRole('button', { name: 'Review reload', exact: true }).click();
-    const review = dialog.getByRole('region', { name: 'Extension review' });
-    await expect(review.getByRole('checkbox')).not.toBeChecked();
-    await review.getByRole('checkbox').check();
+    await dialog.getByRole('button', { name: 'Manage', exact: true }).click();
+    await dialog.getByLabel('Find a custom node').fill(moduleName!);
+    await dialog.getByRole('button').filter({ hasText: moduleName! }).click();
     const enabled = page.waitForResponse((response) => response.url().endsWith(`/custom_modules/${moduleName}/enable`));
-    await review.getByRole('button', { name: 'Enable and reload code', exact: true }).click();
+    await dialog.getByRole('button', { name: /^(?:Load|Reload)$/u }).click();
     const approval = await (await enabled).json();
     expect(approval.error).toBeFalsy();
     await writeFile(resolve(output, 'code-approval.json'), JSON.stringify(approval, null, 2));

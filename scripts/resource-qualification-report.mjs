@@ -7,6 +7,18 @@ import { exactCurrentResourceRouteFromManifest, loadCurrentResourceRouteManifest
 import { classifyResourceRecipeReleaseLanes } from './release-qualification-policy.mjs';
 import { resourceRecipeHash, validateResourceQualificationEvidence } from './resource-qualification.mjs';
 import { retainedRouteResourceProofs, validateRouteResourceWorkloadReceipt } from './route-resource-qualification.mjs';
+import { readResourceWorkloadBaseline } from './retained-resource-baseline.mjs';
+import { readRetainedImageFamilyEvidence } from './retained-image-resource-coverage.mjs';
+import { readRetainedDirectResourceCoverage } from './retained-direct-resource-coverage.mjs';
+import { readRetainedLoaderResourceCoverage } from './retained-loader-resource-coverage.mjs';
+import { readUpscalerResourceObservations } from './upscaler-resource-observations.mjs';
+import { readNativeVideoResourceObservations } from './native-video-resource-observations.mjs';
+import { readLayerResourceComparisons } from './native-layer-resource-observations.mjs';
+import { readNativeMusicResourceObservations } from './native-music-resource-observations.mjs';
+import { readNativeNf4ResourceObservations } from './native-nf4-resource-observations.mjs';
+import { readNativeFirstLastResourceObservations } from './native-flf-resource-observations.mjs';
+import { readPrivateImageResourceBenchmarks } from './private-image-resource-benchmark.mjs';
+import { readRetainedSpeechFamilyEvidence } from './retained-speech-resource-coverage.mjs';
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const CLIENT_ROOT = resolve(SCRIPT_DIR, '..');
@@ -54,7 +66,7 @@ function sha256File(path) {
 }
 
 function recipeKey(value) {
-  return [value.modelType, value.dtype, value.offloadMode, value.quantizationMode].join('|');
+  return [value.resourceFamily ?? value.modelType, value.dtype, value.offloadMode, value.quantizationMode].join('|');
 }
 
 function validMeasurement(entry) {
@@ -132,6 +144,9 @@ if (existsSync(RECEIPT_REGISTRY_PATH)) {
   for (const receipt of registry.receipts ?? []) {
     const contractTemplate = contractTemplateById.get(receipt.templateId);
     if (!contractTemplate || receipt.templateSchemaHash !== contractTemplate.schemaHash) continue;
+    if ((receipt.resourceFamily ?? receipt.modelType) !== contractTemplate.modelType) {
+      throw new Error(`Resource qualification receipt names another catalog family: ${receipt.templateId}.`);
+    }
     const requirement = requiredByKey.get(recipeKey(receipt));
     if (!requirement?.templates.includes(receipt.templateId)) continue;
     const proofPath = resolve(BACKEND_ROOT, String(receipt.proofPath ?? ''));
@@ -141,18 +156,21 @@ if (existsSync(RECEIPT_REGISTRY_PATH)) {
     if (sha256File(proofPath) !== receipt.proofSha256) {
       throw new Error(`Resource qualification proof hash mismatch: ${String(receipt.proofPath)}`);
     }
-    const baselinePath = resolve(BACKEND_ROOT, String(contractTemplate.lastSuccessfulRealRun?.provenancePath ?? ''));
-    if (!existsSync(baselinePath)) {
-      throw new Error(`Locked-template baseline proof is missing for ${receipt.templateId}.`);
-    }
     const proof = readJson(proofPath);
+    const baseline = await readResourceWorkloadBaseline({
+      clientRoot: CLIENT_ROOT,
+      backendRoot: BACKEND_ROOT,
+      template: contractTemplate,
+      referenceSha256: proof.resourceReferenceSha256,
+      originalRun: { taskId: proof.taskId, proofSha256: receipt.proofSha256 },
+    });
     const validated = validateResourceQualificationEvidence({
       provenance: proof,
-      baseline: readJson(baselinePath),
+      baseline,
       contractTemplate,
     });
     if (
-      recipeKey(validated.recipe) !== recipeKey(receipt) ||
+      recipeKey({ ...validated.recipe, resourceFamily: contractTemplate.modelType }) !== recipeKey(receipt) ||
       validated.workloadHash !== receipt.workloadHash ||
       validated.baselineWorkloadHash !== receipt.baselineWorkloadHash ||
       validated.modelRevision !== receipt.modelRevision ||
@@ -212,6 +230,36 @@ if (existsSync(RECEIPT_REGISTRY_PATH)) {
         routeBindingHash: validated.routeBindingHash,
         modelSetHash: validated.modelSetHash,
       });
+    }
+  }
+}
+
+const canonicalRegistry = join(BACKEND_ROOT, 'data/qualification/release/canonical-workflow-run-receipts.v1.json');
+if (existsSync(canonicalRegistry)) {
+  const inputs = {
+    templates: contract.templates,
+    registry: readJson(canonicalRegistry),
+    backendRoot: BACKEND_ROOT,
+    clientRoot: CLIENT_ROOT,
+  };
+  for (const readEvidence of [
+    readRetainedImageFamilyEvidence,
+    readRetainedDirectResourceCoverage,
+    readRetainedLoaderResourceCoverage,
+    readRetainedSpeechFamilyEvidence,
+    readUpscalerResourceObservations,
+    readNativeVideoResourceObservations,
+    readNativeMusicResourceObservations,
+    readNativeNf4ResourceObservations,
+    readLayerResourceComparisons,
+    readNativeFirstLastResourceObservations,
+    readPrivateImageResourceBenchmarks,
+  ]) {
+    for (const { recipe, evidence } of await readEvidence(inputs)) {
+      const key = recipeKey(recipe);
+      if (requiredByKey.get(key)?.templates.includes(evidence.templateId) && !evidenceByKey.has(key)) {
+        evidenceByKey.set(key, evidence);
+      }
     }
   }
 }

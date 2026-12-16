@@ -360,19 +360,15 @@ if [[ "${#listeners[@]}" -eq 0 ]]; then
 fi
 
 targets=()
-skipped=()
+# System Bash 3.2 on macOS treats an empty array expansion as unbound
+# under nounset. Report non-matches inline, including on an all-owned stop.
 for line in "${listeners[@]}"; do
   IFS=$'\t' read -r port pid name cmdline cwd <<<"$line"
   if is_modiff_dev_process "$port" "$pid" "$name" "$cmdline" "$cwd"; then
     targets+=("$line")
   else
-    skipped+=("$line")
+    echo "Skipping PID $pid on port $port; command line did not look like a MoDiff dev server. Use --stop-any-listener to stop it anyway."
   fi
-done
-
-for line in "${skipped[@]}"; do
-  IFS=$'\t' read -r port pid name cmdline cwd <<<"$line"
-  echo "Skipping PID $pid on port $port; command line did not look like a MoDiff dev server. Use --stop-any-listener to stop it anyway."
 done
 
 if [[ "${#targets[@]}" -eq 0 ]]; then
@@ -411,7 +407,7 @@ done
 stopped_pids=()
 for line in "${ordered_targets[@]}"; do
   IFS=$'\t' read -r port pid name cmdline cwd <<<"$line"
-  if [[ " ${stopped_pids[*]} " == *" $pid "* ]]; then
+  if (( ${#stopped_pids[@]} )) && [[ " ${stopped_pids[*]} " == *" $pid "* ]]; then
     continue
   fi
   stopped_pids+=("$pid")
@@ -420,16 +416,12 @@ done
 
 sleep 0.5
 remaining=()
-current_listeners=()
 while IFS= read -r line; do
-  current_listeners+=("$line")
-done < <(scan_listeners)
-for line in "${current_listeners[@]}"; do
   IFS=$'\t' read -r port pid name cmdline cwd <<<"$line"
   if is_modiff_dev_process "$port" "$pid" "$name" "$cmdline" "$cwd"; then
     remaining+=("$line")
   fi
-done
+done < <(scan_listeners)
 
 if [[ "${#remaining[@]}" -gt 0 ]]; then
   for line in "${remaining[@]}"; do

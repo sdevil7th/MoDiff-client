@@ -45,6 +45,11 @@ test('production cache busting gives static and dynamic imports the same module 
   assert.ok(code.includes('"https://example.com/state.js"'));
 });
 
+test('Playwright visibility checks do not generate Tailwind rules in the shipped shell', () => {
+  const css = readFileSync(new URL('../dist/assets/index.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(css, /:is\(data-node-layout-pending\)/);
+});
+
 test('the built shell has one versioned URL per emitted JavaScript and CSS module', () => {
   const directory = new URL('../dist/assets/', import.meta.url);
   const files = readdirSync(directory).filter((name) => /\.(?:js|css)$/.test(name));
@@ -66,4 +71,14 @@ test('the built shell has one versioned URL per emitted JavaScript and CSS modul
   }
   assert.ok(references > 10, 'Inspect actual cross-chunk references, not an empty fixture.');
   assert.equal(versions.size, 1, 'All static, dynamic and preload references must share one shell identity.');
+});
+
+test('the production bundle retains the H3 editorial card independently of private generated examples', () => {
+  const name = 'assets/minimax-h3-old-town.card-poster.png';
+  const expected = readFileSync(new URL(`../public/${name}`, import.meta.url));
+  const emitted = readFileSync(new URL(`../dist/${name}`, import.meta.url));
+  assert.deepEqual(emitted, expected);
+  assert.equal(emitted.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+  assert.equal(emitted.readUInt32BE(16), 1536);
+  assert.equal(emitted.readUInt32BE(20), 864);
 });

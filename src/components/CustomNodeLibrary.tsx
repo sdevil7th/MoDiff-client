@@ -2,8 +2,8 @@ import { useEffect, useState } from 'react';
 import { Boxes, ChevronDown } from 'lucide-react';
 import { useNodesStore } from '../stores/useNodeStore';
 import { ModiffButton, TreeButtonRow, TreeChildrenPanel } from '../ui';
+import { customMatches } from '../studio/customReadiness';
 import { cx } from '../utils/classNames';
-
 /** Discovery reads files only; loading remains an explicit management action. */
 export default function CustomNodeLibrary({
   search,
@@ -12,7 +12,7 @@ export default function CustomNodeLibrary({
 }: {
   search: string;
   insert: (key: string) => void;
-  manage: () => void;
+  manage: (name?: string) => void;
 }) {
   const modules = useNodesStore((state) => state.customModules);
   const registry = useNodesStore((state) => state.nodesRegistry);
@@ -40,12 +40,15 @@ export default function CustomNodeLibrary({
   }, [fetchModules]);
   const needle = search.trim().toLowerCase();
   const open = expanded || Boolean(needle);
-  const entries = Object.entries(registry).filter(
-    ([key, node]) =>
-      key.startsWith('custom.') &&
-      modules.some((item) => item.enabled && key.startsWith(item.moduleKey + '.')) &&
-      (!needle || `${node.label} ${key}`.toLowerCase().includes(needle)),
-  );
+  const entries = customMatches(registry, modules, search);
+  const categories = new Map<string, typeof entries>();
+  const counts = new Map<string, number>();
+  for (const entry of entries) {
+    counts.set(entry.label, (counts.get(entry.label) ?? 0) + 1);
+    const group = categories.get(entry.category);
+    if (group) group.push(entry);
+    else categories.set(entry.category, [entry]);
+  }
   return (
     <section data-testid="node-group-custom-nodes" className="mb-2 rounded-modiff-compact border border-modiff-border">
       <TreeButtonRow
@@ -65,19 +68,31 @@ export default function CustomNodeLibrary({
       </TreeButtonRow>
       {open ? (
         <TreeChildrenPanel level={1}>
-          {entries.map(([key, node]) => (
-            <TreeButtonRow
-              key={key}
-              draggable
-              level={1}
-              onClick={() => insert(key)}
-              onDragStart={(event) => {
-                event.dataTransfer.setData('text/plain', key);
-                event.dataTransfer.effectAllowed = 'move';
-              }}
-            >
-              <span className="min-w-0 break-words">{node.label || node.action}</span>
-            </TreeButtonRow>
+          {[...categories].map(([category, nodes]) => (
+            <div key={category} role="group" aria-label={category} className="flex min-w-0 flex-col gap-1">
+              <p className="break-words px-2 text-xs font-medium text-modiff-subtle-text">{category}</p>
+              <TreeChildrenPanel level={2}>
+                {nodes.map(({ key, label }) => (
+                  <TreeButtonRow
+                    key={key}
+                    draggable
+                    level={2}
+                    onClick={() => insert(key)}
+                    onDragStart={(event) => {
+                      event.dataTransfer.setData('text/plain', key);
+                      event.dataTransfer.effectAllowed = 'move';
+                    }}
+                  >
+                    <span className="min-w-0 break-words">
+                      {label}
+                      {(counts.get(label) ?? 0) > 1 && (
+                        <span className="block break-all text-xs text-modiff-subtle-text">{key.slice(7)}</span>
+                      )}
+                    </span>
+                  </TreeButtonRow>
+                ))}
+              </TreeChildrenPanel>
+            </div>
           ))}
           {modules
             .filter((item) => !item.enabled && (!needle || item.name.toLowerCase().includes(needle)))
@@ -85,7 +100,7 @@ export default function CustomNodeLibrary({
               <TreeButtonRow
                 key={item.name}
                 level={1}
-                onClick={manage}
+                onClick={() => manage(item.name)}
                 title={item.diagnostic ?? 'Load this source in Manage nodes'}
               >
                 <span className="min-w-0 flex-1 truncate">{item.name}</span>
@@ -104,7 +119,7 @@ export default function CustomNodeLibrary({
               {error}
             </p>
           ) : null}
-          <ModiffButton fullWidth tone="ghost" onClick={manage}>
+          <ModiffButton fullWidth tone="ghost" onClick={() => manage()}>
             Manage nodes
           </ModiffButton>
         </TreeChildrenPanel>

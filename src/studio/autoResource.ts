@@ -4,6 +4,7 @@ import { deepEqual } from '../utils/deepEqual';
 import { formatRequestError, requestJson } from '../utils/requestJson';
 import { normalizeStudioDeviceOffloadPlan, studioOffloadPlanConflict } from './deviceOffload';
 import { AUTO_RESOURCE_LOADER_TARGETS, AUTO_RESOURCE_TARGET_KEYS } from './resourcePlanner';
+import { hasNonNativeStudioWeightFormat, WEIGHT_FORMAT_AUTO_UNAVAILABLE } from './weightFormat';
 import type { OptionalRuntimeRequirement } from './optionalRuntimes';
 import type { StudioFormState, StudioOffloadMode, StudioResourcePreference } from './types';
 
@@ -184,7 +185,7 @@ export type StudioCompatibilityAssessment = {
     candidateId?: string | null;
     command?: string | null;
   } | null;
-  source: 'backend_auto_planner';
+  source: 'backend_auto_planner' | 'client_contract_guard';
 };
 
 export type StudioAutoResourcePlan = {
@@ -310,34 +311,33 @@ function runtimeBound(seconds: number, direction: 'down' | 'up') {
 
 export function localRuntimeEstimate(plan: StudioAutoResourcePlan | null | undefined): LocalRuntimeEstimate | null {
   if (!plan || plan.error) return null;
-  const candidates = [plan.selectedCandidate, ...(plan.candidates ?? [])].filter(
-    (candidate, index, values): candidate is StudioAutoResourceCandidate =>
-      Boolean(candidate) && values.findIndex((value) => value?.id === candidate?.id) === index,
-  );
-  const candidate = candidates.find((item) => {
-    const history = item.successHistory;
-    const lastMeasurement = isRecord(history?.lastMeasurement) ? history.lastMeasurement : null;
-    return positiveNumber(lastMeasurement?.elapsedSeconds) !== null;
-  });
+  // The runner may select a different precision, device or offload route
+  // than the fastest measured alternative in the list.
+  const candidate = plan.selectedCandidate;
   if (!candidate?.successHistory) return null;
   const history = candidate.successHistory;
+  if (history.timingStable === false) return null;
+  const median = positiveNumber(history.medianElapsedSeconds);
+  // Earlier servers only provide the best and last observations.
   const lastMeasurement = isRecord(history.lastMeasurement) ? history.lastMeasurement : null;
-  const last = positiveNumber(lastMeasurement?.elapsedSeconds);
+  const last = median ?? positiveNumber(lastMeasurement?.elapsedSeconds);
   if (last === null) return null;
-  const best = positiveNumber(history.bestElapsedSeconds) ?? last;
+  const best = median ?? positiveNumber(history.bestElapsedSeconds) ?? last;
   const minimumObserved = Math.min(best, last);
   const maximumObserved = Math.max(best, last);
   // A cold/warm or runtime-recipe spread larger than this is not a useful
   // prediction. Hide it until matching local measurements become stable.
   if (maximumObserved / minimumObserved > 4) return null;
-  const sampleCount = Math.max(1, Math.floor(positiveNumber(history.successCount) ?? 1));
+  const count =
+    median && Array.isArray(history.recentElapsedSeconds) ? history.recentElapsedSeconds.length : history.successCount;
+  const sampleCount = Math.max(1, Math.floor(positiveNumber(count) ?? 1));
   const lower = runtimeBound(minimumObserved * 0.5, 'down');
   const upper = runtimeBound(maximumObserved * 2, 'up');
   return {
     label: `~${lower}–${upper} locally`,
     observedSeconds: last,
     sampleCount,
-    title: `Estimated from ${sampleCount} matching successful local run${sampleCount === 1 ? '' : 's'} on this hardware and runtime.`,
+    title: `${median ? 'Median' : 'Estimated'} from ${sampleCount} matching successful local run${sampleCount === 1 ? '' : 's'} on this hardware and runtime.`,
   };
 }
 
@@ -423,6 +423,7 @@ async function postAutoResourcePlan(body: Record<string, unknown>, signal?: Abor
 }
 
 export function fetchAutoResourcePlan(form: StudioFormState, signal?: AbortSignal) {
+  if (hasNonNativeStudioWeightFormat(form)) return Promise.reject(new Error(WEIGHT_FORMAT_AUTO_UNAVAILABLE));
   return postAutoResourcePlan({ form }, signal);
 }
 
@@ -451,6 +452,7 @@ export function autoPlanKeyForForm(
     | 'device'
     | 'dtype'
     | 'quantizationMode'
+    | 'weightFormat'
     | 'offloadMode'
     | 'autoOffload'
     | 'width'
@@ -470,10 +472,15 @@ export function autoPlanKeyForForm(
     form.autoOffload ? 'offload' : 'no-offload',
     form.width,
     form.height,
+    ...(hasNonNativeStudioWeightFormat(form)
+      ? ['weight-format=' + (form.weightFormat === null ? 'blocked' : form.weightFormat)]
+      : []),
   ].join(':');
 }
 
 export function fetchAutoResourcePlans(forms: StudioFormState[], keys: string[] = [], signal?: AbortSignal) {
+  if (forms.some((form) => hasNonNativeStudioWeightFormat(form)))
+    return Promise.reject(new Error(WEIGHT_FORMAT_AUTO_UNAVAILABLE));
   return requestJson(`${config.serverAddress}/auto_resource/plans`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -486,7 +493,7 @@ export function fetchAutoResourcePlans(forms: StudioFormState[], keys: string[] 
 
 export function autoCandidateSupportsExecutionDevice(
   candidate: StudioAutoResourceCandidate | null | undefined,
-  form: Pick<StudioFormState, 'device' | 'autoOffload' | 'offloadMode'>,
+  form: Pick<StudioFormState, 'device' | 'autoOffload' | 'offloadMode' | 'weightFormat'>,
 ) {
   if (!candidate) return false;
   const offloadMode = formPatchForAutoCandidate(candidate).offloadMode ?? form.offloadMode;
@@ -499,8 +506,9 @@ export function autoCandidateSupportsExecutionDevice(
 
 export function selectedAutoCandidate(
   plan: StudioAutoResourcePlan | null | undefined,
-  form?: Pick<StudioFormState, 'device' | 'autoOffload' | 'offloadMode'>,
+  form?: Pick<StudioFormState, 'device' | 'autoOffload' | 'offloadMode' | 'weightFormat'>,
 ) {
+  if (form && hasNonNativeStudioWeightFormat(form)) return null;
   const selected = plan?.selectedCandidate;
   if (isSchemaV2(plan)) {
     if (!selected?.id || !Array.isArray(plan.candidates)) return null;
@@ -578,7 +586,7 @@ export function autoResourcePlanTargetMatches(
 
 export function autoPlanIsReady(
   plan: StudioAutoResourcePlan | null | undefined,
-  form?: Pick<StudioFormState, 'device' | 'autoOffload' | 'offloadMode'>,
+  form?: Pick<StudioFormState, 'device' | 'autoOffload' | 'offloadMode' | 'weightFormat'>,
 ) {
   if (isSchemaV2(plan) && plan.compatibility?.state !== 'ready') return false;
   const selected = selectedAutoCandidate(plan, form);
@@ -606,9 +614,19 @@ export function autoPlanIsReady(
 export function modelInstallIsReady(
   installedRunnable: boolean,
   plan: StudioAutoResourcePlan | null | undefined,
-  form?: Pick<StudioFormState, 'device' | 'autoOffload' | 'offloadMode'>,
+  form?: Pick<StudioFormState, 'device' | 'autoOffload' | 'offloadMode' | 'weightFormat'>,
 ) {
   return installedRunnable || autoPlanIsReady(plan, form);
+}
+
+export function modelInstallReadyReason(
+  installedRunnable: boolean,
+  installedReason: string,
+  plan: StudioAutoResourcePlan | null | undefined,
+  form?: Pick<StudioFormState, 'device' | 'autoOffload' | 'offloadMode' | 'weightFormat'>,
+) {
+  if (installedRunnable) return installedReason;
+  return autoPlanIsReady(plan, form) ? 'Required model artifacts are complete and available for this workflow.' : null;
 }
 
 function candidateRepo(candidate: StudioAutoResourceCandidate | null | undefined) {
@@ -623,7 +641,11 @@ function candidateRepo(candidate: StudioAutoResourceCandidate | null | undefined
 }
 
 export function selectedHubRepo(node: FlowGraphNode) {
-  const raw = (node.data.params.reviewed_variant ?? node.data.params.model_id ?? node.data.params.repo_id)?.value;
+  const variant = node.data.params.reviewed_variant?.value;
+  const raw =
+    typeof variant === 'string' && variant.trim()
+      ? variant
+      : (node.data.params.model_id ?? node.data.params.repo_id)?.value;
   if (typeof raw === 'string') return raw.trim();
   return raw &&
     typeof raw === 'object' &&
@@ -671,8 +693,9 @@ function candidateHasResourceBlock(candidate: StudioAutoResourceCandidate) {
 
 export function autoResourceInstallTarget(
   plan: StudioAutoResourcePlan | null | undefined,
-  form?: Pick<StudioFormState, 'device' | 'autoOffload' | 'offloadMode'>,
+  form?: Pick<StudioFormState, 'device' | 'autoOffload' | 'offloadMode' | 'weightFormat'>,
 ): StudioAutoResourceInstallTarget | null {
+  if (form && hasNonNativeStudioWeightFormat(form)) return null;
   if (!plan || autoPlanIsReady(plan, form)) return null;
   if (plan.selectedInstallTarget?.repo) return plan.selectedInstallTarget;
   const candidates = [...(plan.candidates ?? [])].sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999));
@@ -709,8 +732,9 @@ export function autoResourceInstallTarget(
 
 export function autoResourceHealthBadge(
   plan: StudioAutoResourcePlan | null | undefined,
-  form?: Pick<StudioFormState, 'device' | 'autoOffload' | 'offloadMode'>,
+  form?: Pick<StudioFormState, 'device' | 'autoOffload' | 'offloadMode' | 'weightFormat'>,
 ): StudioAutoResourceHealthBadge {
+  if (form && hasNonNativeStudioWeightFormat(form)) return 'Expert only';
   if (!plan) return 'Needs setup';
   if (plan.healthBadge) return plan.healthBadge;
   const selected = selectedAutoCandidate(plan, form);
@@ -723,8 +747,20 @@ export function autoResourceHealthBadge(
 
 export function autoResourceCompatibility(
   plan: StudioAutoResourcePlan | null | undefined,
-  form?: Pick<StudioFormState, 'device' | 'autoOffload' | 'offloadMode'>,
+  form?: Pick<StudioFormState, 'device' | 'autoOffload' | 'offloadMode' | 'weightFormat'>,
 ): StudioCompatibilityAssessment {
+  if (form && hasNonNativeStudioWeightFormat(form)) {
+    return {
+      state: 'expert_only',
+      severity: 'info',
+      code: 'weight_format_auto_contract_unavailable',
+      summary: 'Expert required',
+      detail: WEIGHT_FORMAT_AUTO_UNAVAILABLE,
+      action: null,
+      // A local refusal is never a backend hardware or execution receipt.
+      source: 'client_contract_guard',
+    };
+  }
   if (!plan) {
     return {
       state: 'checking',
@@ -804,6 +840,7 @@ export function formPatchForAutoCandidate(
   pinnedFormKeys?: ReadonlySet<keyof StudioFormState>,
 ): Partial<StudioFormState> {
   if (!candidate) return {};
+  if (currentForm && hasNonNativeStudioWeightFormat(currentForm)) throw new Error(WEIGHT_FORMAT_AUTO_UNAVAILABLE);
   const patch: Partial<StudioFormState> = {
     resourceMode: 'auto',
   };

@@ -6,8 +6,10 @@ import type { TemplateBrowserCategoryId } from '../studio/templateBrowser';
 import type { FocusedModelManagerTarget, WorkspacePanelTab } from '../studio/types';
 import type { ImageArtifact } from '../utils/imageArtifacts';
 import { migrateLocalStorageKey } from '../utils/persistMigration';
+import { createResilientCheckpointStorage } from '../utils/checkpointStorage';
 import type { MediaKind } from '../studio/mediaCapabilities';
 import { unifiedWorkspaceSettings } from '../studio/workspaceMode';
+import type { RunRecoveryFocusRequest } from '../studio/runRecovery';
 
 const LEFT_PANEL_WIDTH_MIN = 240;
 const RIGHT_PANEL_WIDTH_MIN = 320;
@@ -40,6 +42,7 @@ interface SettingsState {
   userBlockGrouping: 'source' | 'workflow';
 
   edgeType: 'default' | 'smoothstep';
+  guideLanguage: 'en' | 'es' | null;
   studioSectionOpen: Record<string, boolean>;
   modelTermsAcknowledgements: Record<string, number>;
 }
@@ -89,6 +92,10 @@ export type MediaExportOpener = {
 } | null;
 
 export type WorkflowFocusRequest = {
+  viewportOnly?: boolean;
+  companionId?: string;
+  templateSource?: boolean;
+  stageEditor?: 'enter' | 'leave';
   workflowTabId: string;
   nodeId: string | null;
   requestId: number;
@@ -97,6 +104,9 @@ export type WorkflowFocusRequest = {
 
 // values not saved to localStorage. TODO: make this a separate store?
 interface SettingsStateVolatile {
+  activeDrawer: 'left' | 'right' | null;
+  commandPaletteOpen: boolean;
+  userGuideOpen: boolean;
   fileBrowserOpener: fileBrowserParams | null;
   //modelManagerOpener: { nodeId: string, fieldKey: string, fileTypes: string[], path: string } | null;
   modelManagerOpener: { nodeId: string | null; fieldKey: string | null; focus?: FocusedModelManagerTarget } | null;
@@ -113,6 +123,7 @@ interface SettingsStateVolatile {
   mediaViewerOpener: MediaViewerOpener;
   mediaExportOpener: MediaExportOpener;
   workflowFocusRequest: WorkflowFocusRequest;
+  runRecoveryFocusRequest: RunRecoveryFocusRequest | null;
   runActivityPendingTaskId: string | null;
   workflowLibraryView: 'start' | 'examples' | 'saved' | 'drafts';
   templateBrowserOpen: boolean;
@@ -122,6 +133,8 @@ interface SettingsStateVolatile {
 }
 
 interface SettingsActions {
+  setCommandPaletteOpen: (open: boolean) => void;
+  setUserGuideOpen: (open: boolean) => void;
   setWorkflowLibraryView: (view: SettingsStateVolatile['workflowLibraryView']) => void;
   setLeftPanelOpen: (open: boolean) => void;
   setLeftPanelWidth: (width: number) => void;
@@ -137,6 +150,7 @@ interface SettingsActions {
   setUserBlockGrouping: (by: 'source' | 'workflow') => void;
 
   setEdgeType: (type: 'default' | 'smoothstep') => void;
+  setGuideLanguage: (language: 'en' | 'es') => void;
   setStudioSectionOpen: (section: string, open: boolean) => void;
   acknowledgeModelTerms: (key: string) => void;
 
@@ -160,6 +174,7 @@ interface SettingsActions {
   setMediaViewerOpener: (opener: MediaViewerOpener) => void;
   setMediaExportOpener: (opener: MediaExportOpener) => void;
   setWorkflowFocusRequest: (request: WorkflowFocusRequest) => void;
+  setRunRecoveryFocusRequest: (request: RunRecoveryFocusRequest | null) => void;
   setRunActivityPendingTaskId: (taskId: string | null) => void;
   setTemplateBrowserOpen: (open: boolean) => void;
   openTemplateBrowser: (category?: TemplateBrowserCategoryId | null) => void;
@@ -181,11 +196,15 @@ const defaultState: SettingsState = {
   nodeGroupBy: 'module',
   userBlockGrouping: 'source',
   edgeType: 'default',
+  guideLanguage: null,
   studioSectionOpen: {},
   modelTermsAcknowledgements: {},
 };
 
 const defaultVolatileState: SettingsStateVolatile = {
+  activeDrawer: null,
+  commandPaletteOpen: false,
+  userGuideOpen: false,
   fileBrowserOpener: null,
   modelManagerOpener: null,
   alertOpener: null,
@@ -194,6 +213,7 @@ const defaultVolatileState: SettingsStateVolatile = {
   mediaViewerOpener: null,
   mediaExportOpener: null,
   workflowFocusRequest: null,
+  runRecoveryFocusRequest: null,
   runActivityPendingTaskId: null,
   workflowLibraryView: 'start',
   templateBrowserOpen: false,
@@ -205,6 +225,16 @@ const defaultVolatileState: SettingsStateVolatile = {
 const SETTINGS_STORAGE_KEY = 'modiff.settings';
 migrateLocalStorageKey('settings', SETTINGS_STORAGE_KEY);
 
+export function isToolbarDialogOpen(state: SettingsStateVolatile) {
+  return Boolean(
+    state.settingsOpener ||
+    state.modelManagerOpener ||
+    state.templateBrowserOpen ||
+    state.galleryLibraryOpen ||
+    state.userGuideOpen,
+  );
+}
+
 export const useSettingsStore = create<SettingsState & SettingsStateVolatile & SettingsActions>()(
   persist(
     (set, get) => ({
@@ -213,10 +243,20 @@ export const useSettingsStore = create<SettingsState & SettingsStateVolatile & S
 
       // Actions
       setWorkflowLibraryView: (view) => set({ workflowLibraryView: view }),
-      setLeftPanelOpen: (open: boolean) => set({ isLeftPanelOpen: open }),
+      setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
+      setUserGuideOpen: (open) => set({ userGuideOpen: open }),
+      setLeftPanelOpen: (open: boolean) =>
+        set((state) => ({
+          isLeftPanelOpen: open,
+          activeDrawer: open ? 'left' : state.activeDrawer === 'left' ? null : state.activeDrawer,
+        })),
       setLeftPanelWidth: (width: number) => set({ leftPanelWidth: Math.max(LEFT_PANEL_WIDTH_MIN, width) }),
       setLeftPanelTabIndex: (index: number) => set({ leftPanelTabIndex: index }),
-      setRightPanelOpen: (open: boolean) => set({ isRightPanelOpen: open }),
+      setRightPanelOpen: (open: boolean) =>
+        set((state) => ({
+          isRightPanelOpen: open,
+          activeDrawer: open ? 'right' : state.activeDrawer === 'right' ? null : state.activeDrawer,
+        })),
       setRightPanelWidth: (width: number) => set({ rightPanelWidth: Math.max(RIGHT_PANEL_WIDTH_MIN, width) }),
       setRightPanelTab: (tab: WorkspacePanelTab) => set({ rightPanelTab: tab }),
 
@@ -235,6 +275,7 @@ export const useSettingsStore = create<SettingsState & SettingsStateVolatile & S
       setUserBlockGrouping: (by: 'source' | 'workflow') => set({ userBlockGrouping: by }),
 
       setEdgeType: (type: 'default' | 'smoothstep') => set({ edgeType: type }),
+      setGuideLanguage: (guideLanguage) => set({ guideLanguage }),
       setStudioSectionOpen: (section: string, open: boolean) =>
         set((state) => ({
           studioSectionOpen: {
@@ -270,6 +311,7 @@ export const useSettingsStore = create<SettingsState & SettingsStateVolatile & S
       setMediaViewerOpener: (opener: MediaViewerOpener) => set({ mediaViewerOpener: opener }),
       setMediaExportOpener: (opener: MediaExportOpener) => set({ mediaExportOpener: opener }),
       setWorkflowFocusRequest: (request: WorkflowFocusRequest) => set({ workflowFocusRequest: request }),
+      setRunRecoveryFocusRequest: (request) => set({ runRecoveryFocusRequest: request }),
       setRunActivityPendingTaskId: (taskId: string | null) => set({ runActivityPendingTaskId: taskId }),
       setTemplateBrowserOpen: (open: boolean) => set({ templateBrowserOpen: open }),
       openTemplateBrowser: (category?: TemplateBrowserCategoryId | null) =>
@@ -284,12 +326,15 @@ export const useSettingsStore = create<SettingsState & SettingsStateVolatile & S
     }),
     {
       name: SETTINGS_STORAGE_KEY,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(createResilientCheckpointStorage),
       merge: (persisted, current) => {
         const value = unifiedWorkspaceSettings(persisted) as Partial<SettingsState>;
         return {
           ...(unifiedWorkspaceSettings(current) as unknown as typeof current),
           ...value,
+          runRecoveryFocusRequest: null,
+          userGuideOpen: false,
+          guideLanguage: value.guideLanguage === 'es' || value.guideLanguage === 'en' ? value.guideLanguage : null,
           userBlockGrouping: value.userBlockGrouping === 'workflow' ? 'workflow' : 'source',
           modelTermsAcknowledgements:
             value.modelTermsAcknowledgements && typeof value.modelTermsAcknowledgements === 'object'

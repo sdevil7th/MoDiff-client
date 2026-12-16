@@ -42,7 +42,11 @@ export default function ToggleField(props: FieldProps) {
           checked={Boolean(props.value)}
           disabled={props.disabled}
           isCheckbox={isCheckbox}
-          label={<span className="min-w-0 truncate">{props.label}</span>}
+          label={
+            <span className="block min-w-0 truncate text-modiff-control font-semibold" title={props.label}>
+              {props.label}
+            </span>
+          }
           onChange={(checked) => handleOnChange(checked)}
           className="w-full rounded-modiff-compact px-2 py-1"
         />

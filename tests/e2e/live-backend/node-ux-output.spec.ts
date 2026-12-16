@@ -23,7 +23,9 @@ test.beforeEach(async ({ page }) => {
   await page.goto('/');
   await expect(page.getByTestId('startup-workspace-gate')).toHaveCount(0, { timeout: 120_000 });
   const launcher = page.getByTestId('task-launcher');
-  if (await launcher.isVisible()) await launcher.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(launcher).toBeVisible({ timeout: 60_000 });
+  await launcher.getByLabel('Close').click();
+  await expect(launcher).toHaveCount(0);
 });
 
 test.afterEach(async ({ page }, info) => {
@@ -43,7 +45,7 @@ async function attach(page: Page, owner: string, label: string) {
   await page.locator(`.react-flow__node[data-id="${owner}"] header`).first().click();
   await page.getByRole('button', { name: 'Inspect node', exact: true }).click();
   const inspector = page.getByRole('dialog', { name: 'Node inspector', exact: true });
-  await inspector.getByRole('button', { name: 'Workflow stage actions', exact: true }).click();
+  await inspector.getByRole('button', { name: 'Connections and grouping', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Add image / audio input…', exact: true }).click();
   const attachment = page.getByRole('dialog', { name: 'Add image / audio input', exact: true });
   await attachment.getByLabel('Media input role', { exact: true }).click();
@@ -138,7 +140,8 @@ for (const route of ['native-image', 'standard-mask'] as const) {
     if (route === 'standard-mask') {
       await page.getByTestId('left-tab-nodes').click();
       await page.getByRole('button', { name: 'Add custom node', exact: true }).click();
-      const modal = page.getByRole('dialog', { name: 'Add custom node', exact: true });
+      const modal = page.getByTestId('custom-extensions-dialog');
+      await modal.getByRole('button', { name: 'Import', exact: true }).click();
       const name = `UXPalette_${Date.now()}`;
       const code = await readFile('../MoDiff/examples/custom_nodes/LightPaletteDirector/main.py', 'utf8');
       await modal.getByLabel('Choose Python node file').setInputFiles({
@@ -146,7 +149,9 @@ for (const route of ['native-image', 'standard-mask'] as const) {
         mimeType: 'text/x-python',
         buffer: Buffer.from('MODIFF_RUNTIME_ROLE = "data"\n' + code),
       });
-      await expect(modal.getByRole('status')).toContainText('Added and enabled');
+      await modal.getByRole('button', { name: 'Review source', exact: true }).click();
+      await modal.getByRole('button', { name: 'Enable in library', exact: true }).click({ timeout: 120_000 });
+      await expect(modal).toContainText('is available in Custom nodes.');
       await modal.getByRole('button', { name: 'Close', exact: true }).click();
       customKey = `custom.${name}.LightPaletteDirector`;
     }
@@ -255,14 +260,17 @@ test('custom audio source transformation delivers a shorter faded clip', async (
   test.skip(!audio, 'Provide an existing backend WAV identifier');
   await page.getByTestId('left-tab-nodes').click();
   await page.getByRole('button', { name: 'Add custom node', exact: true }).click();
-  const modal = page.getByRole('dialog', { name: 'Add custom node', exact: true });
+  const modal = page.getByTestId('custom-extensions-dialog');
+  await modal.getByRole('button', { name: 'Import', exact: true }).click();
   const name = `AudioEnvelope_${Date.now()}`;
   await modal.getByLabel('Choose Python node file').setInputFiles({
     name: `${name}.py`,
     mimeType: 'text/x-python',
     buffer: await readFile('../MoDiff/examples/custom_nodes/AudioEnvelope.py'),
   });
-  await expect(modal.getByRole('status')).toContainText('Added and enabled');
+  await modal.getByRole('button', { name: 'Review source', exact: true }).click();
+  await modal.getByRole('button', { name: 'Enable in library', exact: true }).click({ timeout: 120_000 });
+  await expect(modal).toContainText('is available in Custom nodes.');
   await modal.getByRole('button', { name: 'Close', exact: true }).click();
   await page.evaluate(async (file) => {
     const { useFlowStore } = await import('/src/stores/useFlowStore.ts');

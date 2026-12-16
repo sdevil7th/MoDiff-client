@@ -13,9 +13,11 @@ import {
   Settings,
   Upload,
 } from 'lucide-react';
-import config from '../../app.config';
+import { importedAssetsFromFiles } from '../studio/importMediaFiles';
 import { useFlowStore, type CustomNodeType } from '../stores/useFlowStore';
 import { useNodesStore } from '../stores/useNodeStore';
+import { studioWeightFormatProfile, hasNonNativeStudioWeightFormat } from '../studio/weightFormat';
+import type { StudioFormState } from '../studio/types';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { scopedOutputsForWorkflow, useStudioStore } from '../stores/useStudioStore';
 import { useWebsocketStore } from '../stores/useWebsocketStore';
@@ -30,25 +32,21 @@ import {
 } from '../studio/autoResource';
 import { getStudioWorkflowArtifactRequirements } from '../studio/artifactRequirements';
 import { getStudioModelCacheStatus } from '../studio/modelCache';
-import {
-  getDownloadPercent,
-  hasHfDownloadFailed,
-  isHfDownloadActive,
-  isHfDownloadComplete,
-} from '../studio/modelInstall';
+import { observedOutputModelLabel } from '../studio/observedOutputModel';
+import { getDownloadPercent, recentDownloads, isHfDownloadActive } from '../studio/modelInstall';
 import { getCatalogModelProfiles, getFormDefaultsForModel, STUDIO_MODEL_PROFILES } from '../studio/modelProfiles';
-import { TEMPLATE_BROWSER_CATEGORIES, templateCategoryId } from '../studio/templateBrowser';
+import { TEMPLATE_BROWSER_CATEGORIES, templateCategoryIds } from '../studio/templateBrowser';
 import { STUDIO_TEMPLATES } from '../studio/templates';
-import type { StudioImportedAsset, StudioModelProfile } from '../studio/types';
+import type { StudioModelProfile } from '../studio/types';
 import { ModiffButton, ModiffFileInput, StatusActionChip, type StatusActionChipTone } from '../ui';
 import { enqueueSnackbar } from '../ui/snackbar';
 import { cx } from '../utils/classNames';
-import { uploadBackendFile } from '../utils/backendUpload';
+
 import { WorkflowArtifactRequirementRow } from './WorkflowArtifactRequirementRow';
 import { ModelDownloadProgressCard } from './ModelDownloadProgressCard';
 import { createNodeFromRegistry } from '../workflow/nodeFactory';
 import { cleanupTemporaryMedia } from '../utils/serverActions';
-import { inferImportedMediaKind, mediaAcceptString } from '../studio/mediaImport';
+import { mediaAcceptString } from '../studio/mediaImport';
 
 function LibraryShell({
   action,
@@ -369,57 +367,6 @@ function mediaIcon(displayType: string | undefined) {
   return <Image size={14} />;
 }
 
-function importedDisplayType(file: File): StudioImportedAsset['displayType'] {
-  return inferImportedMediaKind(file, ['image', 'video', 'audio']) ?? 'unknown';
-}
-
-function importedBackendType(displayType: StudioImportedAsset['displayType']) {
-  if (displayType === 'audio') return 'audio';
-  if (displayType === 'video') return 'videos';
-  return 'images';
-}
-
-async function uploadImportedAsset(file: File, displayType: StudioImportedAsset['displayType']) {
-  const [backendPath] = await uploadBackendFile(file, importedBackendType(displayType));
-  if (!backendPath) throw new Error('Imported asset upload did not return a file path.');
-  return backendPath;
-}
-
-async function importedAssetsFromFiles(files: FileList | null): Promise<StudioImportedAsset[]> {
-  if (!files) return [];
-  const values = await Promise.all(
-    Array.from(files).map(async (file, index): Promise<StudioImportedAsset | null> => {
-      const displayType = importedDisplayType(file);
-      if (displayType === 'unknown') return null;
-      const id =
-        typeof crypto !== 'undefined' && 'randomUUID' in crypto
-          ? crypto.randomUUID()
-          : `${Date.now()}-${index}-${file.name}`;
-      try {
-        const backendPath = await uploadImportedAsset(file, displayType);
-        return {
-          id,
-          kind: 'imported' as const,
-          name: file.name,
-          url: `${config.serverAddress}/file?file=${encodeURIComponent(backendPath)}`,
-          backendPath,
-          displayType,
-          mimeType: file.type,
-          byteSize: file.size,
-          createdAt: Date.now() - index,
-          source: 'upload' as const,
-          storage: 'backend' as const,
-        };
-      } catch (error) {
-        throw new Error(
-          `${file.name}: ${error instanceof Error ? error.message : 'The backend could not validate this media file.'}`,
-        );
-      }
-    }),
-  );
-  return values.filter((asset): asset is StudioImportedAsset => asset !== null);
-}
-
 export function TemplateLibraryPanel() {
   const setTemplateBrowserOpen = useSettingsStore((state) => state.setTemplateBrowserOpen);
   const openTemplateBrowser = useSettingsStore((state) => state.openTemplateBrowser);
@@ -434,7 +381,7 @@ export function TemplateLibraryPanel() {
         ? readyCount
         : STUDIO_TEMPLATES.filter(
             (template) =>
-              templateCategoryId(template) === category.id &&
+              templateCategoryIds(template).includes(category.id) &&
               template.difficulty !== 'blocked' &&
               template.example?.status !== 'blocked',
           ).length,
@@ -501,6 +448,7 @@ export function TemplateLibraryPanel() {
 export function AssetsLibraryPanel() {
   const setGalleryLibraryOpen = useSettingsStore((state) => state.setGalleryLibraryOpen);
   const outputs = useStudioStore((state) => state.outputs);
+  const modelDescriptors = useNodesStore((state) => state.workflowModelDescriptors);
   const importedAssets = useStudioStore((state) => state.importedAssets);
   const addImportedAssets = useStudioStore((state) => state.addImportedAssets);
   const sendImportedAssetToReference = useStudioStore((state) => state.useImportedAssetAsReference);
@@ -617,25 +565,28 @@ export function AssetsLibraryPanel() {
               No outputs yet.
             </div>
           ) : (
-            recentOutputs.map((output, index) => (
-              <ModiffButton
-                key={output.id}
-                data-testid={`left-gallery-output-${index}`}
-                title={`${output.modelLabel}${output.prompt ? ` | ${output.prompt}` : ''}`}
-                aria-label={`Open gallery item from ${output.modelLabel}`}
-                className="aspect-square h-auto min-h-0 overflow-hidden bg-modiff-bg !p-0"
-                onClick={() => setGalleryLibraryOpen(true)}
-                tone="secondary"
-              >
-                {output.displayType === 'audio' || output.displayType === 'video' ? (
-                  <span className="grid h-full w-full place-items-center text-hf-yellow">
-                    {mediaIcon(output.displayType)}
-                  </span>
-                ) : (
-                  <img src={output.url} alt="" className="h-full w-full object-cover" />
-                )}
-              </ModiffButton>
-            ))
+            recentOutputs.map((output, index) => {
+              const modelLabel = observedOutputModelLabel(output, modelDescriptors);
+              return (
+                <ModiffButton
+                  key={output.id}
+                  data-testid={`left-gallery-output-${index}`}
+                  title={`${modelLabel}${output.prompt ? ` | ${output.prompt}` : ''}`}
+                  aria-label={`Open gallery item from ${modelLabel}`}
+                  className="aspect-square h-auto min-h-0 overflow-hidden bg-modiff-bg !p-0"
+                  onClick={() => setGalleryLibraryOpen(true)}
+                  tone="secondary"
+                >
+                  {output.displayType === 'audio' || output.displayType === 'video' ? (
+                    <span className="grid h-full w-full place-items-center text-hf-yellow">
+                      {mediaIcon(output.displayType)}
+                    </span>
+                  ) : (
+                    <img src={output.url} alt="" className="h-full w-full object-cover" />
+                  )}
+                </ModiffButton>
+              );
+            })
           )}
         </div>
         <div className="flex items-center justify-between gap-2 px-1 text-xs font-semibold uppercase text-modiff-subtle-text">
@@ -697,6 +648,8 @@ export function ModelsLibraryPanel() {
   const hfDownloadProgress = useNodesStore((state) => state.hfDownloadProgress);
   const nodesRegistry = useNodesStore((state) => state.nodesRegistry);
   const studioModelCapabilities = useNodesStore((state) => state.studioModelCapabilities);
+  const workflowModelDescriptors = useNodesStore((state) => state.workflowModelDescriptors);
+  const studioExecutionSpecInvalid = useNodesStore((state) => state.studioExecutionSpecInvalid);
   const studioModelCapabilitiesAuthoritative = useNodesStore((state) => state.studioModelCapabilitiesAuthoritative);
   const installHfModel = useNodesStore((state) => state.installHfModel);
   const fetchRuntimeStatus = useNodesStore((state) => state.fetchRuntimeStatus);
@@ -726,14 +679,37 @@ export function ModelsLibraryPanel() {
   }, [fetchHfCache, fetchLocalModels, fetchModelCacheDiagnostics, fetchRuntimeStatus]);
 
   const hasWorkflowModelContext = Boolean(activeTemplateId || graphBinding || sourceOutputId);
-  const workflowProfile = STUDIO_MODEL_PROFILES[form.modelType];
+  const workflowProfile = studioWeightFormatProfile(
+    form,
+    STUDIO_MODEL_PROFILES[form.modelType],
+    studioModelCapabilities,
+    workflowModelDescriptors,
+    studioExecutionSpecInvalid || !studioModelCapabilitiesAuthoritative,
+  );
   const supportedProfiles = useMemo(
     () =>
       getCatalogModelProfiles({
         currentModelType: hasWorkflowModelContext ? form.modelType : null,
         includeWorkflowOnly: true,
+      }).flatMap((profile) => {
+        if (profile.modelType !== form.modelType || !hasNonNativeStudioWeightFormat(form)) return [profile];
+        const selected = studioWeightFormatProfile(
+          form,
+          profile,
+          studioModelCapabilities,
+          workflowModelDescriptors,
+          studioExecutionSpecInvalid || !studioModelCapabilitiesAuthoritative,
+        );
+        return selected ? [selected] : [];
       }),
-    [form.modelType, hasWorkflowModelContext],
+    [
+      form,
+      hasWorkflowModelContext,
+      studioModelCapabilities,
+      studioModelCapabilitiesAuthoritative,
+      workflowModelDescriptors,
+      studioExecutionSpecInvalid,
+    ],
   );
   const supportedPlanForms = useMemo(
     () => supportedProfiles.map((profile) => getFormDefaultsForModel(profile.modelType)),
@@ -755,19 +731,7 @@ export function ModelsLibraryPanel() {
     () => groupedItems(installedItems, ({ item }) => installedModelGroup(item)),
     [installedItems],
   );
-  const visibleDownloads = useMemo(
-    () =>
-      Object.values(hfDownloadProgress)
-        .filter(
-          (progress) => isHfDownloadActive(progress) || hasHfDownloadFailed(progress) || isHfDownloadComplete(progress),
-        )
-        .sort(
-          (left, right) =>
-            (right.updated_at ?? right.completed_at ?? right.started_at ?? 0) -
-            (left.updated_at ?? left.completed_at ?? left.started_at ?? 0),
-        ),
-    [hfDownloadProgress],
-  );
+  const visibleDownloads = useMemo(() => recentDownloads(hfDownloadProgress), [hfDownloadProgress]);
   const missingSupportedProfiles = useMemo(
     () =>
       supportedProfiles.filter(
@@ -789,6 +753,9 @@ export function ModelsLibraryPanel() {
           localModels,
           modelCacheDiagnostics,
           includePipeline: false,
+          backendCapabilities: studioModelCapabilities,
+          workflowModelDescriptors,
+          studioExecutionSpecInvalid: studioExecutionSpecInvalid || !studioModelCapabilitiesAuthoritative,
         })
       : [];
 
@@ -915,6 +882,11 @@ export function ModelsLibraryPanel() {
             ) : null}
           </section>
         ) : null}
+        {hasWorkflowModelContext && hasNonNativeStudioWeightFormat(form) && !workflowProfile ? (
+          <p role="status" className="text-xs text-hf-orange">
+            {getStudioModelCacheStatus(null, hfCache, localModels, modelCacheDiagnostics).reason}
+          </p>
+        ) : null}
         {hasWorkflowModelContext && workflowProfile ? (
           <section className="grid gap-1" data-testid="left-model-current">
             <div className="flex items-center justify-between gap-2 px-1 text-xs font-semibold uppercase text-modiff-subtle-text">
@@ -922,6 +894,7 @@ export function ModelsLibraryPanel() {
             </div>
             <SupportedModelRow
               autoPlan={autoResourcePlans[autoPlanKeyForForm(form)]}
+              form={hasNonNativeStudioWeightFormat(form) ? form : undefined}
               installProgress={hfDownloadProgress}
               onInstall={handleInstall}
               onOpenSetup={openSetup}
@@ -1043,6 +1016,11 @@ export function ModelsLibraryPanel() {
                             onInstall={handleInstall}
                             onOpenSetup={openSetup}
                             profile={profile}
+                            form={
+                              profile.modelType === form.modelType && hasNonNativeStudioWeightFormat(form)
+                                ? form
+                                : undefined
+                            }
                             status={getStudioModelCacheStatus(profile, hfCache, localModels, modelCacheDiagnostics)}
                           />
                         );
@@ -1061,6 +1039,7 @@ export function ModelsLibraryPanel() {
 
 function SupportedModelRow({
   autoPlan,
+  form,
   installProgress,
   onInstall,
   onOpenSetup,
@@ -1068,19 +1047,28 @@ function SupportedModelRow({
   status,
 }: {
   autoPlan?: StudioAutoResourcePlan;
+  form?: StudioFormState;
   installProgress: ReturnType<typeof useNodesStore.getState>['hfDownloadProgress'];
   onInstall: (target: StudioAutoResourceInstallTarget) => Promise<void>;
   onOpenSetup: () => void;
   profile: (typeof STUDIO_MODEL_PROFILES)[keyof typeof STUDIO_MODEL_PROFILES];
   status: ReturnType<typeof getStudioModelCacheStatus>;
 }) {
-  const installTarget = autoResourceInstallTarget(autoPlan) ?? {
+  const installTarget = autoResourceInstallTarget(autoPlan, form) ?? {
     repo: profile.defaultRepo,
     label: profile.label,
     actionLabel: 'Install',
+    ...(form && hasNonNativeStudioWeightFormat(form)
+      ? {
+          revision: profile.revisionCandidates![0],
+          files: [...profile.downloadFiles!],
+          repair: status.repairRequired,
+          actionLabel: status.repairRequired ? 'Repair' : 'Install',
+        }
+      : {}),
   };
   const progress = installProgress[installTarget.repo];
-  const compatibility = autoResourceCompatibility(autoPlan);
+  const compatibility = autoResourceCompatibility(autoPlan, form);
   const installing =
     progress?.status === 'queued' || progress?.status === 'running' || progress?.status === 'downloading';
   const blocked = compatibility.state === 'unsuitable' && !status.runnable;

@@ -1,10 +1,11 @@
 // Derived from cubiq/Mellon-client and modified by the MoDiff project.
 
 import type { MouseEvent, ReactNode, SyntheticEvent, TouchEvent } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Columns2, Copy, Download, ExternalLink, Image as ImageIcon, Maximize2 } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Columns2, Copy, Download, ExternalLink, Image as ImageIcon, Maximize2, PencilLine } from 'lucide-react';
 import { FieldProps } from '../components/NodeContent';
 import { useFlowStore } from '../stores/useFlowStore';
+import { useStudioStore } from '../stores/useStudioStore';
 import { useSettingsStore } from '../stores/useSettingsStore';
 import { graphImageSources } from '../studio/imageComparison';
 import { FieldFrame } from '../ui/FieldFrame';
@@ -20,6 +21,8 @@ import { PreviewHistoryStrip } from './PreviewHistoryStrip';
 import { userBlockPreviewSource } from '../studio/userBlocks';
 import { useCurrentStudioPreview } from '../studio/previewState';
 
+const ContinueEditingDialog = lazy(() => import('./ContinueEditingDialog'));
+
 export default function UIImageField(props: FieldProps) {
   const { setLightboxOpener, setMediaExportOpener } = useSettingsStore();
   const [dimensions, setDimensions] = useState<Record<number, string>>({});
@@ -34,6 +37,22 @@ export default function UIImageField(props: FieldProps) {
   const imageRendering = props.fieldOptions?.imageRendering === 'pixelated' ? 'pixelated' : 'auto';
   const previewSource = userBlockPreviewSource(props.nodeId, props.fieldKey, props.fieldOptions);
   const currentPreview = useCurrentStudioPreview(previewSource.nodeId, previewSource.fieldKey);
+  const [editing, setEditing] = useState(false);
+  const workflowTabId = useStudioStore((state) => state.activeWorkflowTabId);
+  const restoredId = currentPreview.restoredId ?? undefined;
+  const hasVersions = useStudioStore((state) =>
+    Boolean(
+      workflowTabId &&
+      state.outputs.some(
+        (output) =>
+          (output.workflowTabId === workflowTabId || output.id === restoredId) &&
+          output.nodeId === previewSource.nodeId &&
+          output.fieldKey === previewSource.fieldKey &&
+          (output.displayType === 'image' || output.displayType === 'image_collection') &&
+          (output.backendMediaPath || output.backendImagePath || output.mediaItems?.some((item) => item.backendPath)),
+      ),
+    ),
+  );
   const compactPreview = props.fieldOptions?.compactPreview === true;
   const images = useMemo(
     () =>
@@ -156,56 +175,82 @@ export default function UIImageField(props: FieldProps) {
 
   return (
     <FieldFrame dataKey={props.fieldKey} hidden={props.hidden} layoutStyle={props.style} className="w-full">
-      {comparisonCapabilityExists ? (
+      {editing ? (
+        <Suspense fallback={<span role="status">Opening version history…</span>}>
+          <ContinueEditingDialog
+            nodeId={previewSource.nodeId}
+            fieldKey={previewSource.fieldKey}
+            restoredId={restoredId}
+            currentId={currentPreview.output?.id ?? null}
+            onClose={() => setEditing(false)}
+          />
+        </Suspense>
+      ) : null}
+      {comparisonCapabilityExists || hasVersions ? (
         <div
-          className="nodrag mb-2 flex min-w-0 items-center justify-end gap-1"
+          className="nodrag mb-2 flex min-w-0 flex-wrap items-center justify-end gap-1"
           data-testid={`node-preview-comparison-controls-${props.nodeId}-${props.fieldKey}`}
         >
-          {availableComparisonSources.length > 1 ? (
-            <ModiffSelect
-              aria-label="Before image source"
-              className="max-w-48 flex-1"
-              value={selectedComparisonSource?.id ?? ''}
-              onValueChange={setSelectedComparisonSourceId}
-              options={availableComparisonSources.map((source) => ({
-                label: source.label,
-                value: source.id,
-              }))}
-              placeholder="Select source"
-            />
+          {hasVersions && (
+            <GraphControlButton
+              className="mr-auto inline-flex min-h-7 items-center gap-1 rounded-modiff-compact border border-modiff-border px-2 text-xs font-semibold text-hf-yellow hover:bg-modiff-surface-hover"
+              aria-haspopup="dialog"
+              aria-label="Continue editing"
+              title="Continue editing from this image or a saved version"
+              onClick={() => setEditing(true)}
+            >
+              <PencilLine size={14} aria-hidden="true" /> Continue editing
+            </GraphControlButton>
+          )}
+          {comparisonCapabilityExists ? (
+            <>
+              {availableComparisonSources.length > 1 ? (
+                <ModiffSelect
+                  aria-label="Before image source"
+                  className="max-w-48 flex-1"
+                  value={selectedComparisonSource?.id ?? ''}
+                  onValueChange={setSelectedComparisonSourceId}
+                  options={availableComparisonSources.map((source) => ({
+                    label: source.label,
+                    value: source.id,
+                  }))}
+                  placeholder="Select source"
+                />
+              ) : null}
+              <GraphControlButton
+                type="button"
+                disabled={!canCompare}
+                aria-pressed={comparisonMode}
+                aria-label={comparisonMode ? 'Show rendered image' : 'Compare before and after'}
+                title={
+                  canCompare
+                    ? comparisonMode
+                      ? 'Show the selected render'
+                      : 'Compare the upstream source with the selected render'
+                    : comparisonSource
+                      ? 'A rendered output is required before comparison is available'
+                      : 'A connected upstream source image is required before comparison is available'
+                }
+                className="inline-flex min-h-7 items-center gap-1 rounded-modiff-compact border border-modiff-border px-2 text-xs font-semibold text-modiff-subtle-text hover:bg-modiff-surface-hover hover:text-hf-yellow disabled:cursor-not-allowed disabled:opacity-50"
+                onClick={() => setComparisonMode((current) => !current)}
+              >
+                {comparisonMode ? <ImageIcon size={14} /> : <Columns2 size={14} />}
+                A/B
+              </GraphControlButton>
+              <GraphIconButton
+                label="Open full-resolution comparison"
+                disabled={!canCompare}
+                title={
+                  canCompare
+                    ? 'Open full-resolution comparison'
+                    : 'A source and rendered output are required for comparison'
+                }
+                onClick={() => handleImageClick(0, true)}
+              >
+                <Maximize2 size={14} />
+              </GraphIconButton>
+            </>
           ) : null}
-          <GraphControlButton
-            type="button"
-            disabled={!canCompare}
-            aria-pressed={comparisonMode}
-            aria-label={comparisonMode ? 'Show rendered image' : 'Compare before and after'}
-            title={
-              canCompare
-                ? comparisonMode
-                  ? 'Show the selected render'
-                  : 'Compare the upstream source with the selected render'
-                : comparisonSource
-                  ? 'A rendered output is required before comparison is available'
-                  : 'A connected upstream source image is required before comparison is available'
-            }
-            className="inline-flex min-h-7 items-center gap-1 rounded-modiff-compact border border-modiff-border px-2 text-xs font-semibold text-modiff-subtle-text hover:bg-modiff-surface-hover hover:text-hf-yellow disabled:cursor-not-allowed disabled:opacity-50"
-            onClick={() => setComparisonMode((current) => !current)}
-          >
-            {comparisonMode ? <ImageIcon size={14} /> : <Columns2 size={14} />}
-            A/B
-          </GraphControlButton>
-          <GraphIconButton
-            label="Open full-resolution comparison"
-            disabled={!canCompare}
-            title={
-              canCompare
-                ? 'Open full-resolution comparison'
-                : 'A source and rendered output are required for comparison'
-            }
-            onClick={() => handleImageClick(0, true)}
-          >
-            <Maximize2 size={14} />
-          </GraphIconButton>
         </div>
       ) : null}
       {images.length === 0 ? (

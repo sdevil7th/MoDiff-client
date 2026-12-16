@@ -3,41 +3,71 @@
 import { Position, useUpdateNodeInternals } from '@xyflow/react';
 import { useShallow } from 'zustand/react/shallow';
 import { FieldProps } from '../components/NodeContent';
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import fieldAction, { consumeAutomaticSignalFieldActionSuppression, relaySignal } from '../utils/fieldAction';
 import { dataTypeClass, normalizeDataType } from '../utils/dataTypeCategory';
 import { FieldFrame } from '../ui';
 import { useGraphFixStore } from '../stores/useGraphFixStore';
 import { cx } from '../utils/classNames';
-import { connectionColor, connectionTypeGradient, connectionTypes, edgeConnectionType } from '../theme/connectionTypes';
+import {
+  portColor,
+  connectionTypeGradient,
+  connectionTypes,
+  edgeAppearance,
+  handleComponentRole,
+} from '../theme/connectionTypes';
+import { componentStyles } from '../theme/componentPortRole';
 import { useFlowStore } from '../stores/useFlowStore';
 import { GraphTypedHandle } from '../ui/GraphTypedHandle';
+import { GraphControlButton } from '../ui/GraphControls';
+import { editorSources } from '../components/sourceEditor/sourceConnections';
+
+const ConnectedSourceEditor = lazy(() => import('../components/sourceEditor/ConnectedSourceEditor'));
 
 export default function HandleField(props: FieldProps) {
   const type = props.fieldType === 'output' ? 'source' : 'target';
   const position = props.handlePosition ?? (props.fieldType === 'output' ? Position.Right : Position.Left);
   const textAlignClassName = props.fieldType === 'output' ? 'text-right' : 'text-left';
   const isCompact = Boolean(props.compactHandle);
+  const wrapLabel =
+    props.fieldOptions?.wrapConnectionLabel === true ||
+    (props.fieldType === 'output' && props.fieldKey.startsWith('iteration_previous__'));
   const updateNodeInternals = useUpdateNodeInternals();
   const propsRef = useRef(props);
   propsRef.current = props;
   const { fieldKey, isConnected, nodeId, onChange, onSignal, signal } = props;
   const suppressInitialFieldAction = props.fieldOptions?.suppressInitialFieldAction === true;
   const suppressAutomaticSignalAction = props.fieldOptions?.suppressAutomaticSignalAction === true;
-  const connectedTargetType = useFlowStore(
+  const { node, incoming, source, canEditSource } = useFlowStore(
     useShallow((state) => {
-      if (type !== 'target') return null;
-      const edge = state.edges.find((item) => item.target === nodeId && item.targetHandle === fieldKey);
-      return edge ? edgeConnectionType(edge, state.nodes) : null;
+      const node = state.nodes.find((item) => item.id === nodeId);
+      const incoming =
+        type === 'target'
+          ? state.edges.find((edge) => edge.target === nodeId && edge.targetHandle === fieldKey)
+          : undefined;
+      const source = incoming ? state.nodes.find((item) => item.id === incoming.source) : undefined;
+      const canEditSource =
+        type === 'target' && !props.disabled && editorSources(state, nodeId, fieldKey, incoming ?? null).length > 0;
+      return { node, incoming, source, canEditSource };
     }),
   );
-  const visualType = connectedTargetType ?? props.connectionType ?? props.dataType;
-  const handleColor = connectionColor(visualType);
+  const connected = incoming ? edgeAppearance(incoming, source, node) : undefined;
+  const [editSource, setEditSource] = useState(false);
+  const visualType = connected?.type ?? props.connectionType ?? props.dataType;
+  const componentRole = connected?.role ?? handleComponentRole(node, fieldKey);
+  const handleColor = portColor(visualType, componentRole);
+  const roleLabel = componentRole && componentStyles[componentRole].label;
   const handleGradient = connectionTypeGradient(visualType);
   const typeLabel = connectionTypes(visualType).join(' or ') || 'untyped';
   const directionLabel = type === 'source' ? 'Output' : 'Input';
   const endpointDescription = props.fieldOptions?.connectionDescription;
-  const labelTitle = typeof endpointDescription === 'string' ? `${props.label} · ${endpointDescription}` : props.label;
+  const labelTitle = [
+    props.label,
+    props.description,
+    typeof endpointDescription === 'string' ? endpointDescription : undefined,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const graphFixHighlighted = useGraphFixStore((state) =>
     Boolean(
       (state.dialogOpen &&
@@ -96,8 +126,9 @@ export default function HandleField(props: FieldProps) {
         id={props.fieldKey}
         type={type}
         position={position}
-        aria-label={`${directionLabel} ${props.label}, ${typeLabel}`}
-        title={`${labelTitle} · ${typeLabel}`}
+        aria-label={`${directionLabel} ${props.label}, ${roleLabel ?? typeLabel}`}
+        data-component-role={componentRole}
+        title={`${labelTitle} · ${roleLabel ?? typeLabel}`}
         data-connection-type={typeLabel}
         data-testid={`node-handle-${nodeId}-${props.fieldKey}`}
         connectionColor={handleColor}
@@ -112,11 +143,34 @@ export default function HandleField(props: FieldProps) {
         <span className="sr-only">{props.label}</span>
       ) : (
         <div
-          className={`text-modiff-control mx-0.5 truncate px-2 text-modiff-subtle-text ${textAlignClassName}`}
+          className={cx(
+            'text-modiff-control mx-0.5 px-2 text-modiff-subtle-text',
+            wrapLabel ? 'break-words' : 'truncate',
+            textAlignClassName,
+          )}
           title={labelTitle}
         >
-          {props.label}
+          {canEditSource ? (
+            <GraphControlButton
+              className="nodrag max-w-full truncate text-left underline decoration-dotted underline-offset-2"
+              aria-label={(incoming ? 'Edit connected source for ' : 'Create from source for ') + props.label}
+              title={(incoming ? 'Edit connected source for ' : 'Create from source for ') + props.label}
+              onClick={(e) => {
+                e.stopPropagation();
+                setEditSource(true);
+              }}
+            >
+              {props.label}
+            </GraphControlButton>
+          ) : (
+            props.label
+          )}
         </div>
+      )}
+      {editSource && (
+        <Suspense fallback={null}>
+          <ConnectedSourceEditor destination={nodeId} input={fieldKey} close={() => setEditSource(false)} />
+        </Suspense>
       )}
     </FieldFrame>
   );

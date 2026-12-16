@@ -79,6 +79,17 @@ export function isHfDownloadComplete(progress?: HfDownloadProgress) {
   return Boolean(progress?.status && COMPLETE_HF_DOWNLOAD_STATUSES.has(progress.status));
 }
 
+/** The activity shelf and model library show the same sort order and states. */
+export function recentDownloads(progressByModel: Record<string, HfDownloadProgress>) {
+  const lastUpdate = (progress: HfDownloadProgress) =>
+    progress.updated_at ?? progress.completed_at ?? progress.started_at ?? 0;
+  return Object.values(progressByModel)
+    .filter(
+      (progress) => isHfDownloadActive(progress) || hasHfDownloadFailed(progress) || isHfDownloadComplete(progress),
+    )
+    .sort((left, right) => lastUpdate(right) - lastUpdate(left));
+}
+
 export function formatDownloadBytes(bytes?: number) {
   if (!bytes || bytes <= 0) return '0 B';
   const units = ['B', 'KB', 'MB', 'GB', 'TB'];
@@ -90,9 +101,10 @@ export function formatDownloadBytes(bytes?: number) {
 export function formatDownloadEta(seconds?: number) {
   if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) return '';
   if (seconds < 60) return `${Math.ceil(seconds)} sec`;
-  if (seconds < 3600) return `${Math.ceil(seconds / 60)} min`;
-  const hours = Math.floor(seconds / 3600);
-  const minutes = Math.ceil((seconds % 3600) / 60);
+  const totalMinutes = Math.ceil(seconds / 60);
+  if (seconds < 3600) return `${totalMinutes} min`;
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
   return `${hours} hr ${minutes} min`;
 }
 

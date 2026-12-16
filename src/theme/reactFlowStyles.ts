@@ -45,6 +45,12 @@ export const reactFlowBaseCss = `
   transition: opacity 120ms ease, box-shadow 120ms ease, transform 120ms ease;
 }
 
+.react-flow__handle[data-component-role="vae"] { border-radius: 50%; }
+.react-flow__handle[data-component-role="denoiser"] { border-radius: 1px; }
+.react-flow__handle[data-component-role="scheduler"] { border-radius: 50% 1px; }
+.react-flow__handle[data-component-role="text_encoders"] { border-radius: 1px 50%; }
+.react-flow__handle[data-component-role="pipeline_components"] { border-style: double; border-width: 3px; }
+
 .react-flow__handle::before {
   content: '';
   position: absolute;

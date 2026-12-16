@@ -92,6 +92,7 @@ export function ControlStateMatrix() {
   const [comboboxQuery, setComboboxQuery] = useState('Model');
   const [comboboxValue, setComboboxValue] = useState<string | null>('model');
   const [checked, setChecked] = useState(false);
+  const [checkboxEvents, setCheckboxEvents] = useState<string[]>([]);
   const [switched, setSwitched] = useState(false);
   const [radio, setRadio] = useState('balanced');
   const [radioCard, setRadioCard] = useState('direct');
@@ -107,6 +108,25 @@ export function ControlStateMatrix() {
   const [popoverOpen, setPopoverOpen] = useState(false);
   const [menuResult, setMenuResult] = useState('No menu action');
   const popoverAnchorRef = useRef<HTMLButtonElement>(null);
+  const recordCheckboxChange = (name: string, nextChecked: boolean) =>
+    setCheckboxEvents((events) => [...events, `${name}:${nextChecked}`]);
+  const menuFixture = new URLSearchParams(window.location.search);
+  const narrowOptions = menuFixture.has('narrow-options');
+  const grouped = menuFixture.has('grouped-options');
+  const options = narrowOptions
+    ? [
+        { value: 'model', label: 'Load in system RAM (CPU)' },
+        { value: 'checkpoint', label: 'stabilityai/stable-diffusion-xl-base-1.0' },
+      ]
+    : menuFixture.has('large-options') || grouped
+      ? Array.from({ length: grouped ? 20 : 1000 }, (_, i) => ({
+          value: String(i),
+          label: `Model ${i}`,
+          disabled: i === 998,
+          disabledReason: i === 998 ? 'Unsupported on this device' : undefined,
+          group: grouped ? (i < 10 ? 'Local' : 'Imported') : undefined,
+        }))
+      : null;
 
   return (
     <main className="mx-auto grid max-w-6xl gap-5 p-6 font-sans text-modiff-text" data-testid="control-state-matrix">
@@ -117,27 +137,36 @@ export function ControlStateMatrix() {
         </p>
       </header>
 
-      {new URLSearchParams(window.location.search).has('large-options') ? (
-        <section className="grid gap-3" aria-label="Large option lists">
+      {options ? (
+        <section
+          className={narrowOptions ? 'grid w-32 gap-3' : 'grid gap-3'}
+          aria-label="Choice menus"
+          data-combobox-value={comboboxValue}
+        >
           <ModiffSelect
             aria-label="Long select"
+            form="select-form"
+            name="choice"
             value={select}
             onValueChange={setSelect}
-            options={Array.from({ length: 1000 }, (_, i) => ({ value: String(i), label: `Model ${i}` }))}
+            options={options}
           />
           <ModiffCombobox
             aria-label="Long combobox"
+            emptyMessage="No matching models"
             value={comboboxValue}
             onValueChange={(value) => setComboboxValue(typeof value === 'string' ? value : null)}
             query={comboboxQuery}
             onQueryChange={setComboboxQuery}
-            options={Array.from({ length: 1000 }, (_, i) => ({ value: String(i), label: `Model ${i}` }))}
+            options={options}
           />
           <ModiffMultiSelect
             aria-label="Long multiselect"
+            name="choices"
+            form="select-form"
             value={multiSelect}
             onValueChange={setMultiSelect}
-            options={Array.from({ length: 1000 }, (_, i) => ({ value: String(i), label: `Model ${i}` }))}
+            options={options}
           />
         </section>
       ) : null}
@@ -312,6 +341,7 @@ export function ControlStateMatrix() {
             <ModiffFileInput id={fileId} aria-label="Choose media" accept="image/*,video/*,audio/*" />
           </ModiffFieldShell>
           <form
+            id="select-form"
             data-testid="select-form"
             className="grid gap-2"
             onSubmit={(event) => {
@@ -345,23 +375,37 @@ export function ControlStateMatrix() {
       <section className="grid gap-4 rounded-modiff-panel border border-modiff-border bg-modiff-surface p-4">
         <h2 className="text-modiff-card-title font-semibold">Choices and navigation</h2>
         <div className="grid gap-4 md:grid-cols-2">
-          <div className="grid gap-3">
-            <ModiffCheckbox checked={checked} label="Checkbox" onCheckedChange={setChecked} />
+          <div className="grid gap-3" data-testid="checkbox-interactions" data-events={checkboxEvents.join(',')}>
+            <ModiffCheckbox
+              id="matrix-checkbox"
+              checked={checked}
+              label={<span>Checkbox</span>}
+              onCheckedChange={(nextChecked) => {
+                recordCheckboxChange('checkbox', nextChecked);
+                setChecked(nextChecked);
+              }}
+            />
             <ModiffCheckbox
               checked={false}
               indeterminate
               data-testid="checkbox-indeterminate"
+              aria-label="Mixed checkbox selection"
               label="Indeterminate checkbox"
-              onCheckedChange={() => undefined}
+              onCheckedChange={(nextChecked) => recordCheckboxChange('indeterminate', nextChecked)}
             />
             <ModiffCheckbox
               checked
               invalid
               readOnly
               label="Invalid read-only checkbox"
-              onCheckedChange={() => undefined}
+              onCheckedChange={(nextChecked) => recordCheckboxChange('readOnly', nextChecked)}
             />
-            <ModiffCheckbox checked label="Disabled checkbox" disabled onCheckedChange={() => undefined} />
+            <ModiffCheckbox
+              checked
+              label="Disabled checkbox"
+              disabled
+              onCheckedChange={(nextChecked) => recordCheckboxChange('disabled', nextChecked)}
+            />
             <ModiffSwitch checked={switched} label="Switch" onCheckedChange={setSwitched} />
             <ModiffSwitch checked label="Read-only switch" readOnly onCheckedChange={() => undefined} />
             <ModiffSwitch checked={false} label="Disabled switch" disabled onCheckedChange={() => undefined} />

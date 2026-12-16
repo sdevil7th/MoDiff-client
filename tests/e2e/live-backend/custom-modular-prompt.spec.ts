@@ -31,30 +31,24 @@ test('first-party ModularPrompt reload invalidates stale service code and preser
     await expect(page.getByTestId('startup-workspace-gate')).toBeHidden({ timeout: 90_000 });
     const launcher = page.getByTestId('task-launcher');
     await expect(launcher).toBeVisible();
-    await launcher.getByRole('button', { name: 'Empty workflow', exact: true }).click();
-    await page.getByRole('radio', { name: 'Developer', exact: true }).check();
+    await launcher.getByLabel('Close').click();
     await page.getByTestId('left-tab-nodes').click();
-    await page.getByRole('button', { name: 'Custom nodes', exact: true }).click();
+    await page.getByRole('button', { name: 'Add custom node', exact: true }).click();
     const dialog = page.getByTestId('custom-extensions-dialog');
+    const button = (name: string) => dialog.getByRole('button', { name, exact: true });
+    await button('Import').click();
+    await button('Advanced options').click();
     await dialog.getByLabel('Extension source', { exact: true }).fill('examples/custom_nodes/ModularPrompt');
     await dialog.getByLabel('Extension module name').fill(name);
-    const installed = page.waitForResponse((response) => response.url().endsWith('/custom_modules/install'));
-    await dialog.getByRole('button', { name: 'Stage source', exact: true }).click();
-    const installation = await (await installed).json();
-    expect(installation.error).toBeFalsy();
-    staged = true;
-    receipts.push({ operation: 'stage', response: installation });
-    const review = dialog.getByRole('region', { name: 'Extension review' });
-    await expect(review).toContainText('Modular Prompt');
-    await review.getByRole('checkbox').check();
-    const enabled = page.waitForResponse((response) => response.url().endsWith(`/custom_modules/${name}/enable`));
-    await review.getByRole('button', { name: 'Enable code', exact: true }).click();
+    await button('Review source').click();
+    await expect(dialog).toContainText('Modular Prompt');
+    const enabled = page.waitForResponse((response) => response.url().endsWith('/custom_modules/activate'));
+    await button('Enable and place').click();
     const activation = await (await enabled).json();
+    staged = true;
     receipts.push({ operation: 'enable', response: activation });
     expect(activation.modules.find((item: { name: string }) => item.name === name).enabled).toBe(true);
-    await dialog.getByRole('button', { name: 'Close', exact: true }).click();
-    await page.getByLabel('Search nodes', { exact: true }).fill(`custom.${name}.Block`);
-    await page.getByTestId(`node-row-custom-${name}-Block`).click();
+    await expect(dialog).toBeHidden();
     const ids = await page.evaluate(async (name) => {
       const [{ useFlowStore }, { useStudioStore }, { useNodesStore }, { createNodeFromRegistry }] = await Promise.all([
         import('/src/stores/useFlowStore.ts'),
@@ -140,14 +134,15 @@ test('first-party ModularPrompt reload invalidates stale service code and preser
     const installedPath = resolve(backend, 'custom', name, 'block.py');
     expect(await readFile(installedPath, 'utf8')).toBe(source);
     await writeFile(installedPath, source.replace(' + " — modular"', ' + " — reviewed modular"'));
-    await page.getByRole('button', { name: 'Custom nodes', exact: true }).click();
-    const card = dialog.getByText(name, { exact: true }).locator('..').locator('..');
-    await card.getByRole('button', { name: 'Review reload', exact: true }).click();
-    await expect(review.getByRole('checkbox')).not.toBeChecked();
-    await review.getByRole('checkbox').check();
-    const reloaded = page.waitForResponse((response) => response.url().endsWith(`/custom_modules/${name}/enable`));
-    await review.getByRole('button', { name: 'Enable and reload code', exact: true }).click();
+    await page.getByRole('button', { name: 'Add custom node', exact: true }).click();
+    await button('Manage').click();
+    await dialog.getByLabel('Find a custom node').fill(name);
+    await dialog.getByRole('button').filter({ hasText: name }).click();
+    await expect(dialog).toContainText('reviewed modular');
+    const reloaded = page.waitForResponse((response) => response.url().endsWith('/custom_modules/' + name + '/enable'));
+    await button('Reload').click();
     receipts.push({ operation: 'reload', response: await (await reloaded).json() });
+    await expect(dialog).toContainText('is available in Custom nodes.');
     await dialog.getByRole('button', { name: 'Close', exact: true }).click();
     graph = await run('a blue house — reviewed modular');
     const stale = await page.request.post('/service_package', {

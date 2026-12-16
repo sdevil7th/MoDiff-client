@@ -34,6 +34,8 @@ after(async () => {
 test('workflow filenames are portable and retain the JSON suffix', () => {
   assert.equal(module.workflowFilename(' My workflow: v2 '), 'My-workflow-v2.json');
   assert.equal(module.workflowFilename('***'), 'workflow.json');
+  assert.equal(module.workflowFilename(' समुद्र / 調色 '), 'समुद्र-調色.json');
+  assert.equal(module.workflowFilename('Cafe\u0301'), 'Café.json');
 });
 
 test('native save picker receives the requested name and complete workflow snapshot', async () => {

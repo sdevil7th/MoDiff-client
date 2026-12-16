@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Workflow, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ChevronLeft, ChevronRight, Copy, Download, ExternalLink, Workflow } from 'lucide-react';
 
 import config from '../../app.config';
 import { useSettingsStore, type MediaViewerItem } from '../stores/useSettingsStore';
@@ -134,15 +134,20 @@ function MediaViewerThumbnail({
   item: MediaViewerItem;
   onClick: () => void;
 }) {
+  const thumbnail = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (active) thumbnail.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [active]);
   return (
     <ModiffButton
+      ref={thumbnail}
       tone="ghost"
       aria-label={`Show ${item.label}`}
       aria-pressed={active}
       onClick={onClick}
       className={cx(
-        'h-20 w-28 flex-none overflow-hidden border-2 border-transparent p-0',
-        active && 'border-hf-yellow',
+        'h-20 w-28 flex-none overflow-hidden border-2 p-0 first:ml-auto last:mr-auto',
+        active ? 'border-hf-yellow' : 'border-transparent',
       )}
     >
       {item.kind === 'image' && item.url ? (
@@ -242,6 +247,7 @@ export default function MediaViewerDialog() {
     <ModiffDialog
       open
       onClose={close}
+      closeLabel="Close media viewer"
       title={items.length > 1 ? `${opener.title} · ${activeIndex + 1} of ${items.length}` : opener.title}
       panelClassName="flex h-[80vh] w-[82vw] max-h-[80vh] max-w-[82vw] flex-col bg-modiff-media-backdrop/95"
       bodyClassName="!max-h-none min-h-0 flex-1 !p-0"
@@ -292,9 +298,6 @@ export default function MediaViewerDialog() {
                 <Workflow size={18} />
               </ModiffIconButton>
             ) : null}
-            <MediaViewerAction label="Close media viewer" onClick={close}>
-              <X size={20} />
-            </MediaViewerAction>
           </div>
           {items.length > 1 ? (
             <>
@@ -325,7 +328,7 @@ export default function MediaViewerDialog() {
           ) : null}
         </div>
         {items.length > 1 ? (
-          <div className="flex h-24 flex-none items-center justify-center gap-2 overflow-x-auto border-t border-modiff-border bg-modiff-panel/95 p-2">
+          <div className="flex h-24 flex-none items-center gap-2 overflow-x-auto border-t border-modiff-border bg-modiff-panel/95 p-2">
             {items.map((item, itemIndex) => (
               <MediaViewerThumbnail
                 key={item.id}

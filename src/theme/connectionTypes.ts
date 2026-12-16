@@ -2,6 +2,7 @@ import { MarkerType, type Edge } from '@xyflow/react';
 
 import type { CustomNodeType } from '../stores/useFlowStore';
 import { nodeConnectorParam } from '../studio/nodeConnectorResolution';
+import { componentPortRole, componentStyles, type ComponentRole } from './componentPortRole';
 import { dataTypeClass } from '../utils/dataTypeCategory';
 import { connectionTypes } from './connectionTypeCompatibility';
 
@@ -146,24 +147,46 @@ export function connectionTypeGradient(type: unknown): string | undefined {
   return `linear-gradient(135deg, ${stops.join(', ')})`;
 }
 
-function edgeParamTypes(edge: Edge, nodes: CustomNodeType[]) {
-  const source = nodes.find((node) => node.id === edge.source);
-  const target = nodes.find((node) => node.id === edge.target);
-  const sourceHandle = edge.sourceHandle ?? '';
-  const targetHandle = edge.targetHandle ?? '';
+export function handleComponentRole(node: Pick<CustomNodeType, 'data'> | undefined, id: string | null | undefined) {
+  if (!node || !id) return undefined;
+  return componentPortRole(nodeConnectorParam(node, id), id, node.data.params);
+}
+
+type Endpoint = Pick<CustomNodeType, 'data'> | undefined;
+
+function resolvedEdgeType(edge: Edge, source: unknown, target: unknown) {
+  if (source !== undefined || target !== undefined) return resolveConnectionType(source, target);
+  return resolvedConnectionType(concreteConnectionTypes((edge.data as ConnectionEdgeData | undefined)?.connectionType));
+}
+
+/** The payload remains the authority for compatibility. The role only changes presentation. */
+export function edgeAppearance(edge: Edge, source: Endpoint, target: Endpoint) {
+  const from = nodeConnectorParam(source, edge.sourceHandle);
+  const to = nodeConnectorParam(target, edge.targetHandle);
   return {
-    sourceType: nodeConnectorParam(source, sourceHandle)?.type,
-    targetType: nodeConnectorParam(target, targetHandle)?.type,
+    type: resolvedEdgeType(edge, from?.type, to?.type),
+    role:
+      (from && source && edge.sourceHandle
+        ? componentPortRole(from, edge.sourceHandle, source.data.params)
+        : undefined) ??
+      (to && target && edge.targetHandle ? componentPortRole(to, edge.targetHandle, target.data.params) : undefined),
   };
 }
 
+export function portColor(type: unknown, role?: ComponentRole) {
+  return role ? componentStyles[role].color : connectionColor(type);
+}
+
 export function edgeConnectionType(edge: Edge, nodes: CustomNodeType[]): ResolvedConnectionType {
-  const { sourceType, targetType } = edgeParamTypes(edge, nodes);
-  if (sourceType !== undefined || targetType !== undefined) {
-    return resolveConnectionType(sourceType, targetType);
-  }
-  const stored = (edge.data as ConnectionEdgeData | undefined)?.connectionType;
-  return resolvedConnectionType(concreteConnectionTypes(stored));
+  const source = nodeConnectorParam(
+    nodes.find((n) => n.id === edge.source),
+    edge.sourceHandle,
+  )?.type;
+  const target = nodeConnectorParam(
+    nodes.find((n) => n.id === edge.target),
+    edge.targetHandle,
+  )?.type;
+  return resolvedEdgeType(edge, source, target);
 }
 
 function connectionClassName(className: string | undefined, type: ResolvedConnectionType) {
@@ -183,8 +206,12 @@ function markerMatches(marker: Edge['markerEnd'], color: string) {
 }
 
 export function decorateConnectionEdge(edge: Edge, nodes: CustomNodeType[]): Edge {
-  const type = edgeConnectionType(edge, nodes);
-  const color = connectionColor(type);
+  const { type, role } = edgeAppearance(
+    edge,
+    nodes.find((n) => n.id === edge.source),
+    nodes.find((n) => n.id === edge.target),
+  );
+  const color = portColor(type, role);
   const className = connectionClassName(edge.className, type);
   const data = edge.data as ConnectionEdgeData | undefined;
   const unchanged =

@@ -8,7 +8,7 @@ Target environment:
 
 - Apple Silicon macOS
 - Homebrew
-- Node 24.12.0 and npm 11.6.2
+- Node 24.12.0 or a newer 24.x release and npm 11.6.2 or a newer 11.x release
 - Xcode Command Line Tools
 - `ffmpeg`
 
@@ -16,7 +16,7 @@ Install the common Homebrew packages:
 
 ```bash
 xcode-select --install
-brew install node@24 ffmpeg
+brew install uv node@24 ffmpeg
 ```
 
 If Homebrew does not put Node 24 first on your `PATH`, use your normal shell
@@ -27,15 +27,17 @@ profile to add it before running the development installer.
 From the backend checkout:
 
 ```bash
-./install.sh --accelerator mps
-./.venv/bin/python -m modiff.preflight --json --check-port 8088 --fail-on-error
-./run.sh
+uv sync --locked
+uv run --locked python -m modiff.preflight --json --check-port 8088 --fail-on-error
+uv run --locked python main.py
 ```
 
 The Apple Silicon profile keeps the core backend install on normal PyPI wheels so PyTorch can use CPU/MPS support. CUDA-only packages such as `bitsandbytes`, `dfloat11[cuda12]`, Nunchaku, `xformers`, FlashAttention, and SageAttention are not part of the default macOS path.
 
-The installer owns this environment and validates the MPS profile before
-promotion. Do not layer a separate pip-managed Torch stack into `.venv`.
+Transformers and PEFT are required base packages. Native `uv sync` uses the
+committed lock; no optional activation is needed for normal image or LoRA
+workflows. Keep operator pip changes in a separately managed environment, or
+declare them in the project before using `uv run` auto-sync.
 
 Put large model caches on a writable disk with enough space by setting `HF_HOME`, `HF_HUB_CACHE`, or `[huggingface] cache_dir` in `config.ini`. If you change `config.ini`, keep local development on:
 
@@ -45,11 +47,26 @@ host = 127.0.0.1
 port = 8088
 ```
 
-Use `host = 0.0.0.0` only for an intentional LAN or remote deployment, and protect it with a firewall or reverse proxy.
+Keep the server on loopback. For another computer, follow the
+[SSH tunnel instructions](privacy-and-security.md#test-the-packaged-app-over-ssh).
 
 ## Client Development
 
-From this client checkout:
+With the backend running, open a second terminal in the client checkout.
+
+```bash
+npm ci --include=dev
+npm run dev -- --host 127.0.0.1
+```
+
+Open the local URL Vite prints. The first workflow still needs its model files.
+Open **Setup** to see what the selected workflow requires. Install extra
+runtimes only for features that explicitly require them. Once the backend
+and client are installed, a normal launch needs no reinstall.
+
+For a single launcher that starts both processes, stop the two commands above
+and use the following from the client checkout. If you already installed both
+projects with uv and npm, skip the `install-dev.sh` line.
 
 ```bash
 chmod +x install-dev.sh run-dev.sh stop-dev.sh
@@ -65,6 +82,12 @@ The launcher:
 - starts Vite on the first available port at or after `5173`
 - sets `VITE_BACKEND_PROXY_TARGET=http://127.0.0.1:8088`
 - opens the frontend with the macOS `open` command unless `--no-browser` is passed
+
+On macOS the launcher allows up to 90 seconds for a newly started backend to
+become ready after preflight. The first launch can take longer while macOS
+checks native libraries. If startup fails, inspect
+`artifacts/dev-server-current/backend.log` before retrying. A second launch
+can reuse the existing healthy backend.
 
 If the backend already runs, start only Vite:
 
@@ -97,13 +120,25 @@ Follow [Build and deployment](deployment.md) to copy generated assets while pres
 
 ## Validation
 
-Frontend gates:
+From the client checkout, install the backend test requirements after the
+locked sync. Some frontend tests use pytest to construct an execution
+receipt. Both pytest and Playwright are development tools. Running the
+app does not require either of them.
 
 ```bash
-npm run check
+export MODIFF_BACKEND_DIR="$(cd ../MoDiff && pwd)"
+export MODIFF_BACKEND_PYTHON="$MODIFF_BACKEND_DIR/.venv/bin/python"
+export MODIFF_PYTHON="$MODIFF_BACKEND_PYTHON"
+uv pip install --python "$MODIFF_BACKEND_PYTHON" -r "$MODIFF_BACKEND_DIR/requirements/test.txt"
 npx playwright install chromium
+npm run check
 npm run check:ui
 ```
+
+For unattended checks over SSH on AC power, use `caffeinate -is npm run check`
+and `caffeinate -is npm run check:ui`. This keeps macOS awake for the duration
+of each command. If a timeout coincides with maintenance sleep, review
+`pmset -g log` and rerun the check while the Mac stays awake.
 
 Backend Apple Silicon smoke:
 

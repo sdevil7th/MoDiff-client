@@ -187,7 +187,7 @@ test('record the complete fashion demo with theme-matched captions', async ({ pa
     const prompt = before.nodes.find((item) => item.data.params.prompt)?.data.params.prompt.value;
     const custom = before.nodes.filter((item) => item.data.module.startsWith('custom.'));
     await node(page, owner.id).getByRole('button', { name: 'Choose model', exact: true }).click();
-    const picker = page.getByRole('dialog', { name: /Choose model for/u });
+    const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
     await picker.getByRole('searchbox', { name: 'Search compatible models' }).fill(repository);
     await picker.getByRole('button').filter({ hasText: repository }).first().click();
     await expect(picker.getByTestId('model-selection-review')).toBeVisible({ timeout: 60_000 });

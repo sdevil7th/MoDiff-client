@@ -1,10 +1,11 @@
 // Derived from cubiq/Mellon-client and modified by the MoDiff project.
 
+import { recoverableDialog } from './components/recoverableDialog';
 import { useSettingsStore } from './stores/useSettingsStore';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MouseEvent as ReactMouseEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useSnackbar } from './ui/snackbar';
-import { AppWindow, Boxes, GalleryVerticalEnd, LayoutTemplate, Workflow as WorkflowIcon } from 'lucide-react';
+import { AppWindow, BookOpen, Boxes, GalleryVerticalEnd, LayoutTemplate, Workflow as WorkflowIcon } from 'lucide-react';
 
 import Workflow from './components/Workflow';
 import TopBar from './components/TopBar';
@@ -14,24 +15,69 @@ import RunSessionShelf from './components/RunSessionShelf.tsx';
 import StartupWorkspaceGate from './components/StartupWorkspaceGate.tsx';
 import WorkflowTabsBar from './components/WorkflowTabsBar.tsx';
 import { useFlowStore } from './stores/useFlowStore.ts';
-import { useStudioStore } from './stores/useStudioStore.ts';
+import {
+  useStudioStore,
+  captureWorkflowOperationContext,
+  workflowOperationContextIsCurrent,
+} from './stores/useStudioStore.ts';
+import { configureStageFieldRuntime } from './stores/flowConnectionMutations';
 import { useTaskStore } from './stores/useTaskStore.ts';
 import { useGraphFixStore } from './stores/useGraphFixStore.ts';
 import { useRunIssueStore } from './stores/useRunIssueStore.ts';
-import { modiffLayout } from './theme';
 import { cx } from './utils/classNames';
 import { ModiffIconButton } from './ui';
+import { useCompactWorkspace } from './ui/useCompactWorkspace';
 import { openRunActivity } from './studio/runActivity.ts';
 import { useAutoResourcePlanSync } from './studio/useAutoResourcePlanSync.ts';
 import { useWorkflowBackendSync } from './studio/useWorkflowBackendSync.ts';
+import { supervisorControlCanPoll, waitForSupervisorMetadata } from './utils/supervisorControl';
 
 const DeveloperWorkflowLauncher = lazy(() => import('./components/DeveloperWorkflowLauncher'));
-const GraphFixDialog = lazy(() => import('./components/GraphFixDialog.tsx'));
-const RunIssuesDialog = lazy(() => import('./components/RunIssuesDialog.tsx'));
-const TemplateBrowserDialog = lazy(() => import('./components/TemplateBrowserDialog.tsx'));
-const GalleryLibraryDialog = lazy(() => import('./components/GalleryLibraryDialog.tsx'));
-const MediaViewerDialog = lazy(() => import('./components/MediaViewerDialog.tsx'));
-const MediaExportDialog = lazy(() => import('./components/MediaExportDialog.tsx'));
+const UserGuideDialog = recoverableDialog(
+  'the user guide',
+  'UserGuideDialog',
+  () => import('./components/UserGuideDialog'),
+  () => useSettingsStore.getState().setUserGuideOpen(false),
+);
+const GraphFixDialog = recoverableDialog(
+  'Fix workflow',
+  null,
+  () => import('./components/GraphFixDialog.tsx'),
+  () => useGraphFixStore.getState().closeDialog(),
+);
+const RunIssuesDialog = recoverableDialog(
+  'Run issues',
+  'RunIssuesDialog',
+  () => import('./components/RunIssuesDialog.tsx'),
+  () => {
+    useRunIssueStore.getState().closeIssues();
+    useRunIssueStore.getState().closeFailure();
+  },
+);
+const TemplateBrowserDialog = recoverableDialog(
+  'Templates',
+  null,
+  () => import('./components/TemplateBrowserDialog.tsx'),
+  () => useSettingsStore.getState().setTemplateBrowserOpen(false),
+);
+const GalleryLibraryDialog = recoverableDialog(
+  'Gallery',
+  'GalleryLibraryDialog',
+  () => import('./components/GalleryLibraryDialog.tsx'),
+  () => useSettingsStore.getState().setGalleryLibraryOpen(false),
+);
+const MediaViewerDialog = recoverableDialog(
+  'Viewer',
+  null,
+  () => import('./components/MediaViewerDialog.tsx'),
+  () => useSettingsStore.getState().setMediaViewerOpener(null),
+);
+const MediaExportDialog = recoverableDialog(
+  'Export',
+  null,
+  () => import('./components/MediaExportDialog.tsx'),
+  () => useSettingsStore.getState().setMediaExportOpener(null),
+);
 const WorkspacePanel = lazy(() => import('./components/WorkspacePanel.tsx'));
 const NodeList = lazy(() => import('./components/NodeList.tsx'));
 const GraphList = lazy(() => import('./components/GraphList.tsx'));
@@ -51,11 +97,16 @@ const ModelsLibraryPanel = lazy(() =>
   })),
 );
 
-const TAB_BAR_WIDTH = modiffLayout.tabBarWidth;
-const WORKSPACE_MIN_WIDTH = modiffLayout.workspaceMinWidth;
 const SUPERVISOR_STARTUP_TIMEOUT_MS = 5_000;
 
+configureStageFieldRuntime({
+  capture: captureWorkflowOperationContext,
+  isCurrent: workflowOperationContextIsCurrent,
+  field: (module, action, key) => useNodesStore.getState().nodesRegistry[`${module}.${action}`]?.params[key],
+});
+
 async function boundedSupervisorStartup(fetchSupervisorTasks: () => Promise<void>) {
+  await waitForSupervisorMetadata(useNodesStore);
   let timeoutId: number | undefined;
   try {
     await Promise.race([
@@ -89,6 +140,8 @@ function LeftRailButton({
   return (
     <ModiffIconButton
       label={label}
+      aria-expanded={active}
+      aria-controls="modiff-library"
       data-testid={testId}
       className={cx(
         'h-[50px] w-[54px] rounded-none text-modiff-subtle-text hover:bg-modiff-surface-hover hover:text-modiff-text focus-visible:outline-inset',
@@ -101,9 +154,76 @@ function LeftRailButton({
   );
 }
 
+function PanelDivider({
+  side,
+  width,
+  onResize,
+}: {
+  side: 'left' | 'right';
+  width: number;
+  onResize: (width: number) => void;
+}) {
+  const left = side === 'left';
+  const direction = left ? 1 : -1;
+  const [drag, setDrag] = useState<{ id: number; x: number; width: number } | null>(null);
+  const resize = (from: number, delta: number) => {
+    // The saved width can exceed the CSS cap after moving to a smaller display.
+    const limit = Math.floor(window.innerWidth * 0.4);
+    const start = Math.min(from, limit);
+    onResize(Math.min(start + delta * direction, limit));
+  };
+
+  useEffect(() => {
+    if (!drag) return;
+    const cancel = () => setDrag(null);
+    window.addEventListener('blur', cancel);
+    return () => window.removeEventListener('blur', cancel);
+  }, [drag]);
+
+  return (
+    <div
+      role="separator"
+      aria-label={left ? 'Library width' : 'Workspace width'}
+      aria-orientation="vertical"
+      aria-valuenow={width}
+      aria-valuemin={left ? 240 : 320}
+      tabIndex={0}
+      data-testid={left ? 'left-panel-resize-handle' : 'right-panel-resize-handle'}
+      className={cx(
+        'absolute top-0 h-full w-[6px] touch-none select-none cursor-col-resize hover:bg-modiff-focus/25',
+        left ? 'right-0' : 'left-0',
+        drag && 'modiff-resize-handle-active',
+      )}
+      onKeyDown={(event) => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        resize(width, event.key === 'ArrowLeft' ? -24 : 24);
+      }}
+      onPointerDown={(event) => {
+        if (!event.isPrimary || event.button !== 0 || drag) return;
+        // Cancel native selection before the first move, only on the divider.
+        event.preventDefault();
+        const handle = event.currentTarget;
+        handle.focus({ preventScroll: true });
+        handle.setPointerCapture(event.pointerId);
+        setDrag({ id: event.pointerId, x: event.clientX, width });
+      }}
+      onPointerMove={(event) => {
+        if (drag?.id !== event.pointerId || !(event.buttons & 1)) return;
+        resize(drag.width, event.clientX - drag.x);
+      }}
+      onLostPointerCapture={(event) => {
+        if (drag?.id === event.pointerId) setDrag(null);
+      }}
+    />
+  );
+}
+
 export default function App() {
+  const [canvasToolsHost, setCanvasToolsHost] = useState<HTMLDivElement | null>(null);
   useAutoResourcePlanSync();
   useWorkflowBackendSync();
+  const compact = useCompactWorkspace();
 
   const {
     isLeftPanelOpen,
@@ -111,8 +231,11 @@ export default function App() {
     leftPanelWidth,
     leftPanelTabIndex,
     rightPanelWidth,
+    activeDrawer,
     templateBrowserOpen,
     galleryLibraryOpen,
+    userGuideOpen,
+    setUserGuideOpen,
     mediaViewerOpener,
     mediaExportOpener,
     setLeftPanelOpen,
@@ -122,16 +245,54 @@ export default function App() {
     setRightPanelWidth,
     setRightPanelTab,
   } = useSettingsStore();
+  const leftVisible = isLeftPanelOpen && (!compact || activeDrawer === 'left');
+  const rightVisible = isRightPanelOpen && (!compact || activeDrawer === 'right');
+  const [workspaceWasVisible, setWorkspaceWasVisible] = useState(rightVisible);
+  useEffect(() => {
+    if (rightVisible) setWorkspaceWasVisible(true);
+    else if (!isRightPanelOpen) setWorkspaceWasVisible(false);
+  }, [rightVisible, isRightPanelOpen]);
+  // Keep an open workspace's dialogs and draft state alive when a breakpoint hides its drawer.
+  const mountWorkspace = rightVisible || (isRightPanelOpen && workspaceWasVisible);
+  const closeDrawer = () => {
+    if (activeDrawer === 'left') setLeftPanelOpen(false);
+    if (activeDrawer === 'right') setRightPanelOpen(false);
+  };
+
+  useEffect(() => {
+    const openCommands = (event: KeyboardEvent) => {
+      if (
+        !(event.metaKey || event.ctrlKey) ||
+        event.key.toLowerCase() !== 'k' ||
+        document.querySelector('[aria-modal="true"]')
+      )
+        return;
+      event.preventDefault();
+      const settings = useSettingsStore.getState();
+      settings.setRightPanelOpen(true);
+      settings.setRightPanelTab('studio');
+      settings.setCommandPaletteOpen(true);
+    };
+    window.addEventListener('keydown', openCommands);
+    return () => window.removeEventListener('keydown', openCommands);
+  }, []);
 
   const { connect: websocketConnect, disconnect: websocketDisconnect } = useWebsocketStore();
   const websocketConnected = useWebsocketStore((state) => state.isConnected);
   const fetchSupervisorTasks = useTaskStore((state) => state.fetchSupervisorTasks);
   const currentTask = useTaskStore((state) => state.currentTask);
   const taskCount = useTaskStore((state) => state.taskCount);
+  const workerControl = useNodesStore((state) => state.runtimeStatus?.workerControl);
   const graphFixDialogOpen = useGraphFixStore((state) => state.dialogOpen);
   const runIssuesDialogOpen = useRunIssueStore((state) => state.issueDialogOpen || state.failureDialogOpen);
   const nodeCount = useFlowStore((state) => state.nodes.length);
   const launcherDismissed = useStudioStore((state) => state.launcherDismissed);
+  const finishingLauncher = useStudioStore(
+    (state) =>
+      state.canvasTransition?.type === 'task_graph_building' &&
+      state.canvasTransition.keepLauncher &&
+      state.canvasTransition.workflowTabId === state.activeWorkflowTabId,
+  );
   const fetchBackendOutputs = useStudioStore((state) => state.fetchBackendOutputs);
   const workflowCanvasHydrated = useStudioStore((state) => state.workflowCanvasHydrated);
   const hydrateActiveWorkflowCanvas = useStudioStore((state) => state.hydrateActiveWorkflowCanvas);
@@ -142,7 +303,6 @@ export default function App() {
 
   const { enqueueSnackbar } = useSnackbar();
   const { error: nodesStoreError, fetchRegistry } = useNodesStore();
-  const activePanelRef = useRef<'left' | 'right' | null>(null);
   const initialRegistryRequestedRef = useRef(false);
   const initialOutputsRequestedRef = useRef(false);
   const initialActiveRunRestoreRequestedRef = useRef(false);
@@ -161,52 +321,6 @@ export default function App() {
       isRightPanelOpen ? `${rightPanelWidth}px` : '0px',
     );
   }, [isLeftPanelOpen, isRightPanelOpen, leftPanelWidth, rightPanelWidth]);
-
-  const handlePanelResize = useCallback(
-    (e: MouseEvent) => {
-      if (!activePanelRef.current) return;
-
-      if (activePanelRef.current === 'left') {
-        const newWidth = e.clientX - TAB_BAR_WIDTH;
-        const workspaceWidth = window.innerWidth - newWidth;
-
-        if (workspaceWidth < WORKSPACE_MIN_WIDTH) {
-          return;
-        }
-
-        setLeftPanelWidth(newWidth);
-      } else if (activePanelRef.current === 'right') {
-        const newWidth = window.innerWidth - e.clientX;
-        if (newWidth >= WORKSPACE_MIN_WIDTH) {
-          setRightPanelWidth(newWidth);
-        } else {
-          setRightPanelWidth(WORKSPACE_MIN_WIDTH);
-        }
-      }
-    },
-    [setLeftPanelWidth, setRightPanelWidth],
-  );
-
-  const stopResize = useCallback(() => {
-    document.querySelector('.modiff-resize-handle-active')?.classList.remove('modiff-resize-handle-active');
-    activePanelRef.current = null;
-    document.removeEventListener('mousemove', handlePanelResize);
-    document.removeEventListener('mouseup', stopResize);
-    document.body.style.cursor = 'default';
-  }, [handlePanelResize]);
-
-  const startResize = useCallback(
-    (panel: 'left' | 'right', e: ReactMouseEvent) => {
-      if (e.target instanceof HTMLElement) {
-        e.target.classList.add('modiff-resize-handle-active');
-      }
-      activePanelRef.current = panel;
-      document.addEventListener('mousemove', handlePanelResize);
-      document.addEventListener('mouseup', stopResize);
-      document.body.style.cursor = 'col-resize';
-    },
-    [handlePanelResize, stopResize],
-  );
 
   const loadRegistry = useCallback(async () => {
     setRegistryStartupStatus('loading');
@@ -330,12 +444,14 @@ export default function App() {
     // remains connected. Reconcile active runs through the process-external
     // supervisor until the queue is empty; this keeps the visible task state
     // truthful without navigating away from the user's current workflow.
-    if (websocketConnected && taskCount === 0) return;
+    if (!supervisorControlCanPoll() || (websocketConnected && taskCount === 0)) return;
     let disposed = false;
+    const abort = new AbortController();
     let timer: number | undefined;
     const pollSupervisor = async () => {
+      if (!(await waitForSupervisorMetadata(useNodesStore, abort.signal))) return;
       await fetchSupervisorTasks();
-      if (!disposed) {
+      if (!disposed && supervisorControlCanPoll()) {
         timer = window.setTimeout(
           () => {
             void pollSupervisor();
@@ -347,9 +463,10 @@ export default function App() {
     void pollSupervisor();
     return () => {
       disposed = true;
+      abort.abort();
       if (timer !== undefined) window.clearTimeout(timer);
     };
-  }, [fetchSupervisorTasks, taskCount, websocketConnected]);
+  }, [fetchSupervisorTasks, taskCount, websocketConnected, workerControl]);
 
   const criticalDiscoveryKeys = useMemo(
     () => ['nodes', 'runtime', 'hfCache', 'localModels', 'modelCache', 'capabilities'] as const,
@@ -418,18 +535,9 @@ export default function App() {
     }
   }, [nodesStoreError, enqueueSnackbar, startupComplete]);
 
-  // Cleanup listeners if component unmounts while resizing
-  useEffect(() => {
-    return () => {
-      if (activePanelRef.current) {
-        stopResize();
-      }
-    };
-  }, [stopResize]);
-
   const handleTabChange = useCallback(
     (index: number) => {
-      if (index === leftPanelTabIndex) {
+      if (index === leftPanelTabIndex && leftVisible) {
         setLeftPanelOpen(false);
         setLeftPanelTabIndex(-1);
       } else {
@@ -437,22 +545,45 @@ export default function App() {
         setLeftPanelTabIndex(index);
       }
     },
-    [setLeftPanelTabIndex, setLeftPanelOpen, leftPanelTabIndex],
+    [setLeftPanelTabIndex, setLeftPanelOpen, leftPanelTabIndex, leftVisible],
   );
 
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-modiff-bg text-modiff-text">
+      <a
+        href="#workflow-canvas"
+        className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-modiff-panel focus:p-2"
+      >
+        Jump to workflow canvas
+      </a>
       {/* Top Navigation Bar */}
-      <div className="h-[58px] flex-none bg-modiff-surface text-modiff-text">
+      <div className="min-h-[58px] flex-none bg-modiff-surface text-modiff-text">
         <TopBar />
       </div>
 
       {/* Main Content Area */}
-      <div className="flex min-h-0 flex-1 flex-row overflow-hidden">
+      <div
+        className="relative flex min-h-0 flex-1 flex-row overflow-hidden"
+        onKeyDown={(event) => {
+          if (
+            compact &&
+            activeDrawer &&
+            event.key === 'Escape' &&
+            !event.defaultPrevented &&
+            !document.querySelector('[aria-modal="true"], [role="menu"], [role="listbox"]')
+          ) {
+            closeDrawer();
+            document.getElementById('workflow-canvas')?.focus();
+          }
+        }}
+      >
         {/* Icon Tab Bar */}
-        <div className="flex w-[54px] flex-none flex-col items-center justify-center bg-modiff-bg">
+        <nav
+          aria-label="Libraries"
+          className="flex w-[54px] flex-none flex-col items-center justify-center-safe overflow-y-auto bg-modiff-bg"
+        >
           <LeftRailButton
-            active={leftPanelTabIndex === 0}
+            active={leftVisible && leftPanelTabIndex === 0}
             label="Node library"
             onClick={() => handleTabChange(0)}
             testId="left-tab-nodes"
@@ -461,7 +592,7 @@ export default function App() {
           </LeftRailButton>
 
           <LeftRailButton
-            active={leftPanelTabIndex === 1}
+            active={leftVisible && leftPanelTabIndex === 1}
             label="Templates library"
             onClick={() => handleTabChange(1)}
             testId="left-tab-templates"
@@ -470,7 +601,7 @@ export default function App() {
           </LeftRailButton>
 
           <LeftRailButton
-            active={leftPanelTabIndex === 2}
+            active={leftVisible && leftPanelTabIndex === 2}
             label="Gallery"
             onClick={() => handleTabChange(2)}
             testId="left-tab-assets"
@@ -479,7 +610,7 @@ export default function App() {
           </LeftRailButton>
 
           <LeftRailButton
-            active={leftPanelTabIndex === 3}
+            active={leftVisible && leftPanelTabIndex === 3}
             label="Models library"
             onClick={() => handleTabChange(3)}
             testId="left-tab-models"
@@ -488,18 +619,35 @@ export default function App() {
           </LeftRailButton>
 
           <LeftRailButton
-            active={leftPanelTabIndex === 4}
+            active={leftVisible && leftPanelTabIndex === 4}
             label="Workflow library"
             onClick={() => handleTabChange(4)}
             testId="left-tab-workflows"
           >
             <WorkflowIcon size={20} />
           </LeftRailButton>
-        </div>
+          <ModiffIconButton
+            aria-haspopup="dialog"
+            label="MoDiff guide"
+            title="Open the MoDiff guide and node reference"
+            className="h-[54px] w-[54px] rounded-none py-1 focus-visible:outline-inset"
+            onClick={() => setUserGuideOpen(true)}
+          >
+            <BookOpen size={19} />
+            <span className="text-xs font-semibold">Guide</span>
+          </ModiffIconButton>
+        </nav>
 
         {/* Left Panel */}
         <div
-          className="relative min-w-0 w-[var(--modiff-left-panel-width)] flex-none overflow-y-auto overflow-x-hidden border-r border-modiff-border bg-modiff-bg"
+          id="modiff-library"
+          hidden={!leftVisible}
+          className={cx(
+            'min-w-0 w-[var(--modiff-left-panel-width)] flex-none overflow-y-auto overflow-x-hidden border-r border-modiff-border bg-modiff-bg',
+            compact
+              ? 'absolute inset-y-0 left-[54px] z-20 max-w-[calc(100%-3.5rem)] shadow-modiff-panel'
+              : 'relative max-w-[40%]',
+          )}
           data-testid="left-panel"
         >
           <Suspense
@@ -520,42 +668,54 @@ export default function App() {
             {leftPanelTabIndex === 4 && <GraphList />}
           </Suspense>
 
-          {/* Resize handle */}
-          <div
-            className="absolute right-0 top-0 h-full w-[6px] cursor-col-resize hover:bg-modiff-focus/25"
-            data-testid="left-panel-resize-handle"
-            onMouseDown={(e) => startResize('left', e)}
-          />
+          {!compact && <PanelDivider side="left" width={leftPanelWidth} onResize={setLeftPanelWidth} />}
         </div>
 
         {/* Main Content */}
-        <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
-          <WorkflowTabsBar />
-          <div className="relative min-h-0 flex-1">
-            <Workflow />
-            {workflowCanvasHydrated && nodeCount === 0 && !launcherDismissed && (
-              <Suspense fallback={null}>
-                <DeveloperWorkflowLauncher />
-              </Suspense>
-            )}
-            <RunSessionShelf />
+        <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
+          <WorkflowTabsBar toolsRef={setCanvasToolsHost} />
+          <div
+            id="workflow-canvas"
+            role="region"
+            aria-label="Workflow canvas"
+            tabIndex={-1}
+            className="relative min-h-0 flex-1"
+            data-canvas-workspace
+            onFocus={(event) => {
+              if (compact && event.target === event.currentTarget) closeDrawer();
+            }}
+          >
+            <Workflow toolsHost={canvasToolsHost} />
+            {startupComplete &&
+              workflowCanvasHydrated &&
+              ((nodeCount === 0 && !launcherDismissed) || finishingLauncher) && (
+                <Suspense fallback={null}>
+                  <DeveloperWorkflowLauncher />
+                </Suspense>
+              )}
           </div>
-        </div>
+          <RunSessionShelf />
+        </main>
 
         {/* Right Panel */}
-        <div className="relative w-[var(--modiff-right-panel-width)] flex-none overflow-y-auto overflow-x-hidden bg-modiff-bg">
-          {isRightPanelOpen ? (
+        <div
+          id="modiff-workspace"
+          hidden={!rightVisible}
+          className={cx(
+            'w-[var(--modiff-right-panel-width)] flex-none overflow-y-auto overflow-x-hidden bg-modiff-bg',
+            compact
+              ? 'absolute inset-y-0 right-0 z-20 max-w-[calc(100%-3.5rem)] border-l border-modiff-border shadow-modiff-panel'
+              : 'relative max-w-[40%]',
+          )}
+        >
+          {mountWorkspace ? (
             <Suspense fallback={null}>
               <WorkspacePanel />
             </Suspense>
           ) : null}
 
-          {/* Resize handle */}
-          {isRightPanelOpen && (
-            <div
-              className="absolute left-0 top-0 h-full w-[6px] cursor-col-resize hover:bg-modiff-focus/25"
-              onMouseDown={(e) => startResize('right', e)}
-            />
+          {rightVisible && !compact && (
+            <PanelDivider side="right" width={rightPanelWidth} onResize={setRightPanelWidth} />
           )}
         </div>
       </div>
@@ -564,6 +724,7 @@ export default function App() {
         {graphFixDialogOpen ? <GraphFixDialog /> : null}
         {templateBrowserOpen ? <TemplateBrowserDialog entry={false} /> : null}
         {galleryLibraryOpen ? <GalleryLibraryDialog /> : null}
+        {userGuideOpen ? <UserGuideDialog /> : null}
         {mediaViewerOpener ? <MediaViewerDialog /> : null}
         {mediaExportOpener ? <MediaExportDialog /> : null}
       </Suspense>

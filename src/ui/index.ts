@@ -143,7 +143,7 @@ export type { ModiffMenuActionProps, ModiffMenuRootProps, ModiffMenuSurfaceProps
 export { ModiffButton, ModiffDialog, ModiffIconButton, ModiffProgress, ModiffStatusOverlay } from './primitives';
 export type { ModiffActionTone } from './actionStyles';
 export type { ModiffButtonProps, ModiffIconButtonProps } from './primitives';
-export { ModiffPopover, ModiffTooltip } from './overlays';
+export { ModiffDock, ModiffPopover, ModiffTooltip } from './overlays';
 export type {
   ModiffOverlayAnchor,
   ModiffOverlayPlacement,

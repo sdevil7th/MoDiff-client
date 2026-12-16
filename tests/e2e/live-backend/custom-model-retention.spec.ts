@@ -62,7 +62,7 @@ test('model replacement retains a trusted custom prompt supplier and compatible 
       .locator(`.react-flow__node[data-id="${owner}"]`)
       .getByRole('button', { name: 'Choose model', exact: true })
       .click();
-    const picker = page.getByRole('dialog', { name: 'Choose model for Load Models', exact: true });
+    const picker = page.getByRole('dialog', { name: 'Choose model', exact: true });
     await picker.getByRole('searchbox', { name: 'Search compatible models' }).fill(repository!);
     await picker.getByRole('button').filter({ hasText: repository! }).click();
     await expect(picker.getByTestId('model-selection-review')).toBeVisible({ timeout: 60_000 });
@@ -79,7 +79,11 @@ test('model replacement retains a trusted custom prompt supplier and compatible 
     await writeFile(test.info().outputPath(`${pipeline}.json`), JSON.stringify(changed, null, 2));
   }
   const beforeReload = await page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph());
-  await page.reload();
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  // React Flow can paint persisted cards before the workflow bridge is ready.
+  await page.waitForFunction(() => Boolean(window.__MODIFF_E2E__?.getState().studio.workflowCanvasHydrated), null, {
+    timeout: 90_000,
+  });
   await expect(page.locator(`.react-flow__node[data-id="${customId}"]`)).toBeVisible({ timeout: 45_000 });
   const after = await page.evaluate(() => window.__MODIFF_E2E__!.exportWorkflowGraph());
   expect(after.edges).toEqual(beforeReload.edges);

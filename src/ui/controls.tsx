@@ -8,6 +8,8 @@ import {
   Disclosure,
   DisclosureButton,
   DisclosurePanel,
+  Field,
+  Label,
   Listbox,
   ListboxButton,
   ListboxOption,
@@ -31,10 +33,17 @@ import {
 } from 'react';
 
 import { cx } from '../utils/classNames';
-import { visibleModiffComboboxOptions } from './comboboxOptions';
+import {
+  groupedChoices,
+  optionText,
+  selectableChange,
+  virtualChoices,
+  visibleModiffComboboxOptions,
+} from './comboboxOptions';
 import { controlHeightClasses, controlMinHeightClasses, type ModiffControlSize } from './controlStyles';
 import { ModiffFieldControlContext, useModiffFieldControl } from './fieldContext';
 import { ModiffTooltip } from './overlays';
+import { SEARCHABLE_OPTION_COUNT, SearchableSelect } from './SearchableSelect';
 
 const controlBaseClassName =
   'rounded-modiff-compact border border-modiff-border bg-modiff-bg text-modiff-text transition placeholder:text-modiff-subtle-text hover:border-modiff-border-subtle focus:border-modiff-focus focus:outline-none focus-visible:ring-2 focus-visible:ring-modiff-focus/35 read-only:cursor-default read-only:bg-modiff-disabled/10 disabled:cursor-not-allowed disabled:border-modiff-border disabled:bg-modiff-disabled/15 disabled:text-modiff-subtle-text disabled:opacity-60 aria-invalid:border-modiff-invalid aria-invalid:focus-visible:ring-modiff-invalid/35';
@@ -91,7 +100,7 @@ export function ModiffFieldShell({
       <div
         className={cx(
           'min-w-0 gap-1',
-          layout === 'stacked' ? 'grid' : 'flex items-center',
+          layout === 'stacked' ? 'grid grid-cols-1' : 'flex items-center',
           disabled && 'opacity-60',
           readOnly && 'data-[readonly=true]:opacity-90',
           className,
@@ -102,7 +111,13 @@ export function ModiffFieldShell({
         {label ? (
           <label
             htmlFor={controlId}
-            className={cx('text-modiff-label font-semibold text-modiff-subtle-text', labelClassName)}
+            data-field-label
+            title={typeof label === 'string' ? label : undefined}
+            className={cx(
+              'text-modiff-label font-semibold text-modiff-subtle-text',
+              layout === 'stacked' && 'max-w-full wrap-anywhere',
+              labelClassName,
+            )}
           >
             {label}
             {required ? (
@@ -211,7 +226,10 @@ export const ModiffSearchInput = forwardRef<HTMLInputElement, ModiffSearchInputP
           aria-label={clearLabel}
           title={clearLabel}
           disabled={disabled || readOnly}
-          onClick={onClear}
+          onClick={(event) => {
+            event.currentTarget.parentElement?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+            onClear();
+          }}
           className="absolute right-0.5 top-1/2 grid size-7 -translate-y-1/2 place-items-center rounded-modiff-compact text-modiff-subtle-text transition hover:bg-modiff-surface-hover hover:text-modiff-text active:bg-modiff-surface-pressed disabled:cursor-not-allowed disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-modiff-focus"
         >
           <X size={14} />
@@ -375,6 +393,32 @@ export const ModiffTextarea = forwardRef<HTMLTextAreaElement, ModiffTextareaProp
   );
 });
 
+// A canvas zoom can make the trigger much narrower than the option text.
+// Keep compact triggers, but allow the portalled menu to show each full value.
+const choiceMenu =
+  'max-h-72 [--anchor-max-height:18rem] overscroll-contain nowheel min-w-[min(18rem,calc(100vw-1rem))] max-w-[calc(100vw-1rem)] overflow-auto rounded-modiff-panel border border-modiff-border-subtle bg-modiff-surface p-1 font-sans text-modiff-text shadow-modiff-node outline-none';
+const selectMenu =
+  'w-[var(--button-width)] text-sm transition duration-100 ease-out data-[closed]:pointer-events-none data-[closed]:scale-95 data-[closed]:opacity-0';
+const choiceLabel = 'min-w-0 flex-1 wrap-anywhere whitespace-normal';
+
+// In virtual mode Headless UI owns the row renderer even with zero rows.
+// Keep the empty message in the panel and out of the selectable collection.
+const ChoicePanel = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement> & { emptyMessage?: string }>(
+  function ChoicePanel({ emptyMessage, children, ...props }, ref) {
+    return (
+      <div {...props} ref={ref}>
+        {emptyMessage ? (
+          <div role="status" className="px-2 py-2 text-modiff-metadata text-modiff-subtle-text">
+            {emptyMessage}
+          </div>
+        ) : (
+          children
+        )}
+      </div>
+    );
+  },
+);
+
 export type ModiffComboboxOption = {
   disabled?: boolean;
   label: string;
@@ -410,7 +454,7 @@ export type ModiffComboboxProps = {
 
 export function ModiffCombobox({
   openOnFocus = false,
-  wrapOptions = false,
+  wrapOptions = true,
   'aria-describedby': ariaDescribedBy,
   'aria-errormessage': ariaErrorMessage,
   'aria-label': ariaLabel,
@@ -448,6 +492,22 @@ export function ModiffCombobox({
   const selectedValues = multiple ? (Array.isArray(value) ? value : []) : typeof value === 'string' ? [value] : [];
   const [editingQuery, setEditingQuery] = useState(false);
   const visibleOptions = visibleModiffComboboxOptions(options, query, selectedValues, multiple, editingQuery);
+  const virtual = virtualChoices(options, visibleOptions);
+  const renderOption = (option: ModiffComboboxOption) => (
+    <ComboboxOption
+      key={option.value}
+      value={option.value}
+      disabled={option.disabled}
+      className="group flex w-full min-h-8 cursor-default select-none items-center gap-2 rounded-modiff-compact px-2 py-1.5 text-left text-modiff-text outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 data-[focus]:bg-modiff-selected-surface data-[focus]:text-hf-yellow"
+    >
+      <span className="grid size-4 shrink-0 place-items-center text-hf-yellow">
+        <Check size={13} className="invisible group-data-[selected]:visible" aria-hidden="true" />
+      </span>
+      <span title={option.label} className={wrapOptions ? choiceLabel : 'min-w-0 flex-1 truncate'}>
+        {option.label}
+      </span>
+    </ComboboxOption>
+  );
 
   const content = (
     <div className={cx('relative min-w-0 flex-1', className)}>
@@ -524,33 +584,21 @@ export function ModiffCombobox({
         </ModiffTooltip>
       </div>
       <ComboboxOptions
+        as={ChoicePanel}
+        emptyMessage={visibleOptions.length === 0 ? emptyMessage : undefined}
         anchor="bottom start"
         portal
         modal={false}
-        className="z-[100] max-h-72 [--anchor-max-height:18rem] overscroll-contain nowheel w-[var(--input-width)] min-w-40 overflow-auto rounded-modiff-panel border border-modiff-border-subtle bg-modiff-surface p-1 font-sans text-modiff-control text-modiff-text shadow-modiff-node outline-none empty:invisible"
-      >
-        {visibleOptions.length === 0 ? (
-          <div className="px-2 py-2 text-modiff-metadata text-modiff-subtle-text">{emptyMessage}</div>
-        ) : (
-          visibleOptions.map((option) => (
-            <ComboboxOption
-              key={option.value}
-              value={option.value}
-              disabled={option.disabled}
-              className="group flex min-h-8 cursor-default select-none items-center gap-2 rounded-modiff-compact px-2 py-1.5 text-left text-modiff-text outline-none data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 data-[focus]:bg-modiff-selected-surface data-[focus]:text-hf-yellow"
-            >
-              <span className="grid size-4 shrink-0 place-items-center text-hf-yellow">
-                <Check size={13} className="invisible group-data-[selected]:visible" aria-hidden="true" />
-              </span>
-              <span
-                title={option.label}
-                className={cx('min-w-0 flex-1', wrapOptions ? 'break-words whitespace-normal' : 'truncate')}
-              >
-                {option.label}
-              </span>
-            </ComboboxOption>
-          ))
+        className={cx(
+          choiceMenu,
+          // Give the virtualizer a stable viewport during its first row measurement.
+          virtual && visibleOptions.length >= 16 && 'h-72',
+          'z-[100] w-[var(--input-width)] text-modiff-control empty:invisible',
         )}
+      >
+        {virtual
+          ? ({ option }: { option: string }) => renderOption(virtual.row(option))
+          : visibleOptions.map(renderOption)}
       </ComboboxOptions>
     </div>
   );
@@ -559,9 +607,11 @@ export function ModiffCombobox({
     return (
       <Combobox
         immediate={openOnFocus}
+        virtual={virtual?.config}
         multiple
         value={[...selectedValues]}
         onChange={(nextValue) => {
+          if (!selectableChange(visibleOptions, selectedValues, nextValue)) return;
           setEditingQuery(false);
           if (!field.readOnly) onValueChange(nextValue);
         }}
@@ -575,8 +625,10 @@ export function ModiffCombobox({
   return (
     <Combobox
       immediate={openOnFocus}
+      virtual={virtual?.config}
       value={selectedValues[0] ?? null}
       onChange={(nextValue) => {
+        if (nextValue !== null && !selectableChange(visibleOptions, selectedValues, nextValue)) return;
         setEditingQuery(false);
         if (!field.readOnly) onValueChange(nextValue);
       }}
@@ -589,12 +641,14 @@ export function ModiffCombobox({
 
 export type ModiffSelectOption = {
   disabled?: boolean;
+  disabledReason?: string;
   group?: string;
   label: ReactNode;
   value: string;
 };
 
 export type ModiffSelectProps = {
+  'data-run-recovery-field'?: string;
   'aria-describedby'?: string;
   'aria-errormessage'?: string;
   'aria-label'?: string;
@@ -621,6 +675,7 @@ export type ModiffSelectProps = {
 };
 
 export function ModiffSelect({
+  'data-run-recovery-field': recoveryField,
   'aria-describedby': ariaDescribedBy,
   'aria-errormessage': ariaErrorMessage,
   'aria-label': ariaLabel,
@@ -641,7 +696,7 @@ export function ModiffSelect({
   readOnly,
   required,
   size = 'dense',
-  title,
+  title: suppliedTitle,
   value,
 }: ModiffSelectProps) {
   const generatedId = useId();
@@ -656,27 +711,21 @@ export function ModiffSelect({
   });
   const buttonId = field.id ?? generatedId;
   const selectedOption = options.find((option) => option.value === value);
-  const optionGroups = options.reduce<Array<{ group?: string; options: ModiffSelectOption[] }>>((groups, option) => {
-    const current = groups[groups.length - 1];
-    if (!current || current.group !== option.group) {
-      groups.push({ group: option.group, options: [option] });
-    } else {
-      current.options.push(option);
-    }
-    return groups;
-  }, []);
+  const title = suppliedTitle ?? optionText(selectedOption?.label ?? placeholder);
+  const optionGroups = groupedChoices(options);
 
   const renderOption = (option: ModiffSelectOption) => (
     <ListboxOption
       key={option.value}
       value={option.value}
       disabled={option.disabled}
+      aria-description={option.disabledReason}
       className="group flex min-h-8 cursor-default select-none items-center gap-2 rounded-modiff-compact px-2 py-1.5 text-left text-modiff-text outline-none data-[active]:bg-modiff-surface-pressed data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 data-[focus]:bg-modiff-selected-surface data-[focus]:text-hf-yellow"
     >
       <span className="grid size-4 shrink-0 place-items-center text-hf-yellow">
         <Check size={14} className="invisible group-data-[selected]:visible" aria-hidden="true" />
       </span>
-      <span className="min-w-0 flex-1 truncate">{option.label}</span>
+      <span className={choiceLabel}>{option.label}</span>
     </ListboxOption>
   );
   const selectButtonClassName = cx(
@@ -694,6 +743,37 @@ export function ModiffSelect({
     </>
   );
 
+  if (options.length >= SEARCHABLE_OPTION_COUNT && !field.readOnly) {
+    return (
+      <SearchableSelect
+        button={selectButtonContent}
+        buttonProps={{
+          id: buttonId,
+          title,
+          'aria-describedby': field.ariaDescribedBy,
+          'aria-errormessage': field.ariaErrorMessage,
+          'aria-invalid': field.invalid || undefined,
+          'aria-label': ariaLabel,
+          'aria-labelledby': ariaLabelledBy,
+          'aria-required': field.required || undefined,
+          className: selectButtonClassName,
+          ...{ 'data-testid': testId, 'data-run-recovery-field': recoveryField },
+        }}
+        className={className}
+        optionsClassName={optionsClassName}
+        disabled={field.disabled}
+        invalid={field.invalid}
+        form={form}
+        name={name}
+        layer={layer}
+        options={options}
+        values={[value]}
+        onChange={([next]) => {
+          if (next !== undefined) onValueChange(next);
+        }}
+      />
+    );
+  }
   return (
     <Listbox
       value={value}
@@ -720,6 +800,7 @@ export function ModiffSelect({
             aria-readonly="true"
             aria-required={field.required || undefined}
             data-testid={testId}
+            data-run-recovery-field={recoveryField}
             disabled={field.disabled}
             title={title}
             className={selectButtonClassName}
@@ -736,6 +817,7 @@ export function ModiffSelect({
             aria-labelledby={ariaLabelledBy}
             aria-required={field.required || undefined}
             data-testid={testId}
+            data-run-recovery-field={recoveryField}
             title={title}
             className={selectButtonClassName}
           >
@@ -747,11 +829,7 @@ export function ModiffSelect({
           portal
           modal={false}
           transition
-          className={cx(
-            'max-h-72 [--anchor-max-height:18rem] overscroll-contain nowheel w-[var(--button-width)] min-w-32 overflow-auto rounded-modiff-panel border border-modiff-border-subtle bg-modiff-surface p-1 font-sans text-sm text-modiff-text shadow-modiff-node outline-none transition duration-100 ease-out data-[closed]:pointer-events-none data-[closed]:scale-95 data-[closed]:opacity-0',
-            layer === 'popover' ? 'z-[120]' : 'z-[100]',
-            optionsClassName,
-          )}
+          className={cx(choiceMenu, selectMenu, layer === 'popover' ? 'z-[120]' : 'z-[100]', optionsClassName)}
         >
           {optionGroups.map((group, groupIndex) => {
             if (!group.group) return group.options.map(renderOption);
@@ -796,12 +874,13 @@ export function ModiffMultiSelect({
   onValueChange,
   options,
   optionsClassName,
+  layer = 'panel',
   placeholder = 'Select…',
   readOnly,
   renderValue,
   required,
   size = 'dense',
-  title,
+  title: suppliedTitle,
   value,
 }: ModiffMultiSelectProps) {
   const generatedId = useId();
@@ -816,27 +895,25 @@ export function ModiffMultiSelect({
   });
   const buttonId = field.id ?? generatedId;
   const selectedOptions = options.filter((option) => value.includes(option.value));
-  const optionGroups = options.reduce<Array<{ group?: string; options: ModiffSelectOption[] }>>((groups, option) => {
-    const current = groups[groups.length - 1];
-    if (!current || current.group !== option.group) {
-      groups.push({ group: option.group, options: [option] });
-    } else {
-      current.options.push(option);
-    }
-    return groups;
-  }, []);
+  const title =
+    suppliedTitle ??
+    (selectedOptions.length
+      ? selectedOptions.map((option) => optionText(option.label)).join(', ')
+      : optionText(placeholder));
+  const optionGroups = groupedChoices(options);
 
   const renderOption = (option: ModiffSelectOption) => (
     <ListboxOption
       key={option.value}
       value={option.value}
       disabled={option.disabled}
+      aria-description={option.disabledReason}
       className="group flex min-h-8 cursor-default select-none items-center gap-2 rounded-modiff-compact px-2 py-1.5 text-left text-modiff-text outline-none data-[active]:bg-modiff-surface-pressed data-[disabled]:cursor-not-allowed data-[disabled]:opacity-40 data-[focus]:bg-modiff-selected-surface data-[focus]:text-hf-yellow"
     >
       <span className="grid size-4 shrink-0 place-items-center rounded-[3px] border border-modiff-border-subtle bg-modiff-bg text-modiff-on-accent group-data-[selected]:border-hf-yellow group-data-[selected]:bg-hf-yellow">
         <Check size={12} className="invisible group-data-[selected]:visible" aria-hidden="true" />
       </span>
-      <span className="min-w-0 flex-1 truncate">{option.label}</span>
+      <span className={choiceLabel}>{option.label}</span>
     </ListboxOption>
   );
   const multiSelectButtonClassName = cx(
@@ -849,7 +926,7 @@ export function ModiffMultiSelect({
   );
   const multiSelectButtonContent = (
     <>
-      <span className="min-w-0 flex-1">
+      <span className={cx('min-w-0 flex-1', (!renderValue || !selectedOptions.length) && 'truncate')}>
         {selectedOptions.length === 0
           ? placeholder
           : (renderValue?.(selectedOptions) ?? selectedOptions.map((option) => option.label).join(', '))}
@@ -858,6 +935,36 @@ export function ModiffMultiSelect({
     </>
   );
 
+  if (options.length >= SEARCHABLE_OPTION_COUNT && !field.readOnly) {
+    return (
+      <SearchableSelect
+        button={multiSelectButtonContent}
+        buttonProps={{
+          id: buttonId,
+          title,
+          'aria-describedby': field.ariaDescribedBy,
+          'aria-errormessage': field.ariaErrorMessage,
+          'aria-invalid': field.invalid || undefined,
+          'aria-label': ariaLabel,
+          'aria-labelledby': ariaLabelledBy,
+          'aria-required': field.required || undefined,
+          className: multiSelectButtonClassName,
+          ...{ 'data-testid': testId },
+        }}
+        className={className}
+        optionsClassName={optionsClassName}
+        disabled={field.disabled}
+        invalid={field.invalid}
+        form={form}
+        name={name}
+        layer={layer}
+        options={options}
+        values={[...value]}
+        multiple
+        onChange={onValueChange}
+      />
+    );
+  }
   return (
     <Listbox
       multiple
@@ -908,14 +1015,11 @@ export function ModiffMultiSelect({
           </ListboxButton>
         )}
         <ListboxOptions
-          anchor="bottom end"
+          anchor="bottom start"
           portal
           modal={false}
           transition
-          className={cx(
-            'z-[100] max-h-72 [--anchor-max-height:18rem] overscroll-contain nowheel min-w-[var(--button-width)] overflow-auto rounded-modiff-panel border border-modiff-border-subtle bg-modiff-surface p-1 font-sans text-sm text-modiff-text shadow-modiff-node outline-none transition duration-100 ease-out data-[closed]:scale-95 data-[closed]:opacity-0',
-            optionsClassName,
-          )}
+          className={cx(choiceMenu, selectMenu, layer === 'popover' ? 'z-[120]' : 'z-[100]', optionsClassName)}
         >
           {optionGroups.map((group, groupIndex) => {
             if (!group.group) return group.options.map(renderOption);
@@ -992,7 +1096,8 @@ export function ModiffCheckbox({
   });
 
   return (
-    <label
+    <Field
+      disabled={field.disabled}
       className={cx(
         'inline-flex min-w-0 items-center gap-2 text-modiff-control text-modiff-text',
         field.disabled ? 'cursor-not-allowed' : field.readOnly ? 'cursor-default' : 'cursor-pointer',
@@ -1032,10 +1137,10 @@ export function ModiffCheckbox({
           aria-hidden="true"
         />
       </Checkbox>
-      <span id={labelId} className="min-w-0">
+      <Label id={labelId} htmlFor={field.id} aria-label={ariaLabel} className="min-w-0">
         {label}
-      </span>
-    </label>
+      </Label>
+    </Field>
   );
 }
 

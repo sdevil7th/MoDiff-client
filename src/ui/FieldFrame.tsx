@@ -22,7 +22,12 @@ export function FieldFrame({
   return (
     <div
       data-key={dataKey}
-      className={cx('w-full', hidden && 'modiff-hidden', disabled && 'modiff-disabled', className)}
+      className={cx(
+        'min-w-0 w-full [&_[data-field-label]]:min-w-0 [&_[data-field-label]]:truncate [&_[data-field-label]]:text-modiff-control [&_[data-field-label]]:font-semibold [&_[data-field-label]]:text-modiff-text',
+        hidden && 'modiff-hidden',
+        disabled && 'modiff-disabled',
+        className,
+      )}
       style={layoutStyle}
     >
       {children}

@@ -13,7 +13,8 @@ export function extensionName(source: string): string {
 export async function pythonFileImport(file: File): Promise<ExtensionImport> {
   if (!/\.py$/iu.test(file.name) || file.size > 2 * 1024 * 1024)
     throw new Error('Choose a Python node file (.py), at most 2 MiB.');
-  return { kind: 'file', name: extensionName(file.name), content: await file.text() };
+  const content = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+  return { kind: 'file', name: extensionName(file.name), content };
 }
 export type ResolvedExtensionSource = { kind: 'hub'; source: string; requestedRevision: string; revision: string };
 export type ExtensionInfo = {

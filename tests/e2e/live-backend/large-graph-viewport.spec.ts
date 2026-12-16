@@ -39,6 +39,7 @@ test('large ordinary graphs retain nodes and links while viewport culling mounts
       if (!node) throw new Error(`The real ${registryKey} registry contract is missing`);
       node.id = `viewport-node-${index}`;
       node.data.label = `Viewport node ${index}`;
+      if (index === 149) Object.assign(node, { width: 430, height: 340 });
       if (node.data.params.text) node.data.params.text.value = `Preserve ordinary-node text ${index}`;
       return node;
     });
@@ -102,6 +103,26 @@ test('large ordinary graphs retain nodes and links while viewport culling mounts
     await page.waitForTimeout(500);
   }
   expect(await snapshot()).toEqual(before);
+  const layout = () =>
+    page.evaluate(async () => {
+      const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
+      const { layoutRevision, nodes } = useFlowStore.getState();
+      const { width, height, position } = nodes.find((node) => node.id === 'viewport-node-149')!;
+      return { layoutRevision, width, height, position };
+    });
+  const original = await layout();
+  const arrange = page.getByRole('button', { name: 'Arrange graph', exact: true });
+  await arrange.click();
+  await expect
+    .poll(async () => (await layout()).layoutRevision, { timeout: 45_000 })
+    .toBeGreaterThan(original.layoutRevision);
+  await expect(arrange).toBeEnabled();
+  expect(await layout()).toMatchObject({ width: 430, height: 340 });
+  expect((await layout()).position).not.toEqual(original.position);
+  expect(await snapshot()).toEqual(before);
+  await page.keyboard.press('Control+z');
+  await expect.poll(async () => (await layout()).position).toEqual(original.position);
+  expect(await layout()).toMatchObject({ width: 430, height: 340 });
   await page.screenshot({ path: `${evidence}/viewport-culling.png` });
   await writeFile(
     `${evidence}/result.json`,

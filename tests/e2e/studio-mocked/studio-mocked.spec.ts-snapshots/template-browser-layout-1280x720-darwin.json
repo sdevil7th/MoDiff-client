@@ -1,0 +1,9 @@
+{
+  "viewport": "1280x720",
+  "widthPercent": 94,
+  "heightPercent": 92,
+  "mountedCards": 12,
+  "compactHeader": true,
+  "ctaAligned": true,
+  "detailContained": true
+}

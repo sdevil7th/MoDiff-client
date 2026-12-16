@@ -61,10 +61,23 @@ export function getToastItems() {
   return [...toastItems];
 }
 
+export function isRunCompletion(item: ToastItem) {
+  return item.action?.outcome === 'completed' && item.variant !== 'error' && item.variant !== 'warning';
+}
+
+export const RunCompletionContext = createContext<ToastItem | undefined>(undefined);
+
+export function closeRunCompletions() {
+  toastItems = toastItems.filter((item) => !isRunCompletion(item));
+  publishToasts();
+}
+
 export function subscribeToasts(listener: (items: ToastItem[]) => void) {
   toastListeners.add(listener);
   listener(getToastItems());
-  return () => toastListeners.delete(listener);
+  return () => {
+    toastListeners.delete(listener);
+  };
 }
 
 export function enqueueSnackbar(message: ReactNode, options: SnackbarOptions = {}) {
@@ -82,10 +95,13 @@ export function enqueueSnackbar(message: ReactNode, options: SnackbarOptions = {
 
   if (isDuplicate) return id;
 
-  toastItems = [
-    ...toastItems.filter((item) => item.id !== id),
-    { id, message, variant, autoHideDuration, persist, action: options.action },
-  ].slice(-MAX_TOASTS);
+  const next = { id, message, variant, autoHideDuration, persist, action: options.action };
+  // Inline completions and floating messages have independent limits. A burst
+  // of successful runs must never push a pending failure off the screen.
+  const retained = toastItems.filter((item) => item.id !== id);
+  const group = retained.filter((item) => isRunCompletion(item) === isRunCompletion(next));
+  const oldest = group.length >= MAX_TOASTS ? group[0] : undefined;
+  toastItems = [...retained.filter((item) => item !== oldest), next];
   publishToasts();
   return id;
 }

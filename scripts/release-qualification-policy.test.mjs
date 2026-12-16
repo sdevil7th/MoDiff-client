@@ -3,6 +3,7 @@ import test from 'node:test';
 
 import {
   classifyResourceRecipeReleaseLanes,
+  releaseResourceRecipesQualified,
   captureQualificationStatus,
   evaluateSupportedProfileCoverage,
   hardwareReceiptIsCurrent,
@@ -116,4 +117,49 @@ test('resource recipe coverage separates release-eligible alternatives from defe
     releaseEligible: { required: 2, qualified: 1, missing: 1 },
     deferred: { required: 2, qualified: 1, missing: 1 },
   });
+});
+
+test('only the Old Town Cat resident BF16 recipe is deferred from this release', () => {
+  const original = {
+    modelType: 'MiniMaxH3ImageModularPipeline',
+    dtype: 'bfloat16',
+    quantizationMode: 'none',
+    offloadMode: 'none',
+    templates: ['minimax_h3_image_old_town_cat'],
+    status: 'missing',
+  };
+  const eligible = [...original.templates, 'another-template'];
+  const otherCases = [
+    { offloadMode: 'group_disk' },
+    { dtype: 'float16' },
+    { quantizationMode: 'fp8' },
+    { modelType: 'AnotherPipeline' },
+    { templates: eligible },
+  ];
+  const { recipes } = classifyResourceRecipeReleaseLanes(
+    [original, ...otherCases.map((change) => ({ ...original, ...change }))],
+    eligible,
+  );
+  assert.equal(recipes[0].releaseLane, 'deferred');
+  assert.equal(recipes[0].status, 'missing');
+  assert(recipes.slice(1).every((r) => r.releaseLane === 'release_eligible'));
+  const report = {
+    status: 'incomplete',
+    recipes: [recipes[0], { ...recipes[1], status: 'qualified' }],
+    coverage: { required: 2, qualified: 1, missing: 1 },
+  };
+  assert.equal(releaseResourceRecipesQualified(report), true);
+  for (const another of recipes.slice(1)) {
+    assert.equal(releaseResourceRecipesQualified({ ...report, recipes: [recipes[0], another] }), false);
+    assert.equal(
+      releaseResourceRecipesQualified({
+        ...report,
+        recipes: [
+          { ...recipes[0], status: 'qualified' },
+          { ...another, releaseLane: 'deferred' },
+        ],
+      }),
+      false,
+    );
+  }
 });

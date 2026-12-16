@@ -161,7 +161,8 @@ function FileBrowserDialog({
   onClose,
   onSelect,
 }: {
-  opener: fileBrowserParams | null;
+  opener:
+    (Omit<fileBrowserParams, 'nodeId' | 'fieldKey'> & Partial<Pick<fileBrowserParams, 'nodeId' | 'fieldKey'>>) | null;
   onClose: () => void;
   onSelect?: (files: string[]) => void;
 }) {
@@ -314,7 +315,7 @@ function FileBrowserDialog({
           <ModiffButton
             tone="primary"
             onClick={() => {
-              if (opener && ownsCurrentCanvas) {
+              if (opener?.nodeId && opener.fieldKey && ownsCurrentCanvas) {
                 setParam(
                   opener.nodeId,
                   opener.fieldKey,

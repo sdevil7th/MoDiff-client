@@ -3,15 +3,17 @@ import { Gauge, RefreshCw } from 'lucide-react';
 import { useFlowStore } from '../stores/useFlowStore';
 import { createDurableNodesSelector } from '../stores/flowDurableReferences';
 import { useStudioStore } from '../stores/useStudioStore';
-import { ModiffButton, ModiffSelect } from '../ui';
+import { ModiffButton, ModiffSelect, ModiffDisclosure } from '../ui';
 import { assessWorkflowResourcesV2, buildWorkflowResourceRequestV2 } from '../studio/workflowResourceAssessmentV2';
 import { selectedAutoCandidate } from '../studio/autoResource';
 import { formatResourceBytes } from '../studio/runtimeResources';
 import type { WorkflowAutoPlanV2 } from '../studio/workflowAutoExecutionV2';
+import { useRunRecoveryFocus } from '../studio/useRunRecoveryFocus';
 
 type Assessment = Awaited<ReturnType<typeof assessWorkflowResourcesV2>>;
 
 export default function WorkflowResourcePanelV2() {
+  const recoveryFocusRef = useRunRecoveryFocus<HTMLElement>('resources');
   const stableNodes = useMemo(createDurableNodesSelector, []);
   const nodes = useFlowStore((state) => stableNodes(state.nodes));
   const edges = useFlowStore((state) => state.edges);
@@ -82,16 +84,20 @@ export default function WorkflowResourcePanelV2() {
       if (!controller.signal.aborted) setBusy(false);
     }
   };
+  const missingPlan = autoPlan && !autoPlan.canAutoRun && !autoPlan.loaders.length;
   const visible = result?.request.key === key ? result : null;
   return (
-    <section className="grid gap-3 p-3 text-sm text-modiff-text" data-testid="workflow-resource-assessment">
+    <section
+      ref={recoveryFocusRef}
+      className="grid gap-3 p-3 text-sm text-modiff-text"
+      data-testid="workflow-resource-assessment"
+    >
       <h2 className="flex items-center gap-2 font-semibold">
         <Gauge size={17} />
         Workflow resources
       </h2>
       <p className="text-xs text-modiff-subtle-text">
-        Memory → Automatic chooses supported technical settings. Custom keeps your configured settings. Creator and
-        Developer workspaces can use either memory policy; changing workspace preserves this workflow’s settings.
+        Automatic chooses memory settings for the selected workflow and hardware. Choose Custom to set them yourself.
       </p>
       <p className="text-xs text-modiff-subtle-text">
         A loader’s Auto Offload controls where its weights reside. Repeat/Loop controls repeated runs. They are separate
@@ -116,7 +122,9 @@ export default function WorkflowResourcePanelV2() {
       {request ? (
         <>
           <p className="text-xs">
-            {request.nodeCount} executable nodes · {request.loaderCount} model loaders · {request.adapterCount} adapters
+            {request.nodeCount} executable node{request.nodeCount === 1 ? '' : 's'} · {request.loaderCount} model loader
+            {request.loaderCount === 1 ? '' : 's'} · {request.adapterCount} adapter
+            {request.adapterCount === 1 ? '' : 's'}
           </p>
           <p
             className="rounded-modiff-compact border border-modiff-border p-2 text-xs"
@@ -154,13 +162,16 @@ export default function WorkflowResourcePanelV2() {
                 ? 'Check computed inputs when Run starts'
                 : 'Ready for Auto execution'}
           </p>
-          <p>{autoPlan.message}</p>
-          <p>
-            {autoPlan.requiresPreparation ? 'Resolved so far: ' : 'Peak planned resources: '}
-            {autoPlan.loaders.length} model owners · RAM{' '}
-            {formatResourceBytes(autoPlan.requirements.systemRamBytes ?? null)} · GPU{' '}
-            {formatResourceBytes(autoPlan.requirements.vramBytes ?? null)}
-          </p>
+          {missingPlan ? (
+            <p>No estimate available. Check Model Setup and use Custom for this workflow.</p>
+          ) : (
+            <p>
+              {!autoPlan.canAutoRun || autoPlan.requiresPreparation ? 'Resolved so far · ' : 'Planned resources · '}
+              {autoPlan.loaders.length} model owners · RAM{' '}
+              {formatResourceBytes(autoPlan.requirements.systemRamBytes ?? null)} · GPU{' '}
+              {formatResourceBytes(autoPlan.requirements.vramBytes ?? null)}
+            </p>
+          )}
           {autoPlan.loaders.map((loader) => (
             <p key={loader.nodeId}>
               {loader.repository} · {loader.consumers.length} consumers
@@ -169,11 +180,14 @@ export default function WorkflowResourcePanelV2() {
           {autoPlan.patches.length ? (
             <p>Run will apply {autoPlan.patches.length} resource-setting changes to the visible workflow.</p>
           ) : null}
-          {autoPlan.issues.map((issue, index) => (
-            <p className="break-words text-modiff-subtle-text" key={index}>
-              {issue}
-            </p>
-          ))}
+          <ModiffDisclosure label="Plan diagnostics" unmount={false}>
+            <p className="break-words">{autoPlan.message}</p>
+            {autoPlan.issues.map((issue, index) => (
+              <p className="break-words text-modiff-subtle-text" key={index}>
+                {issue}
+              </p>
+            ))}
+          </ModiffDisclosure>
           <p>Run checks the current graph and available memory again. Custom preserves your explicit settings.</p>
         </div>
       ) : null}

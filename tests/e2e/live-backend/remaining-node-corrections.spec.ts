@@ -32,11 +32,19 @@ for (const task of [
     if (task.startsWith('audio')) await launcher.getByRole('button', { name: 'Audio', exact: true }).click();
     await launcher.getByTestId(`workflow-task-${task}`).click();
     const label = task.startsWith('audio') ? 'Load Audio' : 'Load Image';
-    const loader = page.locator('.react-flow__node').filter({ has: page.locator('header', { hasText: label }) });
+    const loader = page
+      .locator('.react-flow__node')
+      .filter({ has: page.getByTitle(`Media Input · ${label}`, { exact: true }) });
     await expect(loader).toHaveCount(1, { timeout: 45_000 });
     await expect(loader.locator('input[type=file]')).toHaveCount(1);
     await expect(page.getByTestId('studio-run')).toBeDisabled();
-    await expect(page.getByText(`${label} needs a file before running.`, { exact: true }).first()).toBeVisible();
+    await expect(page.getByTestId('studio-run-readiness')).toContainText(/Run blocked/u);
+    await expect(
+      page
+        .getByTestId('workflow-stages')
+        .getByRole('button', { name: /Focus Media Input · Choose/u })
+        .first(),
+    ).toBeVisible();
     const policy = page.getByTestId('topbar-resource-policy');
     if ((await policy.getAttribute('aria-pressed')) === 'true') await policy.click();
     await expect(page.getByTestId('studio-run')).toBeDisabled();
@@ -66,22 +74,23 @@ async function setup(page: Page, pipeline: string, task: string, grouped = true,
       const { useFlowStore } = await import('/src/stores/useFlowStore.ts');
       const { useNodesStore } = await import('/src/stores/useNodeStore.ts');
       const { requestOperationStarter } = await import('/src/workflow/operationStarterRequest.ts');
-      const { createWorkflowDraft } = await import('/src/workflow/workflowDraft.ts');
       const { createOperationStarter } = await import('/src/workflow/operationAuthoring.ts');
-      const { groupNewOperationGraph } = await import('/src/workflow/visualOperationGroups.ts');
+      const { groupOperationStages } = await import('/src/workflow/visualOperationGroups.ts');
       const { prepareWorkflowForManualInsertion } = await import('/src/studio/manualGraphInsertion.ts');
       const registry = useNodesStore.getState();
       const starter = await requestOperationStarter(pipeline, task, registry.operationContracts);
-      let graph = grouped
-        ? createWorkflowDraft(starter, registry.nodesRegistry).graph
-        : createOperationStarter(starter, { x: 30, y: 80 });
+      // These tests exercise saved, independently editable Guidance. Fresh
+      // image starters now fold Guidance into Encode Inputs by default.
+      let graph = createOperationStarter(starter, { x: 30, y: 80 });
       if (refreshedFields) {
-        graph = createOperationStarter(starter, { x: 30, y: 80 });
         for (const stage of graph.nodes) {
           if (['Guider', 'Layers'].includes(stage.data.action))
             for (const field of Object.values(stage.data.params)) delete field.onChange;
         }
-        graph = groupNewOperationGraph(graph);
+      }
+      if (grouped) {
+        const loader = graph.nodes.find((n) => n.data.action === 'ModelsLoader')!;
+        graph = groupOperationStages(graph, loader.id, ['inputs', 'guidance', 'setup', 'generate', 'output']);
       }
       graph.nodes.forEach((node, index) => {
         node.position = { x: 50 + index * 430, y: 80 };
@@ -170,7 +179,7 @@ test('Guidance is an ordinary node: refreshed fields, related membership, contro
   await expect(node.getByTestId(`guidance-node-${root.id}`)).toBeVisible();
   await expect(node.locator('[data-block-expanded]')).toHaveCount(0);
   await expect(node.getByRole('button', { name: 'Ungroup stages', exact: true })).toHaveCount(0);
-  await node.getByRole('button', { name: 'Guider', exact: true }).click();
+  await node.getByRole('button', { name: 'Guidance type', exact: true }).click();
   await page.getByRole('option', { name: 'SkipLayerGuidance', exact: true }).click();
   await expect(node.getByText('Skip Layer Guidance Scale', { exact: true })).toBeVisible();
   await node.getByRole('button', { name: 'Blocks', exact: true }).click();
@@ -202,7 +211,8 @@ test('Guidance is an ordinary node: refreshed fields, related membership, contro
   expect(await api(page)).toEqual(before);
   await inspect.getByRole('button', { name: 'Close', exact: true }).click();
   await node.getByRole('button', { name: 'Guidance options', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Separate guidance stages', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Convert to independent nodes…', exact: true }).click();
+  await page.getByRole('button', { name: 'Convert to independent nodes', exact: true }).click();
   await expect(node).toHaveCount(0);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Control+z');
@@ -221,7 +231,7 @@ test('removed dynamic Guidance row stays hidden through Undo Redo save reopen an
   const nodes = await setup(page, 'StableDiffusionXLModularPipeline', 'text_to_image', true, true);
   const root = nodes.find((n) => n.data.label === 'Guidance')!;
   const node = page.locator(`.react-flow__node[data-id="${root.id}"]`);
-  await node.getByRole('button', { name: 'Guider', exact: true }).click();
+  await node.getByRole('button', { name: 'Guidance type', exact: true }).click();
   await page.getByRole('option', { name: 'SkipLayerGuidance', exact: true }).click();
   const label = 'Skip Layer Guidance Scale';
   await expect(node.getByText(label, { exact: true })).toBeVisible();
@@ -231,7 +241,7 @@ test('removed dynamic Guidance row stays hidden through Undo Redo save reopen an
   await expect(node.getByText('Updating guidance controls…')).toHaveCount(0);
   const consumed = async () => Object.values((await api(page)).nodes).find((n) => n.action === 'Guider')!.params;
   const before = await consumed();
-  expect(before.skip_layer_guidance_scale.value).toBe('4.2');
+  expect(before.skip_layer_guidance_scale.value).toBe(4.2);
   const definition = (await graph(page)).nodes.find((n) => n.id === root.id)!.data.blockInstanceV2!.definitionSnapshot;
   await node.getByRole('button', { name: 'Guidance options', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Inspect implementation', exact: true }).click();
@@ -292,7 +302,7 @@ test('failed Guidance metadata leaves values, graph and reusable definition unch
       body: JSON.stringify({ error: 'Test metadata failure' }),
     }),
   );
-  await node.getByRole('button', { name: 'Guider', exact: true }).click();
+  await node.getByRole('button', { name: 'Guidance type', exact: true }).click();
   await page.getByRole('option', { name: 'SkipLayerGuidance', exact: true }).click();
   await expect(node.getByRole('alert')).toBeVisible();
   expect(await api(page)).toEqual(before);
@@ -325,7 +335,7 @@ test('contextual audio attachment preserves prompt, cancels cleanly, Undo/Redo a
 }) => {
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  const nodes = await setup(page, 'AceStepPipeline', 'text_to_audio');
+  const nodes = await setup(page, 'AceStepPipeline', 'text_to_audio', false);
   const owner = nodes.find((n) => n.data.action === 'LoadPipeline')!;
   const baseline = await api(page);
   const sourcePrompt = Object.values(baseline.nodes).find((n) => n.params.prompt)?.params.prompt;
@@ -334,7 +344,7 @@ test('contextual audio attachment preserves prompt, cancels cleanly, Undo/Redo a
   const inspector = page.getByRole('dialog', { name: 'Node inspector', exact: true });
   await expect(inspector.getByLabel('Media input role', { exact: true })).toHaveCount(0);
   async function openAttachment() {
-    await inspector.getByRole('button', { name: 'Workflow stage actions', exact: true }).click();
+    await inspector.getByRole('button', { name: 'Connections and grouping', exact: true }).click();
     await page.getByRole('menuitem', { name: 'Add image / audio input…', exact: true }).click();
   }
   await openAttachment();
@@ -348,7 +358,9 @@ test('contextual audio attachment preserves prompt, cancels cleanly, Undo/Redo a
   await expect(dialog).toHaveCount(0);
   if (await inspector.isVisible()) await inspector.getByRole('button', { name: 'Close', exact: true }).click();
   await page.keyboard.press('Escape');
-  const loader = page.locator('.react-flow__node').filter({ has: page.locator('header', { hasText: 'Load Audio' }) });
+  const loader = page
+    .locator('.react-flow__node')
+    .filter({ has: page.getByTitle('Media Input · Load Audio', { exact: true }) });
   await expect(loader).toHaveCount(1);
   const attached = await api(page);
   expect(Object.values(attached.nodes).find((n) => n.params.prompt)?.params.prompt).toEqual(sourcePrompt);

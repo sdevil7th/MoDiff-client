@@ -1,0 +1,9 @@
+{
+  "viewport": "2048x1024",
+  "widthPercent": 94,
+  "heightPercent": 92,
+  "mountedCards": 24,
+  "compactHeader": true,
+  "ctaAligned": true,
+  "detailContained": true
+}

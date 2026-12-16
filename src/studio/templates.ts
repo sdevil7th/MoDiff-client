@@ -3,6 +3,7 @@ import type {
   StudioTemplate,
   StudioTemplateExample,
   StudioTemplateId,
+  StudioTemplateInputBinding,
   StudioTemplateIntentGroup,
   StudioTemplateLockedSettings,
   StudioTemplateMediaSlot,
@@ -10,6 +11,12 @@ import type {
   StudioTemplateReadinessPolicy,
   StudioTemplateWorkflowBlockSettings,
 } from './types';
+import { MOONFLOWER_NINE_SCENE_RECIPE } from './moonflowerRecipe';
+import {
+  IMAGE_TEMPLATE_EXECUTION_SELECTIONS,
+  AUDIO_TEMPLATE_EXECUTION_SELECTIONS,
+  VIDEO_TEMPLATE_EXECUTION_SELECTIONS,
+} from './templateOperationSelections';
 import {
   DEFAULT_STUDIO_FORM,
   MINIMAX_MUSIC3_REVISION,
@@ -28,6 +35,7 @@ import {
   VIDEO_PROMPT_GUIDE,
 } from './promptGuides';
 import { templateDefaultInputBindings } from './generated/templateDefaultInputBindings';
+import { RETAINED_GALLERY_TEMPLATES } from './retainedGalleryTemplates';
 
 // Editorial card posters keep every runnable template visually complete while
 // model-generated video/audio evidence is still awaiting qualification. They
@@ -215,7 +223,7 @@ const ACE_STEP_CNY_LORA: NonNullable<StudioTemplateWorkflowBlockSettings['lora']
     value: 'ACE-Step/ACE-Step-v1.5-chinese-new-year-LoRA',
     revision: 'cb829a12775740c830a6d49795f16913065dc492',
     sha256: '78650245c79cbfda7169eae34eb2ccb5f5e639b31a99da0a153a5bbd74194b0d',
-    byteSize: 88100000,
+    byteSize: 88130280,
     license: 'CreativeML OpenRAIL-M metadata; model card limits use to research/academic and prohibits commercial use',
   },
   weightName: 'adapter_model.safetensors',
@@ -825,7 +833,7 @@ function videoPredictability(seed: number): StudioTemplatePredictability {
 }
 
 const CONTACT_SHEET_PROMPT =
-  'Output one landscape 2x2 cinematic storyboard sheet with exactly four widescreen frames separated only by narrow black gutters; include no title, labels, captions, numbers, or interface marks. Story continuity: the same covert operative in a tailored black suit and concealed earpiece crosses a luxury midnight gala inside one marble mansion under warm golden chandeliers. Preserve the same face, hair, suit, lighting, architecture, and tense elegant mood in all four frames. Frame one, upper left: low-angle wide entrance with the operative crossing the marble floor and guests in the foreground. Frame two, upper right: close over-shoulder view at the champagne bar with a security guard reflected in a mirror. Frame three, lower left: tight profile close-up of the earpiece and watchful eyes behind a foreground glass. Frame four, lower right: long symmetrical hallway exit with dramatic vanishing lines and the operative moving away. Each frame must be a genuinely different camera distance, angle, pose, and story beat while remaining a clean premium 16:9 movie still. Keep the four cells aligned, equally sized, sharp, and readable at thumbnail scale.';
+  'Output one landscape 2x2 cinematic storyboard sheet with exactly four widescreen frames separated only by narrow black gutters; include no title, labels, captions, numbers, or interface marks. Story continuity: the same covert operative in a tailored black suit and concealed earpiece crosses a luxury midnight gala inside one marble mansion under warm golden chandeliers. Preserve the same operative, hair, suit, lighting, architecture and tense elegant mood throughout. Keep his facial identity consistent in the first three frames where his face is visible. In the fourth rear-view frame, recognize him from his hair, suit silhouette and earpiece; do not turn his head toward camera. Frame one, upper left: low-angle wide entrance with the operative crossing the marble floor and guests in the foreground. Frame two, upper right: close over-shoulder view at the champagne bar with a security guard reflected in a mirror. Frame three, lower left: tight profile close-up of the earpiece and watchful eyes behind a foreground glass. Frame four, lower right: a REAR-VIEW LONG SHOT from directly BEHIND the operative, looking along an entirely different narrow marble corridor toward open rain-darkened terrace doors. Show the BACK of his head, BACK of his black suit jacket and BOTH SHOULDERS as he strides AWAY from camera toward those distant doors. His face is completely hidden. This final panel is a distinct rear-view exit, never a repeated front-facing entrance. Each frame must be a genuinely different camera distance, angle, pose, and story beat while remaining a clean premium 16:9 movie still. Keep the four cells aligned, equally sized, sharp, and readable at thumbnail scale.';
 
 const PRODUCT_AD_PROMPT =
   'Create one premium magazine advertisement by combining the two supplied references. Input 1 defines the restrained editorial grid, generous warm-white margins and disciplined typography hierarchy. Input 2 defines the immutable ASTERMIST lavender sleep-spray bottle. Build a believable bedside ritual context: place exactly one ASTERMIST bottle at normal cosmetic scale on a honed limestone nightstand beside one folded linen eye mask and a small dried-lavender stem. A softly blurred bed and dawn window belong to the same quiet room; every object rests on the same physical surface with coherent perspective, contact shadows and window light. Preserve the bottle’s pale-lavender glass, liquid level, dip tube, satin-silver atomizer, clear cap and rectangular label. Keep both exact label lines readable: “ASTERMIST” and “LAVENDER SLEEP SPRAY”. Do not enlarge it into architecture, a sculpture or a surreal monument. Use Input 1 only for layout discipline. Add exactly one clean headline in the upper negative space: “NIGHT RITUAL”. Include no other campaign copy. Use black editorial type, warm stone, muted lavender and natural blue dawn light with realistic glass refraction and premium photographic grain. The output must read as one real-location commercial photograph, not a pasted packshot or fantasy composite: matching scale, lens, light direction, color spill, focus falloff and surface contact, with no collage edge, halo, floating product, unrelated scenery or arbitrary object replacement.';
@@ -1124,7 +1132,7 @@ const TEMPLATE_PROMPTS: Array<[prompt: string, negativePrompt: string]> = [
     '',
   ],
   [
-    'cinematic_octane, 3D Portrait, 3d render. One adult female deep-sea engineer in a centered chest-up portrait, with her complete head, both shoulders, and the full broad pressure collar visible inside the frame. Sharp focus on both symmetrical eyes. Damp short black hair with individual strands, natural skin pores, and one thin healed scar crossing only her right eyebrow; intact skin, no blood, bruise, swelling, or open wound. Plain graphite diving suit with crisp woven fabric and one broad oxidized-brass pressure collar with fine brushed-metal microtexture. Controlled cinematic CG depth, cool cyan key light, restrained warm amber rim light, realistic material response, no text, logo, watermark, or extra person.',
+    'cinematic_octane, 3D Portrait, 3d render. A sharp, high-detail cinematic CG portrait of one adult female deep-sea engineer. Centered chest-up composition, full head, both shoulders and the complete wide pressure collar comfortably inside the frame. Smooth healthy unmarked face, relaxed neutral expression, clear symmetrical eyes with sharply resolved irises and eyelashes. Short damp black hair separated into individual strands. Graphite woven diving suit and a single broad oxidized-brass pressure collar with finely brushed metal texture. Cool cyan key light and restrained warm amber rim light. Both eyes, facial features and the collar share a sharp focus plane; readable material texture, controlled depth of field and a softly blurred plain dark teal background. One person, realistic anatomy, clean studio-quality render.',
     '',
   ],
   [
@@ -1172,7 +1180,7 @@ const TEMPLATE_PROMPTS: Array<[prompt: string, negativePrompt: string]> = [
     '',
   ],
   [
-    'Use the first reference as the fixed ASTERMIST bottle and the second only for cobalt ceramic color, warm studio light, and tactile material. Keep the bottle silhouette, pump, label, exact text, camera, crop, and background fixed. Change only the body to brushed cobalt enamel and collar to champagne aluminum. Match source reflections, grain, focus, and shadow. Do not add the potter, pottery, objects, controls, seams, duplicate edges, or new text.',
+    'Edit the product photograph in the LEFT reference only. Change the existing bottle body from transparent lavender glass to opaque cobalt-blue enamel with a fine brushed surface. Change only the existing short silver collar below the atomizer to pale champagne aluminum. Use the narrow RIGHT reference strip only for the blue material colour and fine surface texture; ignore its lighting and background.\n\nKeep the original exposed spray-pump assembly exactly: the small circular nozzle must remain visible, the silver cylindrical atomizer remains exposed inside its short clear sleeve, and the existing two stepped collars, neck, shoulder and complete bottle silhouette keep the same shape and height. Do not put a closed lid or tall cap over the sprayer.\n\nKeep the large original cream paper label in precisely the same size and position. Its exact two lines remain ASTERMIST and LAVENDER SLEEP SPRAY. Preserve the original grey wall, pale textured stone table, original soft daylight from the upper left, camera angle, framing, grounded contact shadow and every other object-free area. The whole original bottle and complete atomizer stay inside the square output. This is a material-and-colour edit of the same photographed object; do not redesign the packaging, enlarge or shrink the label, change the background to brown, add a new cap, or include the material strip in the result.',
     '',
   ],
   [
@@ -1188,7 +1196,7 @@ const TEMPLATE_PROMPTS: Array<[prompt: string, negativePrompt: string]> = [
     '',
   ],
   [
-    'Wide photoreal documentary. Preserve the first reference pose: the woman courier stands beside her single complete dark city bicycle on the shoulder of the rainy underpass road, one hand holding the saddle and the other holding the handlebar. Show her full body and the entire bicycle in clean side profile with both round wheels fully visible. Preserve the bicycle mechanics from the courier reference: two brake levers, routed brake cables, one small round white front lamp mounted at the head tube, complete crankset, two crank arms and pedals, chain, fork, saddle, mudguards and rear rack. Use the second reference for unmistakable concrete columns, long wet road, ceiling beams, lights and deep vanishing point toward the bright exit. Rust-red jacket, one woman, one bicycle, natural anatomy, plausible scale and grounded contact shadows. No riding pose, duplicates, CGI, collage or text.',
+    'Photoreal documentary photograph, clear full-body side view. Preserve the adult woman and the complete single dark city bicycle from reference one. She stands on the far side of the bicycle, beside its saddle, with both feet separately planted on the wet ground behind the bicycle. Both legs are straight and naturally proportioned, separate from the frame; her arms naturally reach the saddle and handlebar without crossing her torso. Show her whole head, two arms, two hands, two legs and both shoes. The bicycle is completely visible in strict side profile: exactly two circular wheels, a single front wheel and a single rear wheel, one straight fork, one coherent diamond frame, one crankset, chain, two pedals, a saddle and one handlebar. The two wheel silhouettes are cleanly separated. Keep the person and complete bicycle large in the central two thirds of the picture. Her rust-red raincoat, dark trousers and dark shoes match reference one. Use reference two for the rainy concrete underpass setting, long wet road, massive columns, ceiling beams and distant soft daylight. Natural body proportions, plausible mechanical geometry, grounded contact shadows, realistic documentary color. One woman standing beside one bicycle, stationary at the roadside.',
     'cartoon, animation, illustration, oil painting, painterly texture, CGI render, plastic skin, split screen, collage seam, duplicate person, extra limbs, malformed hands, deformed bicycle, warped wheel, broken frame, floating bicycle, impossible reflection, glowing headlamp, text, watermark',
   ],
   [
@@ -1224,7 +1232,7 @@ const TEMPLATE_PROMPTS: Array<[prompt: string, negativePrompt: string]> = [
     '色调艳丽，过曝，静态，细节模糊不清，字幕，风格，作品，画作，画面，静止，整体发灰，最差质量，低质量，JPEG压缩残留，丑陋的，残缺的，多余的手指，画得不好的手部，画得不好的脸部，畸形的，毁容的，形态畸形的肢体，手指融合，静止不动的画面，杂乱的背景，三条腿，背景人很多，倒着走',
   ],
   [
-    'Continue exactly from the supplied fine-dining kitchen keyframe in one continuous five-second photoreal documentary shot. This is the final carrot-garnish cut for a composed root-vegetable course. Preserve the same adult chef, white jacket, dark apron, face, natural two-hand anatomy, one chef knife, one carrot, separated carrot rounds, walnut cutting board, white plate, folded towel, copper pans, stainless pass, camera height, lens and warm service light. Motion starts in the first frame: the chef keeps the guide hand in a safe curled claw grip and completes one slow controlled slicing action—the unchanged knife descends through the carrot, contacts the board, one new round separates cleanly, then the blade lifts slightly and holds. A stabilized close side camera slides slowly along the counter for the entire shot, creating visible foreground parallax while the chef shifts weight naturally. Keep five fingers per visible hand, one unchanged knife, one unchanged carrot, stationary plate, towel and background cookware, physically plausible contact and consistent shadows. No extra person, extra limb, extra utensil, repeated chopping, morphing food, cutaway, flambé, liquid splash, reflection figure, logo or writing.',
+    'A single uninterrupted five-second documentary shot continuing the supplied opening image, camera fixed in place. One chef, one rigid steel knife, one carrot. At the start the knife pauses above the carrot. Halfway through the chef makes exactly one deliberate downward stroke, separating one carrot slice. The chef then sets the knife flat on the board and lets go. During the last two seconds both empty hands rest still beside the board and the single separated slice stays visible. Keep the knife handle, blade, hands and cutting board consistent throughout. Warm natural kitchen lighting.',
     'deformity, deformed anatomy, deformed limbs, malformed hands, extra fingers, missing fingers, fused fingers, extra hand, extra arm, detached limb, changing face, identity drift, painting, illustration, animation, cartoon, game render, plastic CGI, low resolution, pixelation, excessive blur, static frame, frozen action, camera freeze, flicker, temporal jitter, warped knife, bending knife, duplicate knife, extra utensil, morphing carrot, fused slices, floating food, impossible contact, unsafe grip, abrupt camera jump, extra person, text, subtitle, logo, watermark',
   ],
   [
@@ -1500,6 +1508,94 @@ const QWEN_LOW_VRAM_TEMPLATE_SETTINGS: Partial<StudioTemplateLockedSettings> = {
   offloadMode: QWEN_LOW_VRAM_OFFLOAD_MODE,
 };
 
+// Retain the original two-model recipe for saved generation workflows.
+const subwayGenerationRecipe: StudioTemplateSource = {
+  id: 'wan_22_ti2v_5b_seed_vault',
+  label: 'Wan 2.2 TI2V 5B — Music Video with ACE-Step: Subway Musician',
+  mode: 'text_to_video',
+  modelType: 'WanTI2VPipeline',
+  category: 'video_generation',
+  tags: ['wan 2.2', 'ace-step', 'text-to-video', 'music video', 'street musician', 'generated soundtrack'],
+  difficulty: 'intermediate',
+  inputRequirements: {},
+  inputBindings: [
+    {
+      id: 'station-sound-layer',
+      label: 'Station and passing vehicle sound layer',
+      mediaType: 'audio',
+      origin: 'template',
+      requiredAt: 'workflow_start',
+      field: 'referenceAudio',
+      defaultAssets: [
+        {
+          id: 'subway-station-and-vehicle-v1',
+          label: 'Station ambience with a passing vehicle',
+          mediaType: 'audio',
+          runtimePath: '/template-gallery/inputs/subway-station-and-vehicle.v1.wav',
+          runtimeSha256: 'sha256:bytes:36708da21f13741835ddac6b464ebd61c746271854b331b7f5fae0b612cedbc6',
+          fileName: 'station-and-vehicle.wav',
+        },
+      ],
+    },
+  ],
+  videoDelivery: 'native',
+  requiredBackendCapabilities: [
+    'modules.DiffusersVideo.LoadPipeline',
+    'modules.DiffusersVideo.Generate',
+    'modules.DiffusersAudio.LoadPipeline',
+    'modules.DiffusersAudio.Generate',
+    'modules.Audio.FitDuration',
+    'modules.Audio.Load',
+    'modules.Audio.MixLayer',
+    'modules.Video.ExportWithAudio',
+  ],
+  workflowBlocks: ['soundtrack'],
+  workflowBlockSettings: {
+    soundtrack: {
+      model: {
+        source: 'hub',
+        value: 'ACE-Step/acestep-v15-xl-turbo-diffusers',
+        revision: '200ba991ae448051e14b0183157e35c2d27c9fb0',
+      },
+      pipelineClass: 'AceStepPipeline',
+      prompt:
+        'Instrumental diegetic solo acoustic-guitar soundtrack matching existing subway footage. For the entire twelve seconds, perform forceful uninterrupted 84 BPM eighth-note down-up chord strumming on one warm steel-string acoustic guitar. Start the established strumming pattern immediately and keep its energy, tempo, and full-chord attack constant past ten seconds. Use a clear alternating downstroke-upstroke pick pattern, realistic pick attack, and natural fret noise, with no pauses or melodic detours. Do not cadence, resolve, decay, slow down, thin out, or stop early; the usable soundtrack will be cut from the middle of this continuous performance. Keep subtle station room ambience far beneath the guitar. No fingerpicking, arpeggio, lead melody, vocals, spoken words, drums, percussion, bass, band, synthesizer, applause, crowd cheering, fade-in, fade-out, or early ending.',
+      negativePrompt:
+        'fingerpicking, fingerpicked riff, arpeggio, arpeggiated guitar, lead guitar, lead melody, guitar solo, single-note melody, sparse picking, gentle picking, vocals, singing, speech, drums, percussion, bass guitar, full band, synthesizer, electronic beat, applause, crowd cheering, silence, pause, breakdown, cadence, final chord, early resolution, early decay, early ending, long intro, fade-in, fade-out, clipping, abrupt cutoff',
+      durationSeconds: 12,
+      steps: 8,
+      guidanceScale: 1,
+      seed: 1684710282,
+      bpm: 84,
+      keyscale: 'E minor',
+      timesignature: '4/4',
+      soundLayer: { levelDb: 0, startSeconds: 0 },
+      audioFit: {
+        sourceStartSeconds: 1,
+        sourceDurationSeconds: 121 / 24,
+        targetDurationSeconds: 121 / 24,
+        delaySeconds: 4 / 24,
+        targetSampleRate: 48000,
+        fadeInSeconds: 0.008,
+        fadeOutSeconds: 0.12,
+      },
+    },
+  },
+  vramEstimate:
+    'About 32 GB resident BF16 on the qualified Radeon host; smaller systems require a qualified Diffusers offload recipe',
+  runtimeEstimate:
+    'Estimated about 3 hr 45 min for the official 50-step Wan shot plus under one minute for ACE-Step and muxing',
+  description:
+    'Generate the subway performance, fit the ACE-Step guitar to the picture, and mix in station ambience and a passing vehicle before exporting the MP4.',
+  presetId: 'wan_ti2v_quality',
+  example: videoExample(
+    898471028164125,
+    'Estimated about 3 hr 45 min on the qualified Radeon 8060S host',
+    { width: 1280, height: 704, numFrames: 121, fps: 24, steps: 50, guidanceScale: 5, shift: 8 },
+    { frames: 121, durationSeconds: 5.04, requiresAudio: true },
+  ),
+};
+
 const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
   {
     id: 'z_image_quick_concept',
@@ -1730,7 +1826,7 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
     difficulty: 'intermediate',
     vramEstimate: '8-12 GB with offload',
     runtimeEstimate: '30-70 sec',
-    description: 'MoDiff-native 3x3 ideation grid in one runnable Z-Image prompt.',
+    description: 'Four-frame cinematic storyboard with a consistent subject and a rear-view exit.',
     presetId: 'fast',
     example: example(4301, '30-70 sec on a consumer GPU', { width: 1344, height: 768 }),
   },
@@ -2005,24 +2101,25 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
   },
   {
     id: 'qwen_edit_strength_sweep',
-    label: 'Qwen-Image-Edit — Image Edit: Strength Comparison',
+    label: 'Qwen-Image-Edit — Image Edit: Reference Variations',
     mode: 'edit_image',
     modelType: 'QwenImageEditModularPipeline',
     category: 'edit',
-    tags: ['before/after', 'sweep', 'compare'],
+    tags: ['before/after', 'edit', 'compare'],
     difficulty: 'advanced',
     thumbnailVariant: 'contactSheet',
-    inputRequirements: { sourceImage: true, referenceImages: 1, sampleAssets: ['source image for strength sweep'] },
+    inputRequirements: { sourceImage: true, referenceImages: 1, sampleAssets: ['source image for editing'] },
     vramEstimate: QWEN_NATIVE_MEMORY_ESTIMATE,
     runtimeEstimate: `${QWEN_EDIT_RUNTIME_ESTIMATE} per candidate`,
-    description: 'Image-to-image edit starting point for strength sweeps.',
+    description:
+      'A single-image reference edit. Explore prompt and seed variations; this route does not use denoising strength.',
     presetId: 'balanced',
-    example: example(6110, `${QWEN_EDIT_RUNTIME_AFTER_INPUT} per sweep candidate`),
+    example: example(6110, `${QWEN_EDIT_RUNTIME_AFTER_INPUT} per edit`),
     predictability: {
       ...predictability(6110),
       exactnessNotes: [
         ...predictability(6110).exactnessNotes,
-        'Sweep variants are deliberately Modified because strength, seed, guidance, or steps change.',
+        'Variants are deliberately Modified when prompt, seed, guidance, or steps change.',
       ],
     },
   },
@@ -2471,8 +2568,7 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
       'modules.Video.Export',
     ],
     vramEstimate: '32 GB VRAM or 64 GB unified memory; CPU offload supported',
-    runtimeEstimate:
-      'About 6-15 min for a five-second source excerpt and 2× delivery upscale on the qualified ROCm host',
+    runtimeEstimate: 'About 1-2 min for the included short source clip; hardware and loading dependent',
     description:
       'Reconstruct and upscale a rocket launch while preserving its vehicle, trajectory, plume timing and camera.',
     presetId: 'ltx_video_balanced',
@@ -2480,12 +2576,13 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
     workflowBlockSettings: { upscaler: VIDEO_DELIVERY_UPSCALER },
     example: videoExample(
       8313,
-      'About 6-15 min on the qualified ROCm host',
+      'About 1-2 min for the included source clip',
       {
         width: 768,
         height: 512,
-        numFrames: 81,
-        fps: 16,
+        numFrames: 25,
+        fps: 7,
+        resourceMode: 'expert',
         steps: 8,
         guidanceScale: 1,
         conditioningScale: 1,
@@ -2498,8 +2595,14 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
         minimumEndToEndMotionCoverage: 0.4,
         minimumStrongMotionWindowRatio: 0.15,
         maximumLowMotionFrameRatio: 0.75,
-        frames: 81,
-        durationSeconds: 5.06,
+        frames: 25,
+        durationSeconds: 25 / 7,
+        sourceTiming: {
+          schemaVersion: 1,
+          sourceMediaHash: 'sha256:bytes:233d1b3a123fceb4f3b68d2d3a9f5b4129627073b8235fe7248ae6ebdeecb554',
+          frames: 25,
+          fps: 7,
+        },
       },
     ),
   },
@@ -2802,9 +2905,15 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
   },
   {
     id: 'ace_step_audio_variation',
-    label: 'ACE-Step Audio — Audio Variation: Alternate Arrangement',
+    label: 'ACE-Step 1.5 Base — Audio Variation: Alternate Arrangement',
     mode: 'audio_variation',
     modelType: 'AceStepAudioPipeline',
+    modelDisplayName: 'ACE-Step 1.5 Base',
+    modelArtifact: {
+      source: 'hub',
+      value: 'ACE-Step/acestep-v15-xl-base-diffusers',
+      revision: '8f40447d21ee59ad4dcee6c99ce248027410bfec',
+    },
     category: 'audio_edit',
     tags: ['audio', 'cover', 'variation'],
     difficulty: 'intermediate',
@@ -2814,7 +2923,11 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
     runtimeEstimate: '2-6 min after source audio load',
     description: 'Create a guided cover or variation from source audio.',
     presetId: 'audio_variation',
-    example: audioExample(8302, '2-6 min after source audio load'),
+    example: audioExample(8302, 'About 1 min after source audio and model loading', {
+      steps: 50,
+      guidanceScale: 7,
+      resourceMode: 'expert',
+    }),
   },
   {
     id: 'ace_step_audio_continuation',
@@ -2960,7 +3073,7 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
   },
   {
     id: 'flux_lora_cinematic_octane_3d',
-    label: 'FLUX.1-dev — LoRA Mix: Cinematic Octane 3D',
+    label: 'FLUX.1-dev — LoRA Mix: Cinematic Octane 3D (Recipe v3)',
     mode: 'text_to_image',
     modelType: 'FluxDevPipeline',
     category: 'lora',
@@ -2969,18 +3082,25 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
     requiredBackendCapabilities: ['Diffusers image direct pipeline', 'pinned LoRA adapter verification'],
     workflowBlocks: ['lora'],
     workflowBlockSettings: { lora: FLUX_THEME_LORAS.cinematicOctane3d },
-    vramEstimate: '24 GB native or quantized/offloaded',
+    vramEstimate: 'High-memory host with group offload; Windows fit unverified',
     runtimeEstimate: '2-6 min after the base and both adapters are resident',
     description:
       'Cinematic-Octane character rendering with the documented trigger and a low-strength 3D-render adapter for controlled CG depth.',
     presetId: 'flux_quality',
-    example: example(9371, '2-6 min after the base and both adapters are resident', {
-      width: 768,
-      height: 1024,
-      steps: 24,
-      guidanceScale: 3,
-      resourceMode: 'auto',
-    }),
+    example: {
+      ...example(9371, '2-6 min after the base and both adapters are resident', {
+        width: 768,
+        height: 1024,
+        steps: 24,
+        guidanceScale: 1,
+        resourceMode: 'expert',
+        dtype: 'bfloat16',
+        autoOffload: true,
+        offloadMode: 'group_cpu',
+      }),
+      notes:
+        'Recipe v3 uses an injury-free portrait prompt, true CFG 1 and retained distilled guidance 3.5. Custom group offload was tested on Linux. Auto, Windows fit and public Gallery qualification remain unverified.',
+    },
   },
   {
     id: 'flux_lora_ghibli_story',
@@ -3227,10 +3347,12 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
     tags: ['flux', 'kontext', 'multi-reference'],
     difficulty: 'advanced',
     inputRequirements: { referenceImages: 2, sampleAssets: ['source image', 'material reference'] },
+    // Preservation recipe v2 uses the accepted material-only crop from the
+    // generated input map. The previous creator/reference remain archived.
     requiredBackendCapabilities: ['Diffusers image edit pipeline'],
     vramEstimate: '24 GB native or quantized/offloaded',
     runtimeEstimate: '2-6 min after reference load',
-    description: 'Preserve a primary image while transferring material cues from additional references.',
+    description: 'Preserve the source bottle and transfer colour and texture from a material-only reference strip.',
     presetId: 'flux_kontext',
     example: example(8407, '2-6 min after reference load', { steps: 28, guidanceScale: 3.5, resourceMode: 'expert' }),
   },
@@ -3315,10 +3437,16 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
     description:
       'Blend two compatible photographic references into one documentary variation with Diffusers FLUX Redux.',
     presetId: 'flux_kontext',
+    workflowBlockSettings: {
+      encodingInputs: {
+        role: 'imageEncode',
+        values: { prompt_embeds_scale: [0.8, 0.2], pooled_prompt_embeds_scale: [0.8, 0.2] },
+      },
+    },
     example: {
-      ...example(8413, '2-6 min after reference load', {
+      ...example(8414, '2-6 min after reference load', {
         steps: 50,
-        guidanceScale: 2.5,
+        guidanceScale: 3.5,
         conditioningScale: 0.7,
         resourceMode: 'expert',
       }),
@@ -3433,9 +3561,10 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
     videoDelivery: 'spatial_upscale',
     requiredBackendCapabilities: [
       'modules.DiffusersRuntime.PipelineQuantizationConfigV2',
-      'modules.DiffusersVideo.BuildShotJobs',
-      'modules.DiffusersVideo.GenerateShotJob',
-      'visual collection loops',
+      'modules.DiffusersVideo.EncodeInputs',
+      'modules.DiffusersVideo.Denoise',
+      'modules.DiffusersVideo.DecodeLatents',
+      'modules.Video.ExportAsset',
       'modules.Video.ConcatenateAssets',
     ],
     workflowBlocks: ['quality_video_sequence'],
@@ -3504,7 +3633,7 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
     vramEstimate: '32 GB VRAM or 64 GB unified memory; sequential app-managed shots',
     runtimeEstimate: 'About 15-35 min for six keyframe-locked distilled shots plus per-shot 2x delivery upscale',
     description:
-      'Animate six authored keyframes inside a visible retryable loop, retain every segment, and join them into a meaningful 30-second emergency journey.',
+      'Animate six opening images in separate editable shot groups, retain each segment, and assemble a 30-second emergency journey.',
     presetId: 'ltx_video_balanced',
     example: videoExample(
       8510,
@@ -3528,7 +3657,12 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
     tags: ['video', 'long-form', 'sequence', 'port logistics', 'documentary', 'story', 'wan'],
     difficulty: 'advanced',
     inputRequirements: {},
-    requiredBackendCapabilities: ['modules.DiffusersVideo.GenerateSequence', 'modules.Video.Compose'],
+    requiredBackendCapabilities: [
+      'modules.DiffusersVideo.EncodeInputs',
+      'modules.DiffusersVideo.Denoise',
+      'modules.DiffusersVideo.DecodeLatents',
+      'modules.Video.Concatenate',
+    ],
     workflowBlocks: ['video_sequence'],
     workflowBlockSettings: {
       videoSequence: {
@@ -3549,7 +3683,7 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
     example: videoExample(
       8511,
       'About 4 hr 40 min-7 hr 50 min on the qualified host',
-      { numFrames: 81, fps: 16, steps: 50 },
+      { numFrames: 81, fps: 16, steps: 50, resourceMode: 'expert' },
       { frames: 405, durationSeconds: 25.31, maximumNearBlackFrameRatio: 0.7 },
     ),
   },
@@ -3572,9 +3706,10 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
     difficulty: 'advanced',
     inputRequirements: {},
     requiredBackendCapabilities: [
-      'modules.DiffusersVideo.BuildShotJobs',
-      'modules.DiffusersVideo.GenerateShotJob',
-      'visual collection loops',
+      'modules.DiffusersVideo.EncodeInputs',
+      'modules.DiffusersVideo.Denoise',
+      'modules.DiffusersVideo.DecodeLatents',
+      'modules.Video.ExportAsset',
       'modules.Video.ConcatenateAssets',
     ],
     workflowBlocks: ['quality_video_sequence'],
@@ -3591,38 +3726,46 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
           {
             title: 'The Dispatch',
             duration_seconds: 5.4,
+            seed: 48117,
             prompt:
-              'Photoreal railway-documentary opening. One blue-and-cream electric freight locomotive immediately pulls six sealed supply wagons out of a compact mountain depot with plain unmarked gray walls before a storm. A low trackside camera pans with the full rigid locomotive as wheels rotate and bare utility poles cross the frame. Preserve blue-and-cream paint, two front windows, one headlamp, six gray wagons and plausible rail contact; no wall sign, symbol, writing, people, duplicate train, collision or cut.',
+              'Photoreal railway documentary, one continuous moving shot. One boxy blue-and-cream electric freight locomotive hauls six short sealed gray box wagons with solid windowless sides. The locomotive has a broad ivory horizontal band, a flat square front, two rectangular cab windows, one central round headlamp, dark wheel bogies and a small roof pantograph. It pulls out of a compact mountain freight depot with plain gray walls before a winter storm. The trackside camera pans right with the moving train; nearby utility poles sweep across the foreground. Wheels rotate and every wagon follows the rails. The complete locomotive is visible. Rigid mechanical geometry, correct rail contact and natural restrained light. No passenger coaches, streamlined bullet-train nose, duplicated train, people, collision, letters, symbols, logos or cuts.',
           },
           {
             title: 'Valley Switches',
             duration_seconds: 5.4,
+            seed: 715920,
             prompt:
-              'Continue the emergency supply journey with the same blue-and-cream electric locomotive and six sealed gray wagons. The train moves briskly through ordinary valley switches while a stabilized side camera tracks beside it and near switch stands sweep past. Preserve locomotive proportions, paint, wagon count, forward screen direction and rotating wheels; natural overcast light, no people, collision, text or cut.',
+              'A blue and cream freight locomotive rushes through a snowy Alpine valley towing grey boxcars, travelling from left to right along a single railway track. One continuous wide shot from a stationary low three-quarter view at track level. The approaching flat-nosed engine grows larger, passes a fixed switch stand and leaves frame right, pulling the coupled wagons past the camera. Its blue steel cab has two front windows and a broad ivory stripe. Overcast winter daylight, natural rolling wheels, full frame documentary photography.',
+            negative_prompt:
+              'deformity, deformed wheels, deformed bodywork, cartoon, painting, illustration, game render, toy train, low resolution, pixelation, compression artifacts, static pose, frozen frame, flicker, temporal jitter, warped locomotive, changing paint color, changing wagon count, duplicate train, missing wheel, wheel sliding, broken rail, impossible cable, collision, text, subtitle, logo, watermark, split screen, stacked panels, storyboard, collage, parked train, locomotive disconnected from wagons',
           },
           {
             title: 'Rock Tunnel',
             duration_seconds: 5.4,
+            seed: 48119,
             prompt:
-              'Continue the same blue-and-cream supply train approaching and entering one real stone railway tunnel. A low three-quarter chase camera follows as tunnel marker posts and the portal grow rapidly, the headlamp brightens and the complete locomotive remains on both rails. Stable bodywork, six sealed wagons and plausible motion blur; no people, cave fantasy, collision, text or cut.',
+              'Photoreal railway documentary, one continuous moving shot. One boxy blue-and-cream electric freight locomotive hauls six short sealed gray box wagons with solid windowless sides. The locomotive has a broad ivory horizontal band, a flat square front, two rectangular cab windows, one central round headlamp, dark wheel bogies and a small roof pantograph. A locked-off camera is outside one single stone railway tunnel, looking into its portal from a low three-quarter angle beside one visible track. At the first frame the unchanged square locomotive front is already visible inside the portal. It moves forward out of the tunnel into cold winter daylight, consistently toward the foreground and right edge. The attached gray wagons remain behind the locomotive and follow along the same continuous rails. The train never reverses or turns around; its flat cab face, two windows, headlamp, wheel bogies and proportions stay rigid and unchanged. The camera remains stationary, with no orbit, pan or zoom. By the last frame the locomotive is clear of the portal and the coupled wagons continue following. Correct rail contact, restrained natural light, no passenger coaches, streamlined nose, second train, people, collisions, letters, logos or cuts.',
           },
           {
             title: 'The High Pass',
             duration_seconds: 5.4,
+            seed: 48120,
             prompt:
-              'Continue the same blue-and-cream electric freight train emerging into a snowy alpine pass. A parallel moving camera keeps the full locomotive and first wagons visible while snow poles cross both card edges and windblown powder travels across the tracks. Preserve rigid geometry, rail contact, forward screen direction and restrained gray daylight; no avalanche, people, collision, text or cut.',
+              'Photoreal railway documentary, one continuous moving shot. One boxy blue-and-cream electric freight locomotive hauls six short sealed gray box wagons with solid windowless sides. The locomotive has a broad ivory horizontal band, a flat square front, two rectangular cab windows, one central round headlamp, dark wheel bogies and a small roof pantograph. It emerges from a dark stone railway tunnel into a snowy alpine pass. Snow covers the slopes and trackside ground; a light wind blows powder across the rails. A parallel moving camera shows the entire square locomotive and the first attached gray box wagons. Snow poles pass the foreground while the wheels rotate. Rigid mechanical geometry, correct rail contact and natural restrained light. No passenger coaches, streamlined bullet-train nose, duplicated train, people, collision, letters, symbols, logos or cuts.',
           },
           {
             title: 'Village Ahead',
             duration_seconds: 5.4,
+            seed: 215823,
             prompt:
-              'Continue the emergency train descending toward one isolated alpine village now clearly visible ahead. The same blue-and-cream locomotive and six gray wagons round a broad safe curve while a high roadside camera tracks forward; near catenary poles pass quickly and warm station lights grow. Stable railway geometry and realistic speed; no people in close view, derailment, text or cut.',
+              'Deep winter, snow blankets the whole ground and the pitched roofs of the village. A heavy freight train passes a stationary trackside camera from right to left at dusk. Its blue engine has a broad cream band across its cab. The engine leads, a line of plain grey sealed freight wagons follows. The engine approaches from the right, crosses in front of a snow-covered stone farmhouse and leaves on the left. Soft amber light in windows, pale blue snow in shadow, visible steel rails and rolling wheels. A single uninterrupted live-action railway shot.',
           },
           {
             title: 'Supplies Arrive',
             duration_seconds: 5.4,
+            seed: 48122,
             prompt:
-              'Photoreal railway-documentary finale. The same blue-and-cream supply locomotive enters the small village station, brakes naturally and stops with its six sealed wagons beside the lit freight platform as the station signal changes from red to green. A low camera dollies backward then settles on the complete train and station, clearly showing delivery. Stable wheels, rails and architecture; no people in close view, opening cargo, text or cut.',
+              'Photoreal railway documentary, one continuous moving shot. One boxy blue-and-cream electric freight locomotive hauls six short sealed gray box wagons with solid windowless sides. The locomotive has a broad ivory horizontal band, a flat square front, two rectangular cab windows, one central round headlamp, dark wheel bogies and a small roof pantograph. It arrives at a small alpine village freight platform under warm lamps and slows smoothly to a stop. A low trackside camera dollies backward, keeping the complete square locomotive and attached sealed gray wagons in view. The plain depot walls have no signs, boards or painted markings. The cargo remains closed; this is the arrival of the supply delivery. Rigid mechanical geometry, correct rail contact and natural restrained light. No passenger coaches, streamlined bullet-train nose, duplicated train, people, collision, letters, symbols, logos or cuts.',
           },
         ]),
       },
@@ -3630,77 +3773,110 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
     vramEstimate: 'About 20 GB accelerator memory in resident BF16 on the qualified Radeon host',
     runtimeEstimate: 'About 49 minutes per 5.4-second shot; roughly five hours for six shots plus composition',
     description:
-      'Tell a chronological emergency-supply railway story, pin every source segment for re-editing, and join them inside a visible retryable loop.',
+      'Tell a chronological emergency-supply railway story in six separate shot groups, retain every segment for re-editing, and assemble the complete journey.',
     presetId: 'wan_t2v_13b_quality',
     example: videoExample(
       48117,
       'About five hours on the qualified Radeon 8060S host',
       { width: 832, height: 480, numFrames: 81, fps: 15, steps: 50, guidanceScale: 6, shift: 8 },
-      { frames: 486, durationSeconds: 31.65 },
+      { width: 832, height: 480, frames: 475, durationSeconds: 475 / 15 },
     ),
   },
   {
     id: 'wan_22_ti2v_5b_seed_vault',
-    label: 'Wan 2.2 TI2V 5B — Music Video with ACE-Step: Subway Musician',
-    mode: 'text_to_video',
-    modelType: 'WanTI2VPipeline',
-    category: 'video_generation',
-    tags: ['wan 2.2', 'ace-step', 'text-to-video', 'music video', 'street musician', 'generated soundtrack'],
+    label: 'Built-in Video Operations — Edit the sound mix: Subway Musician',
+    mode: 'video_to_video_with_audio',
+    modelType: 'BuiltinVideoOperation',
+    category: 'video_edit',
+    tags: ['sound mix', 'guitar', 'passing vehicle', 'street musician', 'Wan', 'ACE-Step'],
     difficulty: 'intermediate',
-    inputRequirements: {},
+    inputRequirements: { sourceVideo: true, sourceAudio: true, referenceAudio: true },
+    inputBindings: [
+      {
+        id: 'subway-picture',
+        label: 'Approved subway performance',
+        mediaType: 'video',
+        origin: 'template',
+        requiredAt: 'workflow_start',
+        field: 'sourceVideo',
+        defaultAssets: [
+          {
+            id: 'subway-picture-v1',
+            label: 'Approved subway performance',
+            mediaType: 'video',
+            runtimePath: '/template-gallery/showcases/subway-musician-passing-vehicle.v1.mp4',
+            runtimeSha256: 'sha256:bytes:024695fa17ad234093b043d3e679e9156f4da4822c707674bb1ebc37a30e6665',
+            fileName: 'subway-performance.mp4',
+          },
+        ],
+      },
+      {
+        id: 'subway-guitar',
+        label: 'Isolated guitar',
+        mediaType: 'audio',
+        origin: 'template',
+        requiredAt: 'workflow_start',
+        field: 'sourceAudio',
+        defaultAssets: [
+          {
+            id: 'subway-guitar-v1',
+            label: 'Isolated guitar',
+            mediaType: 'audio',
+            runtimePath: '/template-gallery/inputs/subway-musician-guitar.v1.wav',
+            runtimeSha256: 'sha256:bytes:e7129ae76b655ce7414da941d918f9646e0a6b218fbf5a0403516944e6bc26f6',
+            fileName: 'subway-guitar.wav',
+          },
+        ],
+      },
+      {
+        id: 'station-sound-layer',
+        label: 'Station and passing vehicle sound layer',
+        mediaType: 'audio',
+        origin: 'template',
+        requiredAt: 'workflow_start',
+        field: 'referenceAudio',
+        defaultAssets: [
+          {
+            id: 'subway-station-and-vehicle-v1',
+            label: 'Station ambience with a passing vehicle',
+            mediaType: 'audio',
+            runtimePath: '/template-gallery/inputs/subway-station-and-vehicle.v1.wav',
+            runtimeSha256: 'sha256:bytes:36708da21f13741835ddac6b464ebd61c746271854b331b7f5fae0b612cedbc6',
+            fileName: 'station-and-vehicle.wav',
+          },
+        ],
+      },
+    ],
     videoDelivery: 'native',
     requiredBackendCapabilities: [
-      'modules.DiffusersVideo.LoadPipeline',
-      'modules.DiffusersVideo.Generate',
-      'modules.DiffusersAudio.LoadPipeline',
-      'modules.DiffusersAudio.Generate',
-      'modules.Audio.FitDuration',
-      'modules.Video.ExportWithAudio',
+      'modules.Video.Load',
+      'modules.Audio.Load',
+      'modules.Audio.TrimPad',
+      'modules.Audio.MixLayer',
+      'modules.Video.MuxAudioAsset',
     ],
-    workflowBlocks: ['soundtrack'],
     workflowBlockSettings: {
-      soundtrack: {
-        model: {
-          source: 'hub',
-          value: 'ACE-Step/acestep-v15-xl-turbo-diffusers',
-          revision: '200ba991ae448051e14b0183157e35c2d27c9fb0',
-        },
-        pipelineClass: 'AceStepPipeline',
-        prompt:
-          'Instrumental diegetic solo acoustic-guitar soundtrack matching existing subway footage. For the entire twelve seconds, perform forceful uninterrupted 84 BPM eighth-note down-up chord strumming on one warm steel-string acoustic guitar. Start the established strumming pattern immediately and keep its energy, tempo, and full-chord attack constant past ten seconds. Use a clear alternating downstroke-upstroke pick pattern, realistic pick attack, and natural fret noise, with no pauses or melodic detours. Do not cadence, resolve, decay, slow down, thin out, or stop early; the usable soundtrack will be cut from the middle of this continuous performance. Keep subtle station room ambience far beneath the guitar. No fingerpicking, arpeggio, lead melody, vocals, spoken words, drums, percussion, bass, band, synthesizer, applause, crowd cheering, fade-in, fade-out, or early ending.',
-        negativePrompt:
-          'fingerpicking, fingerpicked riff, arpeggio, arpeggiated guitar, lead guitar, lead melody, guitar solo, single-note melody, sparse picking, gentle picking, vocals, singing, speech, drums, percussion, bass guitar, full band, synthesizer, electronic beat, applause, crowd cheering, silence, pause, breakdown, cadence, final chord, early resolution, early decay, early ending, long intro, fade-in, fade-out, clipping, abrupt cutoff',
-        durationSeconds: 12,
-        steps: 8,
-        guidanceScale: 1,
-        seed: 1684710282,
-        bpm: 84,
-        keyscale: 'E minor',
-        timesignature: '4/4',
-        audioFit: {
-          sourceStartSeconds: 1,
-          sourceDurationSeconds: 121 / 24,
-          targetDurationSeconds: 121 / 24,
-          delaySeconds: 4 / 24,
-          targetSampleRate: 48000,
-          fadeInSeconds: 0.008,
-          fadeOutSeconds: 0.12,
-        },
-      },
+      retainedSoundMix: { durationSeconds: 121 / 24, sampleRate: 48000, levelDb: 0, startSeconds: 0 },
     },
-    vramEstimate:
-      'About 32 GB resident BF16 on the qualified Radeon host; smaller systems require a qualified Diffusers offload recipe',
-    runtimeEstimate:
-      'Estimated about 3 hr 45 min for the official 50-step Wan shot plus under one minute for ACE-Step and muxing',
+    vramEstimate: 'Runs on CPU',
+    runtimeEstimate: 'A few seconds after the three source files are available',
     description:
-      'Generate the cinematic subway-musician shot, an editable ACE-Step guitar soundtrack, and one muxed MP4.',
-    presetId: 'wan_ti2v_quality',
-    example: videoExample(
-      898471028164125,
-      'Estimated about 3 hr 45 min on the qualified Radeon 8060S host',
-      { width: 1280, height: 704, numFrames: 121, fps: 24, steps: 50, guidanceScale: 5, shift: 8 },
-      { frames: 121, durationSeconds: 5.04, requiresAudio: true },
-    ),
+      'Adjust the passing vehicle against the isolated guitar and export the original picture with your mix. Open the original Wan and ACE-Step workflow to generate a new performance.',
+    presetId: 'video_balanced',
+    predictability: {
+      lockReason: 'The three source files and mix settings determine the result.',
+      exactnessNotes: ['The original picture is copied and the mixed audio is encoded for MP4.'],
+      deterministicSettings: {},
+    },
+    example: {
+      mediaType: 'video',
+      status: 'unverified',
+      lockedSeed: 0,
+      lockedSettings: { resourceMode: 'expert' },
+      modelRevision: 'builtin',
+      runtimeEstimate: 'A few seconds',
+      expectedOutput: { width: 1280, height: 704, frames: 121, durationSeconds: 121 / 24, requiresAudio: true },
+    },
   },
   {
     id: 'wan_22_i2v_seed_vault',
@@ -3754,8 +3930,10 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
     inputRequirements: {},
     videoDelivery: 'spatial_upscale',
     requiredBackendCapabilities: [
-      'modules.DiffusersVideo.GenerateSequence',
-      'modules.Video.Compose',
+      'modules.DiffusersVideo.EncodeInputs',
+      'modules.DiffusersVideo.Denoise',
+      'modules.DiffusersVideo.DecodeLatents',
+      'modules.Video.Concatenate',
       'modules.Spandrel.Upscaler',
     ],
     workflowBlocks: ['video_sequence', 'upscaler'],
@@ -3801,85 +3979,59 @@ const BASE_STUDIO_TEMPLATES: StudioTemplateSource[] = [
     category: 'audio_generation',
     tags: ['audio', 'video', 'lyrics', 'music video', 'ace-step', 'ltx', 'photoreal', 'story'],
     difficulty: 'advanced',
-    inputRequirements: {},
+    inputRequirements: {
+      referenceImages: 10,
+      sampleAssets: ['nine scene opening images; the garden-path shot uses two ordered references'],
+    },
     thumbnailVariant: 'audio',
     outputKinds: ['video', 'audio'],
     requiredBackendCapabilities: [
       'modules.DiffusersAudio.Generate',
-      'modules.DiffusersVideo.GenerateSequence',
+      'modules.DiffusersVideo.EncodeInputs',
+      'modules.DiffusersVideo.Denoise',
+      'modules.DiffusersVideo.DecodeLatents',
       'modules.Audio.FitDuration',
       'modules.Video.LyricOverlay',
       'modules.Video.ExportWithAudio',
     ],
     workflowBlocks: ['lyric_video'],
     workflowBlockSettings: {
-      lyricVideo: {
-        visualModel: {
-          source: 'hub',
-          value: 'Lightricks/LTX-Video-0.9.8-13B-distilled',
-          revision: '7c64400e1861cc0d7b98d570a1926d5408ec60cd',
-        },
-        transitionSeconds: 0.35,
-        ['fontSize']: 58,
-        bottomMargin: 70,
-        audio: {
-          prompt:
-            "Dream-pop at 100 BPM in C-sharp minor and 4/4. A clear English lead vocal starts on the first beat and sings each of the six supplied lines exactly once, in order, one line every two bars. Finish the final words 'the dawn' by bar 12, then leave a short instrumental tail. Soft electronic drums, warm bass, glassy arpeggiator, polished spacious stereo. No intro, interlude, ad-libs, repeated lines, omitted words, or fade.",
-          lyrics:
-            '[Verse]\nDaylight leaves the garden wall\nSilver buds begin to call\nWhite petals turn into the night\nEvery vine unfolds its light\nStars grow pale above the lawn\nMoonflowers hold until the dawn',
-          durationSeconds: 30,
-          steps: 8,
-          guidanceScale: 1,
-          shift: 3,
-          seed: 1201047366,
-          bpm: 100,
-          keyscale: 'C# minor',
-          timesignature: '4',
-          vocalLanguage: 'en',
-        },
-        audioFit: {
-          sourceStartSeconds: 0,
-          sourceDurationSeconds: 30,
-          targetDurationSeconds: 381 / 16,
-          delaySeconds: 0,
-          targetSampleRate: 48000,
-          fadeInSeconds: 0,
-          fadeOutSeconds: 0,
-        },
-        lrc: '[00:00.00]Daylight leaves the garden wall\n[00:03.26]Silver buds begin to call\n[00:07.44]White petals turn into the night\n[00:11.38]Every vine unfolds its light\n[00:15.08]Stars grow pale above the lawn\n[00:18.90]Moonflowers hold until the dawn',
-        promptsJson: JSON.stringify([
-          'Photoreal music-video opening without visible text. At blue dusk, a stabilized camera glides low beside a real garden wall as closed white moonflower buds and heart-shaped leaves stream past in foreground parallax. Wind moves every vine from frame one while the last warm daylight visibly fades. Natural plant anatomy and restrained color; no people, fantasy glow, illustration, duplicate stems or static hold.',
-          'Photoreal macro time-lapse in the same garden. One healthy white moonflower bud opens continuously into a complete trumpet-shaped bloom while nearby leaves sway in an evening breeze. The camera makes a slow curved move, keeping the flower center sharp and the stone wall softly behind it. Preserve realistic petals and stem attachment; no hands, insects, melting, extra petals, text or frozen interval.',
-          'Photoreal moonlit tracking shot along a mature trellis covered in fully opened white moonflowers. The camera travels steadily between foreground leaves while several blooms turn gently in the wind and soft cloud shadows cross the wall. Clear depth and natural silver-blue light; no people, fantasy particles, artificial neon, warped vines, lettering or static frame.',
-          'Photoreal close passage through the moonflower canopy after a brief shower. The camera pushes forward continuously as round droplets roll down broad leaves, flexible stems rebound in the breeze and white blossoms pass close to both edges. Keep flowers crisp, attached and naturally wet; no flood, impossible water, insects, people, text, synthetic render or sudden jump.',
-          'Photoreal dawn finale in the same garden. A wide camera cranes slowly upward from open white moonflowers toward a pale gold horizon while vines ripple, clouds travel and the first sunlight moves across the wall. The flowers remain stable and recognizable through the closing frame. No people, fantasy glow, melting petals, duplicate blooms, text, illustration or static hold.',
-        ]),
-      },
+      lyricVideo: MOONFLOWER_NINE_SCENE_RECIPE,
     },
     vramEstimate: 'ACE-Step and LTX run sequentially with model offload',
     runtimeEstimate: 'About 20-45 min plus listening and lyric-sync review',
     description:
-      'Generate an original lyric song and a five-shot photoreal dusk-to-dawn moonflower story with timed lyrics and a muxed 20-30 second final video.',
+      'Create the nine-scene photographic Moonflower film with a 45-second song. Each shot owns its reference images; timed lyrics are optional and off by default.',
     presetId: 'audio_balanced',
     promptGuide: AUDIO_PROMPT_GUIDE,
     predictability: predictability(8513),
     example: {
-      ...audioExample(1201047366, 'About 20-45 min on the qualified host', {
-        audioDuration: 30,
+      ...audioExample(20261106, 'About 20-45 min on the qualified host', {
+        audioDuration: 45,
+        resourceMode: 'expert',
+        prompt: MOONFLOWER_NINE_SCENE_RECIPE.audio.prompt,
         lyrics:
           '[Verse]\nDaylight leaves the garden wall\nSilver buds begin to call\nWhite petals turn into the night\nEvery vine unfolds its light\nStars grow pale above the lawn\nMoonflowers hold until the dawn',
-        bpm: 100,
-        timesignature: '4',
+        bpm: 96,
+        keyscale: 'D major',
+        timesignature: '4/4',
       }),
       mediaType: 'video',
       expectedOutput: {
         width: 1536,
         height: 1024,
-        frames: 381,
-        durationSeconds: 23.81,
+        frames: 720,
+        durationSeconds: 45,
         requiresAudio: true,
+        // This accepted garden film uses local foliage/petal motion, not
+        // continuous full-frame camera travel. Retain the stricter global
+        // coverage requirement and measure local activity separately.
+        motionReviewProfile: 'localized_subject',
         minimumMotionCoverage: 0.75,
-        minimumAdjacentMotionCoverage: 0.08,
+        minimumAdjacentMotionCoverage: 0.03,
+        minimumActiveMotionWindowRatio: 0.8,
+        minimumStrongMotionWindowRatio: 0.65,
+        maximumLowMotionFrameRatio: 0.5,
         minimumEndToEndMotionCoverage: 0.5,
       },
     },
@@ -3916,6 +4068,11 @@ function withVideoDeliveryWorkflow(template: StudioTemplateSource, index: number
   const normalized = withTemplateRecipeDefaults(
     {
       ...template,
+      executionSelection: template.workflowBlockSettings?.retainedSoundMix
+        ? undefined
+        : (IMAGE_TEMPLATE_EXECUTION_SELECTIONS[template.id] ??
+          AUDIO_TEMPLATE_EXECUTION_SELECTIONS[template.id] ??
+          VIDEO_TEMPLATE_EXECUTION_SELECTIONS[template.id]),
       inputBindings: [
         ...(template.inputBindings ?? []).filter((binding) => binding.origin !== 'template'),
         ...generatedInputBindings.filter(
@@ -3924,7 +4081,7 @@ function withVideoDeliveryWorkflow(template: StudioTemplateSource, index: number
         ...explicitTemplateInputBindings,
       ],
     },
-    TEMPLATE_PROMPTS[index]!,
+    template.workflowBlockSettings?.retainedSoundMix ? ['', ''] : TEMPLATE_PROMPTS[index]!,
     index,
   );
   if (!normalized.outputKinds?.includes('video')) return normalized;
@@ -3959,13 +4116,1223 @@ function withVideoDeliveryWorkflow(template: StudioTemplateSource, index: number
   };
 }
 
+export const HISTORICAL_SUBWAY_GENERATOR = withVideoDeliveryWorkflow(
+  subwayGenerationRecipe,
+  BASE_STUDIO_TEMPLATES.findIndex((template) => template.id === subwayGenerationRecipe.id),
+);
+
+const TWO_CONTROL_RADIO_PROMPT =
+  'An original studio product photograph of one compact ceramic field radio on a pale limestone plinth. Its warm ivory glazed body has a flat top and smooth sides. All user controls are on the front: exactly two circular brass knobs arranged vertically in a narrow strip at the far left, beside one dark woven speaker grille. No controls on the top or sides, and no other knobs, buttons, switches, gauges or badges. Show the radio in front three-quarter view with generous negative space, soft daylight from the left, realistic grounded contact shadows and fine ceramic, brass, woven fabric and limestone texture. Unbranded, quiet neutral background and restrained colors. No people, logos or readable text.';
+const RING_HABITAT_PROMPT =
+  'One complete rotating ring habitat above Earth, seen from outside in three-quarter view. A single continuous white torus surrounds a plain central hub. Warm sunlight falls across the curved structure against deep blue space, with a small view of Earth below. Every hardware surface is blank and unmarked. One habitat fills a balanced square composition, without people, other spacecraft, plants, flowers, grass or stems. No writing, letters, numbers, labels, logos, emblems, watermarks, signatures, border or frame. nsc7 style';
+const MEADOW_FOX_PROMPT =
+  'mnt_oil, a full-bleed impressionist oil painting of a single red fox walking through sunlit meadow grass beside a quiet woodland pond. The fox has a clear natural silhouette, one head, one bushy tail and coherent legs. Loose broken brushstrokes and luminous green and gold reflections contrast with soft blue shadows. Grass, reeds, water and dappled foliage fill the entire square canvas from edge to edge. The lower corners are softly painted meadow grass and pond reflections, continuous with the rest of the scene. A simple peaceful composition, natural morning light, no people, no lettering, no frame.';
+
+function protectedPhotoMaskBinding(id: StudioTemplateId): StudioTemplateInputBinding {
+  return {
+    id: `${id}-protection-mask`,
+    label: 'Authored photo-panel protection mask',
+    mediaType: 'image',
+    origin: 'template',
+    requiredAt: 'workflow_start',
+    field: 'maskImage',
+    defaultAssets: [
+      {
+        id: 'packaging-photo-protection-mask-v1',
+        label: 'Photo-panel edit area; all other guide pixels protected',
+        mediaType: 'image',
+        runtimePath: '/template-gallery/inputs/flux3-packaging-protected-photo-mask-v1.png',
+        runtimeSha256: 'sha256:bytes:d36162153e2009e0b2f3a711825d39e67c02ba3577971a444bd92eebe81169ac',
+        fileName: 'flux3-packaging-protected-photo-mask-v1.png',
+      },
+    ],
+  };
+}
+
+function protectedPhotoSettings(cropTop: number): StudioTemplateWorkflowBlockSettings {
+  return {
+    maskedComposite: {
+      backgroundReferenceIndex: 1,
+      foregroundSize: { width: 768, height: 768 },
+      verticalPad: { width: 768, height: 1280 },
+      horizontalPad: { width: 1024, height: 1280 },
+      crop: { x: 0, y: cropTop, width: 1024, height: 1024 },
+      maskChannel: 'luminance',
+      invertMask: false,
+    },
+  };
+}
+
 const NORMALIZED_STUDIO_TEMPLATES: StudioTemplate[] = [
   ...BASE_STUDIO_TEMPLATES.map(withVideoDeliveryWorkflow),
+  withTemplateRecipeDefaults(
+    {
+      id: 'minimax_h3_image_old_town_cat',
+      label: 'MiniMax H3 Image — Old Town: Human & Cat',
+      modelDisplayName: 'MiniMax H3 Image',
+      mode: 'text_to_image',
+      modelType: 'MiniMaxH3ImageModularPipeline',
+      category: 'concept',
+      tags: ['minimax-h3-image', 'experimental', 'portrait', 'cat', 'old-town', 'two-subjects', '2048-square'],
+      difficulty: 'advanced',
+      modelArtifact: {
+        source: 'hub',
+        value: 'MiniMaxAI/MiniMax-H3-Image',
+        revision: '492fd8c4eca666f1085f57e30738c1e0d86b3439',
+      },
+      requiredBackendCapabilities: [
+        'modules.ModularDiffusers.ModelsLoader',
+        'modules.ModularDiffusers.WorkflowTextEncode',
+        'modules.ModularDiffusers.WorkflowImageDenoise',
+        'modules.ModularDiffusers.WorkflowDecodeImage',
+        'modules.Image.Preview',
+      ],
+      vramEstimate: 'SSD offload on a high-memory system; check available resources before running.',
+      runtimeEstimate: 'Tens of minutes with SSD offload; loaded components can reduce startup time.',
+      description: 'A cinematic portrait of a sketchbook-carrying adult and an orange tabby in a rain-washed old town.',
+      userGoal: 'Create two expressive foreground subjects within a richly detailed, believable street scene.',
+      presetId: 'quality',
+      example: {
+        mediaType: 'image',
+        status: 'unverified',
+        thumbnailPath: '/assets/minimax-h3-old-town.card-poster.png',
+        lockedSeed: 11426,
+        modelRevision: '492fd8c4eca666f1085f57e30738c1e0d86b3439',
+        lockedSettings: {
+          width: 2048,
+          height: 2048,
+          randomSeed: false,
+          steps: 6,
+          guidanceScale: 1,
+          dtype: 'bfloat16',
+          quantizationMode: 'none',
+          resourceMode: 'expert',
+          autoOffload: true,
+          offloadMode: 'group_disk',
+        },
+        expectedOutput: { width: 2048, height: 2048 },
+        runtimeEstimate: 'Timing depends on loading, placement and hardware',
+        notes:
+          'No reviewed preview is registered. The native fixed sampler owns its six heads and schedule. This recipe uses no external reference images and grants no Auto or hardware qualification.',
+      },
+      executionSelection: IMAGE_TEMPLATE_EXECUTION_SELECTIONS.minimax_h3_image_old_town_cat,
+      promptGuide: {
+        ...BASE_PROMPT_GUIDE,
+        modelHints: [
+          'Keep the person and cat prominent while describing a clear foreground, middle distance and background.',
+          'For a city variation, replace the old-town architecture with a busy modern street while retaining the two subjects.',
+          'Edit the prompt, dimensions and seed; the model owns its sampling schedule.',
+        ],
+      },
+    },
+    [
+      'A cinematic environmental portrait with the realism of an exceptional travel photograph. In the foreground, a fictional adult woman in her late twenties sits on a weathered stone bench at the edge of a narrow old town square. She wears a textured rust-brown wool coat, a muted teal scarf, dark trousers and worn leather ankle boots. A closed sketchbook rests on her lap, held naturally with relaxed hands. She smiles softly down at a beautiful orange tabby cat sitting beside her on the bench. The cat looks up at her with alert amber eyes, distinct whiskers, coherent paws and a long tail curling along the stone. The woman and cat are both large, clearly separated and fully inside the frame, with natural anatomy and a warm sense of companionship.\n\nBehind them, a richly detailed old town lane recedes through a stone arch: irregular rain-darkened cobblestones, ochre and faded rose plaster facades, carved wooden doors, green shutters, wrought-iron balconies overflowing with flowers, small cafe tables and a parked bicycle. A few distant pedestrians with umbrellas give the street life without competing with the main subjects. Warm cafe windows and amber street lamps reflect in shallow puddles as cool blue-hour light settles between the buildings. Layered depth, believable perspective, detailed fur and fabric, subtle skin texture, realistic light and shadow, restrained cinematic colour, 35 mm street-level composition. Keep the architecture recognisable rather than dissolving it into excessive blur. No readable lettering, logos or watermarks.',
+      '',
+    ],
+    -1,
+  ),
+  // Reviewed fixed-input examples retain their experimental Custom contracts.
+  withTemplateRecipeDefaults(
+    {
+      id: 'flux3_klein_fp8r512_text_to_image',
+      label: 'FLUX 3 Image Klein Distilled — Text to Image: Ceramic Radio v2',
+      modelDisplayName: 'FLUX 3 Image Klein Distilled',
+      mode: 'text_to_image',
+      modelType: 'Flux3DistilledModularPipeline',
+      runtimeReuseKey: 'Flux3DistilledModularPipeline:fp8r:bfloat16:none:resident:none:expert',
+      category: 'flux',
+      tags: [
+        'flux3',
+        'experimental',
+        'reviewed-example',
+        'text-to-image',
+        'fp8r',
+        '512-square',
+        'bounded-custom-recipe',
+      ],
+      difficulty: 'advanced',
+      modelArtifact: {
+        source: 'hub',
+        value: 'black-forest-labs/flux-3-image-klein',
+        revision: '8454017f9ebaada30c998fccd9f67a80c7580f68',
+      },
+      requiredBackendCapabilities: [
+        'modules.ModularDiffusers.ModelsLoader',
+        'modules.ModularDiffusers.EncodePrompt',
+        'modules.ModularDiffusers.Denoise',
+        'modules.ModularDiffusers.DecodeLatents',
+        'modules.Image.Preview',
+      ],
+      vramEstimate:
+        'FP8r storage does not guarantee native FP8 GEMM or fit on other hardware. Use the live resource check; fixed-input examples were tested on the reviewed Linux host.',
+      runtimeEstimate:
+        'Fixed-input output accepted on the tested Linux host; timing depends on model, task and placement.',
+      description: TWO_CONTROL_RADIO_PROMPT,
+      userGoal:
+        'Inspect the ordinary editable graph and select only the declared runtime and prompt enhancement choices.',
+      presetId: 'flux_fast',
+      example: {
+        mediaType: 'image',
+        status: 'unverified',
+        lockedSeed: 481402,
+        modelRevision: '8454017f9ebaada30c998fccd9f67a80c7580f68',
+        lockedSettings: {
+          width: 512,
+          height: 512,
+          randomSeed: false,
+          steps: 16,
+          guidanceScale: 1,
+          maxSequenceLength: 8192,
+          dtype: 'bfloat16',
+          quantizationMode: 'none',
+          resourceMode: 'expert',
+          autoOffload: false,
+          offloadMode: 'none',
+          weightFormat: 'fp8r',
+        },
+        expectedOutput: {
+          width: 512,
+          height: 512,
+        },
+        runtimeEstimate: 'Reviewed fixed-input example on Linux; timing varies by placement',
+        notes:
+          'A reviewed fixed-input output is registered with its original provenance; this example does not qualify other prompts, placements or hardware. Diffusion uses FP8r storage, BF16 compute and no added quantization. PUP starts disabled; its explicit FP32/NF4 choices are separate.',
+      },
+      executionSelection: IMAGE_TEMPLATE_EXECUTION_SELECTIONS.flux3_klein_fp8r512_text_to_image,
+      promptGuide: {
+        ...BASE_PROMPT_GUIDE,
+        modelHints: [
+          'The exact public source profile is required; package qualification alone is not a template image proof.',
+          'PUP is advisory and starts disabled. No authored regions: ordinary Enable selects declared raw FP32. Select BF16 + NF4 explicitly if desired; this never changes diffusion FP8r storage selection.',
+          'With authored regions, append wording preserves them. Constrained table generation is a separate explicit Expert choice; do not enable it on a null layout.',
+        ],
+      },
+    },
+    [TWO_CONTROL_RADIO_PROMPT, ''],
+    -1,
+  ),
+  withTemplateRecipeDefaults(
+    {
+      id: 'flux3_klein_fp8r512_single_reference_edit',
+      label: 'FLUX 3 Image Klein Distilled — Image Edit: Amber Glass',
+      modelDisplayName: 'FLUX 3 Image Klein Distilled',
+      mode: 'edit_image',
+      modelType: 'Flux3DistilledModularPipeline',
+      runtimeReuseKey: 'Flux3DistilledModularPipeline:fp8r:bfloat16:none:resident:none:expert',
+      category: 'edit',
+      tags: [
+        'flux3',
+        'experimental',
+        'reviewed-example',
+        'single-reference-edit',
+        'fp8r',
+        '512-square',
+        'bounded-custom-recipe',
+      ],
+      difficulty: 'advanced',
+      modelArtifact: {
+        source: 'hub',
+        value: 'black-forest-labs/flux-3-image-klein',
+        revision: '8454017f9ebaada30c998fccd9f67a80c7580f68',
+      },
+      requiredBackendCapabilities: [
+        'modules.ModularDiffusers.ModelsLoader',
+        'modules.ModularDiffusers.EncodePrompt',
+        'modules.ModularDiffusers.Denoise',
+        'modules.ModularDiffusers.DecodeLatents',
+        'modules.Image.Preview',
+        'modules.ModularDiffusers.ImageEncode',
+        'modules.Image.Load',
+      ],
+      vramEstimate:
+        'FP8r storage does not guarantee native FP8 GEMM or fit on other hardware. Use the live resource check; fixed-input examples were tested on the reviewed Linux host.',
+      runtimeEstimate:
+        'Fixed-input output accepted on the tested Linux host; timing depends on model, task and placement.',
+      description:
+        'Edit reference image 1: change the cobalt-blue transparent glass cube to warm amber transparent glass. Preserve its square silhouette, thick glass base, camera perspective, position on the pale rough stone slab, neutral background, soft light direction and grounded shadow. Keep the object unbranded; add no objects, logos or text.',
+      userGoal: 'Use the included approved cobalt glass input and review the amber-color edit.',
+      presetId: 'flux_fast',
+      example: {
+        mediaType: 'image',
+        status: 'unverified',
+        lockedSeed: 481002,
+        modelRevision: '8454017f9ebaada30c998fccd9f67a80c7580f68',
+        lockedSettings: {
+          width: 512,
+          height: 512,
+          randomSeed: false,
+          steps: 16,
+          guidanceScale: 1,
+          maxSequenceLength: 8192,
+          dtype: 'bfloat16',
+          quantizationMode: 'none',
+          resourceMode: 'expert',
+          autoOffload: false,
+          offloadMode: 'none',
+          weightFormat: 'fp8r',
+        },
+        expectedOutput: {
+          width: 512,
+          height: 512,
+        },
+        runtimeEstimate: 'Reviewed fixed-input example on Linux; timing varies by placement',
+        notes:
+          'A reviewed fixed-input output is registered with its original provenance; this example does not qualify other prompts, placements or hardware. Diffusion uses FP8r storage, BF16 compute and no added quantization. PUP starts disabled; its explicit FP32/NF4 choices are separate.',
+      },
+      inputRequirements: {
+        referenceImages: 1,
+      },
+      inputBindings: [
+        {
+          id: 'flux3_klein_fp8r512_single_reference_edit-references',
+          label: 'Approved cobalt glass source',
+          mediaType: 'image',
+          origin: 'template',
+          requiredAt: 'workflow_start',
+          field: 'referenceImages',
+          defaultAssets: [
+            {
+              id: 'approved-cobalt-glass-source',
+              label: 'Approved cobalt glass cube on stone',
+              mediaType: 'image',
+              runtimePath: '/template-gallery/inputs/flux2_klein_edit.before.png',
+              runtimeSha256: 'sha256:bytes:d5ba3943d6c0a264860ba0cde18d87e2d9554a3f7328308f4d771e082a9e0c24',
+              fileName: 'flux2_klein_edit.before.png',
+              previewPath: '/template-gallery/inputs/flux2_klein_edit.before.png',
+            },
+          ],
+        },
+      ],
+      executionSelection: IMAGE_TEMPLATE_EXECUTION_SELECTIONS.flux3_klein_fp8r512_single_reference_edit,
+      promptGuide: {
+        ...EDIT_PROMPT_GUIDE,
+        modelHints: [
+          'The exact public source profile is required; package qualification alone is not a template image proof.',
+          'PUP is advisory and starts disabled. No authored regions: ordinary Enable selects declared raw FP32. Select BF16 + NF4 explicitly if desired; this never changes diffusion FP8r storage selection.',
+          'With authored regions, append wording preserves them. Constrained table generation is a separate explicit Expert choice; do not enable it on a null layout.',
+        ],
+      },
+    },
+    [
+      'Edit reference image 1: change the cobalt-blue transparent glass cube to warm amber transparent glass. Preserve its square silhouette, thick glass base, camera perspective, position on the pale rough stone slab, neutral background, soft light direction and grounded shadow. Keep the object unbranded; add no objects, logos or text.',
+      '',
+    ],
+    -1,
+  ),
+  withTemplateRecipeDefaults(
+    {
+      id: 'flux3_klein_fp8r512_multi_reference_edit',
+      label: 'FLUX 3 Image Klein Distilled — Two-Reference Edit + Protected Packaging v2',
+      modelDisplayName: 'FLUX 3 Image Klein Distilled',
+      mode: 'edit_image',
+      modelType: 'Flux3DistilledModularPipeline',
+      runtimeReuseKey: 'Flux3DistilledModularPipeline:fp8r:bfloat16:none:resident:none:expert',
+      category: 'reference',
+      tags: [
+        'flux3',
+        'experimental',
+        'reviewed-example',
+        'multi-reference-edit',
+        'fp8r',
+        '512-square',
+        'bounded-custom-recipe',
+      ],
+      difficulty: 'advanced',
+      modelArtifact: {
+        source: 'hub',
+        value: 'black-forest-labs/flux-3-image-klein',
+        revision: '8454017f9ebaada30c998fccd9f67a80c7580f68',
+      },
+      requiredBackendCapabilities: [
+        'modules.Image.Save',
+        'modules.ImageOperations.MaskComposite',
+        'modules.ImageOperations.CropImage',
+        'modules.Image.Resize',
+        'modules.ModularDiffusers.ModelsLoader',
+        'modules.ModularDiffusers.EncodePrompt',
+        'modules.ModularDiffusers.Denoise',
+        'modules.ModularDiffusers.DecodeLatents',
+        'modules.Image.Preview',
+        'modules.ModularDiffusers.ImageEncode',
+        'modules.Image.Load',
+      ],
+      vramEstimate:
+        'FP8r storage does not guarantee native FP8 GEMM or fit on other hardware. Use the live resource check; fixed-input examples were tested on the reviewed Linux host.',
+      runtimeEstimate:
+        'Fixed-input output accepted on the tested Linux host; timing depends on model, task and placement.',
+      description:
+        'Use reference image 1 as the cobalt-blue glass product subject. Use reference image 2 as the flat packaging dieline: preserve the cream background, black panel outlines, fold guides, rounded placeholder panels and yellow accent bands. Place a small coherent product photograph of the blue glass cube in the large central panel, leaving the structural lines and other panels intact. Keep the result a flat unfolded packaging design. Do not duplicate the product, add people, invent a brand or add readable text.',
+      userGoal:
+        'Use the ordered glass and layout references plus the authored photo-panel mask. Generation is followed by visible deterministic compositing that protects the guide.',
+      presetId: 'flux_fast',
+      example: {
+        mediaType: 'image',
+        status: 'unverified',
+        lockedSeed: 481003,
+        modelRevision: '8454017f9ebaada30c998fccd9f67a80c7580f68',
+        lockedSettings: {
+          width: 512,
+          height: 512,
+          randomSeed: false,
+          steps: 16,
+          guidanceScale: 1,
+          maxSequenceLength: 8192,
+          dtype: 'bfloat16',
+          quantizationMode: 'none',
+          resourceMode: 'expert',
+          autoOffload: false,
+          offloadMode: 'none',
+          weightFormat: 'fp8r',
+        },
+        // The primary graph output is the protected PNG, after 512px generation.
+        expectedOutput: { width: 1024, height: 1024 },
+        runtimeEstimate: 'Reviewed fixed-input example on Linux; timing varies by placement',
+        notes:
+          'A reviewed fixed-input output is registered with its original provenance; this example does not qualify other prompts, placements or hardware. Diffusion uses FP8r storage, BF16 compute and no added quantization. PUP starts disabled; its explicit FP32/NF4 choices are separate. Generation keeps the two original references in order. The separate ordinary compositor uses the second reference and the authored mask to preserve guide pixels; this is generated plus composited, with no native Fill claim. Original failed recipes remain historical. The authored mask and selected final PNG have exact-file publication approval.',
+      },
+      inputRequirements: {
+        referenceImages: 2,
+        maskImage: true,
+      },
+      workflowBlocks: ['masked_composite'],
+      workflowBlockSettings: protectedPhotoSettings(205),
+      inputBindings: [
+        protectedPhotoMaskBinding('flux3_klein_fp8r512_multi_reference_edit'),
+        {
+          id: 'flux3_klein_fp8r512_multi_reference_edit-references',
+          label: 'Ordered glass subject and packaging layout references',
+          mediaType: 'image',
+          origin: 'template',
+          requiredAt: 'workflow_start',
+          field: 'referenceImages',
+          defaultAssets: [
+            {
+              id: 'approved-cobalt-glass-source',
+              label: 'Approved cobalt glass cube on stone',
+              mediaType: 'image',
+              runtimePath: '/template-gallery/inputs/flux2_klein_edit.before.png',
+              runtimeSha256: 'sha256:bytes:d5ba3943d6c0a264860ba0cde18d87e2d9554a3f7328308f4d771e082a9e0c24',
+              fileName: 'flux2_klein_edit.before.png',
+              previewPath: '/template-gallery/inputs/flux2_klein_edit.before.png',
+            },
+            {
+              id: 'approved-packaging-dieline-source',
+              label: 'Approved cream and yellow packaging dieline',
+              mediaType: 'image',
+              runtimePath: '/template-gallery/inputs/qwen_control_image_layout.before.png',
+              runtimeSha256: 'sha256:bytes:b748201353f02543c2a48920bb514c2741366151df45bf6c4904aeb0f32f1a67',
+              fileName: 'qwen_control_image_layout.before.png',
+              previewPath: '/template-gallery/inputs/qwen_control_image_layout.before.png',
+            },
+          ],
+        },
+      ],
+      executionSelection: IMAGE_TEMPLATE_EXECUTION_SELECTIONS.flux3_klein_fp8r512_multi_reference_edit,
+      promptGuide: {
+        ...EDIT_PROMPT_GUIDE,
+        modelHints: [
+          'The exact public source profile is required; package qualification alone is not a template image proof.',
+          'PUP is advisory and starts disabled. No authored regions: ordinary Enable selects declared raw FP32. Select BF16 + NF4 explicitly if desired; this never changes diffusion FP8r storage selection.',
+          'With authored regions, append wording preserves them. Constrained table generation is a separate explicit Expert choice; do not enable it on a null layout.',
+        ],
+      },
+    },
+    [
+      'Use reference image 1 as the cobalt-blue glass product subject. Use reference image 2 as the flat packaging dieline: preserve the cream background, black panel outlines, fold guides, rounded placeholder panels and yellow accent bands. Place a small coherent product photograph of the blue glass cube in the large central panel, leaving the structural lines and other panels intact. Keep the result a flat unfolded packaging design. Do not duplicate the product, add people, invent a brand or add readable text.',
+      '',
+    ],
+    -1,
+  ),
+  withTemplateRecipeDefaults(
+    {
+      id: 'flux3_klein_fp8r512_raw_coordinate_prompt',
+      promptQualityPolicy: 'raw_layout_reference',
+      label: 'FLUX 3 Image Klein Distilled — Raw Prompt Coordinates: Apple',
+      modelDisplayName: 'FLUX 3 Image Klein Distilled',
+      mode: 'text_to_image',
+      modelType: 'Flux3DistilledModularPipeline',
+      runtimeReuseKey: 'Flux3DistilledModularPipeline:fp8r:bfloat16:none:resident:none:expert',
+      category: 'reference',
+      tags: [
+        'flux3',
+        'experimental',
+        'reviewed-example',
+        'fp8r',
+        '512-square',
+        'bounded-custom-recipe',
+        'raw-prompt-coordinates',
+      ],
+      difficulty: 'advanced',
+      modelArtifact: {
+        source: 'hub',
+        value: 'black-forest-labs/flux-3-image-klein',
+        revision: '8454017f9ebaada30c998fccd9f67a80c7580f68',
+      },
+      requiredBackendCapabilities: [
+        'modules.ModularDiffusers.ModelsLoader',
+        'modules.ModularDiffusers.EncodePrompt',
+        'modules.ModularDiffusers.Denoise',
+        'modules.ModularDiffusers.DecodeLatents',
+        'modules.Image.Preview',
+      ],
+      vramEstimate:
+        'FP8r storage does not guarantee native FP8 GEMM or fit on other hardware. Use the live resource check; fixed-input examples were tested on the reviewed Linux host.',
+      runtimeEstimate:
+        'Fixed-input output accepted on the tested Linux host; timing depends on model, task and placement.',
+      description:
+        'A still life with <apple_1>.\n[{"id":"apple_1","bbox":[250,125,750,875],"desc":"A red apple, with a green leaf."}]',
+      userGoal: 'Inspect the literal raw coordinate prompt; the structured-layout widget remains unset/null.',
+      presetId: 'flux_fast',
+      example: {
+        mediaType: 'image',
+        status: 'unverified',
+        lockedSeed: 481004,
+        modelRevision: '8454017f9ebaada30c998fccd9f67a80c7580f68',
+        lockedSettings: {
+          width: 512,
+          height: 512,
+          randomSeed: false,
+          steps: 16,
+          guidanceScale: 1,
+          maxSequenceLength: 8192,
+          dtype: 'bfloat16',
+          quantizationMode: 'none',
+          resourceMode: 'expert',
+          autoOffload: false,
+          offloadMode: 'none',
+          weightFormat: 'fp8r',
+        },
+        expectedOutput: {
+          width: 512,
+          height: 512,
+        },
+        runtimeEstimate: 'Reviewed fixed-input example on Linux; timing varies by placement',
+        notes:
+          'A reviewed fixed-input output is registered with its original provenance; this example does not qualify other prompts, placements or hardware. The raw prompt uses the existing shared layout fixture syntax, y-first integer coordinates [250,125,750,875]. The layout_conditioning field remains null through normal T2I defaults. PUP stays disabled so the literal table is not rewritten. No source-reference IDs, widget geometry, strict generated-table completion or F3-06 proof is claimed. This is not a seeded region-widget or generated-table template.',
+      },
+      executionSelection: IMAGE_TEMPLATE_EXECUTION_SELECTIONS.flux3_klein_fp8r512_raw_coordinate_prompt,
+      promptGuide: {
+        ...BASE_PROMPT_GUIDE,
+        modelHints: [
+          'Keep PUP disabled for this raw-coordinate example.',
+          'The table is literal prompt text; no authored-region widget is seeded.',
+          'Native spatial adherence and output quality remain unqualified.',
+        ],
+      },
+    },
+    [
+      'A still life with <apple_1>.\n[{"id":"apple_1","bbox":[250,125,750,875],"desc":"A red apple, with a green leaf."}]',
+      '',
+    ],
+    -1,
+  ),
+  withTemplateRecipeDefaults(
+    {
+      id: 'flux3_klein_fp8r512_lora_style',
+      label: 'FLUX 3 Image Klein Distilled — LoRA Style: Ring Habitat',
+      modelDisplayName: 'FLUX 3 Image Klein Distilled',
+      mode: 'text_to_image',
+      modelType: 'Flux3DistilledModularPipeline',
+      runtimeReuseKey: 'Flux3DistilledModularPipeline:fp8r:bfloat16:none:resident:none:expert',
+      category: 'lora',
+      tags: ['flux3', 'experimental', 'reviewed-example', 'lora-style', 'fp8r', '512-square', 'bounded-custom-recipe'],
+      difficulty: 'advanced',
+      modelArtifact: {
+        source: 'hub',
+        value: 'black-forest-labs/flux-3-image-klein',
+        revision: '8454017f9ebaada30c998fccd9f67a80c7580f68',
+      },
+      requiredBackendCapabilities: [
+        'modules.ModularDiffusers.ModelsLoader',
+        'modules.ModularDiffusers.EncodePrompt',
+        'modules.ModularDiffusers.Denoise',
+        'modules.ModularDiffusers.DecodeLatents',
+        'modules.Image.Preview',
+        'modules.ModularDiffusers.Lora',
+      ],
+      vramEstimate:
+        'FP8r storage does not guarantee native FP8 GEMM or fit on other hardware. Use the live resource check; fixed-input examples were tested on the reviewed Linux host.',
+      runtimeEstimate:
+        'Fixed-input output accepted on the tested Linux host; timing depends on model, task and placement.',
+      description: RING_HABITAT_PROMPT,
+      userGoal: 'Use the pinned concept-art adapter and review the generated result under its declared terms.',
+      presetId: 'flux_fast',
+      example: {
+        mediaType: 'image',
+        status: 'unverified',
+        lockedSeed: 481205,
+        modelRevision: '8454017f9ebaada30c998fccd9f67a80c7580f68',
+        lockedSettings: {
+          width: 512,
+          height: 512,
+          randomSeed: false,
+          steps: 16,
+          guidanceScale: 1,
+          maxSequenceLength: 8192,
+          dtype: 'bfloat16',
+          quantizationMode: 'none',
+          resourceMode: 'expert',
+          autoOffload: false,
+          offloadMode: 'none',
+          weightFormat: 'fp8r',
+        },
+        expectedOutput: {
+          width: 512,
+          height: 512,
+        },
+        runtimeEstimate: 'Reviewed fixed-input example on Linux; timing varies by placement',
+        notes:
+          'A reviewed fixed-input output is registered with its original provenance; this example does not qualify other prompts, placements or hardware. Local model_cpu trials with autoOffload=true are separate from this locked none / autoOffload=false recipe; their subtle visual changes do not establish the promised NASA concept-art style. Diffusion uses FP8r storage, BF16 compute and no added quantization. PUP starts disabled; its explicit FP32/NF4 choices are separate.',
+      },
+      evidencePolicy: 'generated',
+      workflowBlocks: ['lora'],
+      workflowBlockSettings: {
+        lora: {
+          model: {
+            source: 'hub',
+            value: 'kocabiyik/nsc7-style-lora',
+            revision: '9b998d3bdc3b4aeb2113ab4e8cbd9fe2ebfa1cae',
+            sha256: 'ae6c417cb3bb8ee6f5272a8115d7720587319c6099fffa80f8d39bbbf307daf7',
+            byteSize: 160696320,
+            license: 'FLUX Kommunity License v1.0',
+          },
+          baseModel: {
+            source: 'hub',
+            value: 'black-forest-labs/flux-3-image-klein',
+            revision: '8454017f9ebaada30c998fccd9f67a80c7580f68',
+          },
+          weightName: 'nsc7-style-lora.safetensors',
+          adapterName: 'nsc7',
+          scale: 0.75,
+        },
+      },
+      executionSelection: IMAGE_TEMPLATE_EXECUTION_SELECTIONS.flux3_klein_fp8r512_lora_style,
+      promptGuide: {
+        ...BASE_PROMPT_GUIDE,
+        modelHints: [
+          'The exact public source profile is required; package qualification alone is not a template image proof.',
+          'PUP is advisory and starts disabled. No authored regions: ordinary Enable selects declared raw FP32. Select BF16 + NF4 explicitly if desired; this never changes diffusion FP8r storage selection.',
+          'With authored regions, append wording preserves them. Constrained table generation is a separate explicit Expert choice; do not enable it on a null layout.',
+          "The pinned nsc7 adapter declares FLUX Kommunity License v1.0 and recommends Distilled scale 0.75-1.0. This recipe fixes scale 0.75 and the final nsc7 style trigger. Training-data provenance is the author's statement; no NASA endorsement is implied.",
+        ],
+      },
+    },
+    [RING_HABITAT_PROMPT, ''],
+    -1,
+  ),
+  withTemplateRecipeDefaults(
+    {
+      id: 'flux3_klein_base_fp8r512_text_to_image',
+      label: 'FLUX 3 Image Klein Base — Text to Image: Ceramic Radio v2',
+      modelDisplayName: 'FLUX 3 Image Klein Base',
+      mode: 'text_to_image',
+      modelType: 'Flux3ModularPipeline',
+      runtimeReuseKey: 'Flux3ModularPipeline:fp8r:bfloat16:none:resident:none:expert',
+      category: 'flux',
+      tags: [
+        'flux3',
+        'experimental',
+        'reviewed-example',
+        'text-to-image',
+        'fp8r',
+        '512-square',
+        'bounded-custom-recipe',
+      ],
+      difficulty: 'advanced',
+      modelArtifact: {
+        source: 'hub',
+        value: 'black-forest-labs/flux-3-image-klein-base',
+        revision: '1469d27cfb9bb1bd81d3a93f5a023b39dbf136e4',
+      },
+      requiredBackendCapabilities: [
+        'modules.ModularDiffusers.ModelsLoader',
+        'modules.ModularDiffusers.EncodePrompt',
+        'modules.ModularDiffusers.Denoise',
+        'modules.ModularDiffusers.DecodeLatents',
+        'modules.Image.Preview',
+        'modules.ModularDiffusers.Guider',
+      ],
+      vramEstimate:
+        'FP8r storage does not guarantee native FP8 GEMM or fit on other hardware. Use the live resource check; fixed-input examples were tested on the reviewed Linux host.',
+      runtimeEstimate:
+        'Fixed-input output accepted on the tested Linux host; timing depends on model, task and placement.',
+      description: TWO_CONTROL_RADIO_PROMPT,
+      userGoal:
+        'Inspect the ordinary editable graph and select only the declared runtime and prompt enhancement choices.',
+      presetId: 'flux_quality',
+      example: {
+        mediaType: 'image',
+        status: 'unverified',
+        lockedSeed: 481401,
+        modelRevision: '1469d27cfb9bb1bd81d3a93f5a023b39dbf136e4',
+        lockedSettings: {
+          width: 512,
+          height: 512,
+          randomSeed: false,
+          steps: 50,
+          guidanceScale: 3.5,
+          maxSequenceLength: 8192,
+          dtype: 'bfloat16',
+          quantizationMode: 'none',
+          resourceMode: 'expert',
+          autoOffload: false,
+          offloadMode: 'none',
+          weightFormat: 'fp8r',
+        },
+        expectedOutput: {
+          width: 512,
+          height: 512,
+        },
+        runtimeEstimate: 'Reviewed fixed-input example on Linux; timing varies by placement',
+        notes:
+          'A reviewed fixed-input output is registered with its original provenance; this example does not qualify other prompts, placements or hardware. Diffusion uses FP8r storage, BF16 compute and no added quantization. PUP starts disabled; its explicit FP32/NF4 choices are separate.',
+      },
+      executionSelection: IMAGE_TEMPLATE_EXECUTION_SELECTIONS.flux3_klein_base_fp8r512_text_to_image,
+      promptGuide: {
+        ...BASE_PROMPT_GUIDE,
+        modelHints: [
+          'The exact public source profile is required; package qualification alone is not a template image proof.',
+          'PUP is advisory and starts disabled. No authored regions: ordinary Enable selects declared raw FP32. Select BF16 + NF4 explicitly if desired; this never changes diffusion FP8r storage selection.',
+          'With authored regions, append wording preserves them. Constrained table generation is a separate explicit Expert choice; do not enable it on a null layout.',
+        ],
+      },
+    },
+    [TWO_CONTROL_RADIO_PROMPT, ''],
+    -1,
+  ),
+  withTemplateRecipeDefaults(
+    {
+      id: 'flux3_klein_base_fp8r512_single_reference_edit',
+      label: 'FLUX 3 Image Klein Base — Image Edit: Amber Glass',
+      modelDisplayName: 'FLUX 3 Image Klein Base',
+      mode: 'edit_image',
+      modelType: 'Flux3ModularPipeline',
+      runtimeReuseKey: 'Flux3ModularPipeline:fp8r:bfloat16:none:resident:none:expert',
+      category: 'edit',
+      tags: [
+        'flux3',
+        'experimental',
+        'reviewed-example',
+        'single-reference-edit',
+        'fp8r',
+        '512-square',
+        'bounded-custom-recipe',
+      ],
+      difficulty: 'advanced',
+      modelArtifact: {
+        source: 'hub',
+        value: 'black-forest-labs/flux-3-image-klein-base',
+        revision: '1469d27cfb9bb1bd81d3a93f5a023b39dbf136e4',
+      },
+      requiredBackendCapabilities: [
+        'modules.ModularDiffusers.ModelsLoader',
+        'modules.ModularDiffusers.EncodePrompt',
+        'modules.ModularDiffusers.Denoise',
+        'modules.ModularDiffusers.DecodeLatents',
+        'modules.Image.Preview',
+        'modules.ModularDiffusers.ImageEncode',
+        'modules.Image.Load',
+        'modules.ModularDiffusers.Guider',
+      ],
+      vramEstimate:
+        'FP8r storage does not guarantee native FP8 GEMM or fit on other hardware. Use the live resource check; fixed-input examples were tested on the reviewed Linux host.',
+      runtimeEstimate:
+        'Fixed-input output accepted on the tested Linux host; timing depends on model, task and placement.',
+      description:
+        'Edit reference image 1: change the cobalt-blue transparent glass cube to warm amber transparent glass. Preserve its square silhouette, thick glass base, camera perspective, position on the pale rough stone slab, neutral background, soft light direction and grounded shadow. Keep the object unbranded; add no objects, logos or text.',
+      userGoal: 'Use the included approved cobalt glass input and review the amber-color edit.',
+      presetId: 'flux_quality',
+      example: {
+        mediaType: 'image',
+        status: 'unverified',
+        lockedSeed: 481102,
+        modelRevision: '1469d27cfb9bb1bd81d3a93f5a023b39dbf136e4',
+        lockedSettings: {
+          width: 512,
+          height: 512,
+          randomSeed: false,
+          steps: 50,
+          guidanceScale: 3.5,
+          maxSequenceLength: 8192,
+          dtype: 'bfloat16',
+          quantizationMode: 'none',
+          resourceMode: 'expert',
+          autoOffload: false,
+          offloadMode: 'none',
+          weightFormat: 'fp8r',
+        },
+        expectedOutput: {
+          width: 512,
+          height: 512,
+        },
+        runtimeEstimate: 'Reviewed fixed-input example on Linux; timing varies by placement',
+        notes:
+          'A reviewed fixed-input output is registered with its original provenance; this example does not qualify other prompts, placements or hardware. Diffusion uses FP8r storage, BF16 compute and no added quantization. PUP starts disabled; its explicit FP32/NF4 choices are separate.',
+      },
+      inputRequirements: {
+        referenceImages: 1,
+      },
+      inputBindings: [
+        {
+          id: 'flux3_klein_base_fp8r512_single_reference_edit-references',
+          label: 'Approved cobalt glass source',
+          mediaType: 'image',
+          origin: 'template',
+          requiredAt: 'workflow_start',
+          field: 'referenceImages',
+          defaultAssets: [
+            {
+              id: 'approved-cobalt-glass-source',
+              label: 'Approved cobalt glass cube on stone',
+              mediaType: 'image',
+              runtimePath: '/template-gallery/inputs/flux2_klein_edit.before.png',
+              runtimeSha256: 'sha256:bytes:d5ba3943d6c0a264860ba0cde18d87e2d9554a3f7328308f4d771e082a9e0c24',
+              fileName: 'flux2_klein_edit.before.png',
+              previewPath: '/template-gallery/inputs/flux2_klein_edit.before.png',
+            },
+          ],
+        },
+      ],
+      executionSelection: IMAGE_TEMPLATE_EXECUTION_SELECTIONS.flux3_klein_base_fp8r512_single_reference_edit,
+      promptGuide: {
+        ...EDIT_PROMPT_GUIDE,
+        modelHints: [
+          'The exact public source profile is required; package qualification alone is not a template image proof.',
+          'PUP is advisory and starts disabled. No authored regions: ordinary Enable selects declared raw FP32. Select BF16 + NF4 explicitly if desired; this never changes diffusion FP8r storage selection.',
+          'With authored regions, append wording preserves them. Constrained table generation is a separate explicit Expert choice; do not enable it on a null layout.',
+        ],
+      },
+    },
+    [
+      'Edit reference image 1: change the cobalt-blue transparent glass cube to warm amber transparent glass. Preserve its square silhouette, thick glass base, camera perspective, position on the pale rough stone slab, neutral background, soft light direction and grounded shadow. Keep the object unbranded; add no objects, logos or text.',
+      '',
+    ],
+    -1,
+  ),
+  withTemplateRecipeDefaults(
+    {
+      id: 'flux3_klein_base_fp8r512_multi_reference_edit',
+      label: 'FLUX 3 Image Klein Base — Two-Reference Edit + Protected Packaging v3',
+      modelDisplayName: 'FLUX 3 Image Klein Base',
+      mode: 'edit_image',
+      modelType: 'Flux3ModularPipeline',
+      runtimeReuseKey: 'Flux3ModularPipeline:fp8r:bfloat16:none:resident:none:expert',
+      category: 'reference',
+      tags: [
+        'flux3',
+        'experimental',
+        'reviewed-example',
+        'multi-reference-edit',
+        'fp8r',
+        '512-square',
+        'bounded-custom-recipe',
+      ],
+      difficulty: 'advanced',
+      modelArtifact: {
+        source: 'hub',
+        value: 'black-forest-labs/flux-3-image-klein-base',
+        revision: '1469d27cfb9bb1bd81d3a93f5a023b39dbf136e4',
+      },
+      requiredBackendCapabilities: [
+        'modules.Image.Save',
+        'modules.ImageOperations.MaskComposite',
+        'modules.ImageOperations.CropImage',
+        'modules.Image.Resize',
+        'modules.ModularDiffusers.ModelsLoader',
+        'modules.ModularDiffusers.EncodePrompt',
+        'modules.ModularDiffusers.Denoise',
+        'modules.ModularDiffusers.DecodeLatents',
+        'modules.Image.Preview',
+        'modules.ModularDiffusers.ImageEncode',
+        'modules.Image.Load',
+        'modules.ModularDiffusers.Guider',
+      ],
+      vramEstimate:
+        'FP8r storage does not guarantee native FP8 GEMM or fit on other hardware. Use the live resource check; fixed-input examples were tested on the reviewed Linux host.',
+      runtimeEstimate:
+        'Fixed-input output accepted on the tested Linux host; timing depends on model, task and placement.',
+      description:
+        'Use reference image 1 as the cobalt-blue glass product subject. Use reference image 2 as the flat packaging dieline: preserve the cream background, black panel outlines, fold guides, rounded placeholder panels and yellow accent bands. Place a small coherent product photograph of the blue glass cube in the large central panel, leaving the structural lines and other panels intact. Keep the result a flat unfolded packaging design. Do not duplicate the product, add people, invent a brand or add readable text.',
+      userGoal:
+        'Use the ordered glass and layout references plus the authored photo-panel mask. Generation is followed by visible deterministic compositing that protects the guide.',
+      presetId: 'flux_quality',
+      example: {
+        mediaType: 'image',
+        status: 'unverified',
+        lockedSeed: 481103,
+        modelRevision: '1469d27cfb9bb1bd81d3a93f5a023b39dbf136e4',
+        lockedSettings: {
+          width: 512,
+          height: 512,
+          randomSeed: false,
+          steps: 50,
+          guidanceScale: 3.5,
+          maxSequenceLength: 8192,
+          dtype: 'bfloat16',
+          quantizationMode: 'none',
+          resourceMode: 'expert',
+          autoOffload: false,
+          offloadMode: 'none',
+          weightFormat: 'fp8r',
+        },
+        // The primary graph output is the protected PNG, after 512px generation.
+        expectedOutput: { width: 1024, height: 1024 },
+        runtimeEstimate: 'Reviewed fixed-input example on Linux; timing varies by placement',
+        notes:
+          'A reviewed fixed-input output is registered with its original provenance; this example does not qualify other prompts, placements or hardware. Diffusion uses FP8r storage, BF16 compute and no added quantization. PUP starts disabled; its explicit FP32/NF4 choices are separate. Generation keeps the two original references in order. The separate ordinary compositor uses the second reference and the authored mask to preserve guide pixels; this is generated plus composited, with no native Fill claim. Original failed recipes remain historical. The authored mask and selected final PNG have exact-file publication approval.',
+      },
+      inputRequirements: {
+        referenceImages: 2,
+        maskImage: true,
+      },
+      workflowBlocks: ['masked_composite'],
+      workflowBlockSettings: protectedPhotoSettings(165),
+      inputBindings: [
+        protectedPhotoMaskBinding('flux3_klein_base_fp8r512_multi_reference_edit'),
+        {
+          id: 'flux3_klein_base_fp8r512_multi_reference_edit-references',
+          label: 'Ordered glass subject and packaging layout references',
+          mediaType: 'image',
+          origin: 'template',
+          requiredAt: 'workflow_start',
+          field: 'referenceImages',
+          defaultAssets: [
+            {
+              id: 'approved-cobalt-glass-source',
+              label: 'Approved cobalt glass cube on stone',
+              mediaType: 'image',
+              runtimePath: '/template-gallery/inputs/flux2_klein_edit.before.png',
+              runtimeSha256: 'sha256:bytes:d5ba3943d6c0a264860ba0cde18d87e2d9554a3f7328308f4d771e082a9e0c24',
+              fileName: 'flux2_klein_edit.before.png',
+              previewPath: '/template-gallery/inputs/flux2_klein_edit.before.png',
+            },
+            {
+              id: 'approved-packaging-dieline-source',
+              label: 'Approved cream and yellow packaging dieline',
+              mediaType: 'image',
+              runtimePath: '/template-gallery/inputs/qwen_control_image_layout.before.png',
+              runtimeSha256: 'sha256:bytes:b748201353f02543c2a48920bb514c2741366151df45bf6c4904aeb0f32f1a67',
+              fileName: 'qwen_control_image_layout.before.png',
+              previewPath: '/template-gallery/inputs/qwen_control_image_layout.before.png',
+            },
+          ],
+        },
+      ],
+      executionSelection: IMAGE_TEMPLATE_EXECUTION_SELECTIONS.flux3_klein_base_fp8r512_multi_reference_edit,
+      promptGuide: {
+        ...EDIT_PROMPT_GUIDE,
+        modelHints: [
+          'The exact public source profile is required; package qualification alone is not a template image proof.',
+          'PUP is advisory and starts disabled. No authored regions: ordinary Enable selects declared raw FP32. Select BF16 + NF4 explicitly if desired; this never changes diffusion FP8r storage selection.',
+          'With authored regions, append wording preserves them. Constrained table generation is a separate explicit Expert choice; do not enable it on a null layout.',
+        ],
+      },
+    },
+    [
+      'Use reference image 1 as the cobalt-blue glass product subject. Use reference image 2 as the flat packaging dieline: preserve the cream background, black panel outlines, fold guides, rounded placeholder panels and yellow accent bands. Place a small coherent product photograph of the blue glass cube in the large central panel, leaving the structural lines and other panels intact. Keep the result a flat unfolded packaging design. Do not duplicate the product, add people, invent a brand or add readable text.',
+      '',
+    ],
+    -1,
+  ),
+  withTemplateRecipeDefaults(
+    {
+      id: 'flux3_klein_base_fp8r512_raw_coordinate_prompt',
+      promptQualityPolicy: 'raw_layout_reference',
+      label: 'FLUX 3 Image Klein Base — Raw Prompt Coordinates: Apple',
+      modelDisplayName: 'FLUX 3 Image Klein Base',
+      mode: 'text_to_image',
+      modelType: 'Flux3ModularPipeline',
+      runtimeReuseKey: 'Flux3ModularPipeline:fp8r:bfloat16:none:resident:none:expert',
+      category: 'reference',
+      tags: [
+        'flux3',
+        'experimental',
+        'reviewed-example',
+        'fp8r',
+        '512-square',
+        'bounded-custom-recipe',
+        'raw-prompt-coordinates',
+      ],
+      difficulty: 'advanced',
+      modelArtifact: {
+        source: 'hub',
+        value: 'black-forest-labs/flux-3-image-klein-base',
+        revision: '1469d27cfb9bb1bd81d3a93f5a023b39dbf136e4',
+      },
+      requiredBackendCapabilities: [
+        'modules.ModularDiffusers.ModelsLoader',
+        'modules.ModularDiffusers.EncodePrompt',
+        'modules.ModularDiffusers.Denoise',
+        'modules.ModularDiffusers.DecodeLatents',
+        'modules.Image.Preview',
+        'modules.ModularDiffusers.Guider',
+      ],
+      vramEstimate:
+        'FP8r storage does not guarantee native FP8 GEMM or fit on other hardware. Use the live resource check; fixed-input examples were tested on the reviewed Linux host.',
+      runtimeEstimate:
+        'Fixed-input output accepted on the tested Linux host; timing depends on model, task and placement.',
+      description:
+        'A still life with <apple_1>.\n[{"id":"apple_1","bbox":[250,125,750,875],"desc":"A red apple, with a green leaf."}]',
+      userGoal: 'Inspect the literal raw coordinate prompt; the structured-layout widget remains unset/null.',
+      presetId: 'flux_quality',
+      example: {
+        mediaType: 'image',
+        status: 'unverified',
+        lockedSeed: 481104,
+        modelRevision: '1469d27cfb9bb1bd81d3a93f5a023b39dbf136e4',
+        lockedSettings: {
+          width: 512,
+          height: 512,
+          randomSeed: false,
+          steps: 50,
+          guidanceScale: 3.5,
+          maxSequenceLength: 8192,
+          dtype: 'bfloat16',
+          quantizationMode: 'none',
+          resourceMode: 'expert',
+          autoOffload: false,
+          offloadMode: 'none',
+          weightFormat: 'fp8r',
+        },
+        expectedOutput: {
+          width: 512,
+          height: 512,
+        },
+        runtimeEstimate: 'Reviewed fixed-input example on Linux; timing varies by placement',
+        notes:
+          'A reviewed fixed-input output is registered with its original provenance; this example does not qualify other prompts, placements or hardware. The raw prompt uses the existing shared layout fixture syntax, y-first integer coordinates [250,125,750,875]. The layout_conditioning field remains null through normal T2I defaults. PUP stays disabled so the literal table is not rewritten. No source-reference IDs, widget geometry, strict generated-table completion or F3-06 proof is claimed. This is not a seeded region-widget or generated-table template.',
+      },
+      executionSelection: IMAGE_TEMPLATE_EXECUTION_SELECTIONS.flux3_klein_base_fp8r512_raw_coordinate_prompt,
+      promptGuide: {
+        ...BASE_PROMPT_GUIDE,
+        modelHints: [
+          'Keep PUP disabled for this raw-coordinate example.',
+          'The table is literal prompt text; no authored-region widget is seeded.',
+          'Native spatial adherence and output quality remain unqualified.',
+        ],
+      },
+    },
+    [
+      'A still life with <apple_1>.\n[{"id":"apple_1","bbox":[250,125,750,875],"desc":"A red apple, with a green leaf."}]',
+      '',
+    ],
+    -1,
+  ),
+  withTemplateRecipeDefaults(
+    {
+      id: 'flux3_klein_base_fp8r512_lora_style',
+      label: 'FLUX 3 Image Klein Base — LoRA Style: Meadow Fox',
+      modelDisplayName: 'FLUX 3 Image Klein Base',
+      mode: 'text_to_image',
+      modelType: 'Flux3ModularPipeline',
+      runtimeReuseKey: 'Flux3ModularPipeline:fp8r:bfloat16:none:resident:none:expert',
+      category: 'lora',
+      tags: ['flux3', 'experimental', 'reviewed-example', 'lora-style', 'fp8r', '512-square', 'bounded-custom-recipe'],
+      difficulty: 'advanced',
+      modelArtifact: {
+        source: 'hub',
+        value: 'black-forest-labs/flux-3-image-klein-base',
+        revision: '1469d27cfb9bb1bd81d3a93f5a023b39dbf136e4',
+      },
+      requiredBackendCapabilities: [
+        'modules.ModularDiffusers.ModelsLoader',
+        'modules.ModularDiffusers.EncodePrompt',
+        'modules.ModularDiffusers.Denoise',
+        'modules.ModularDiffusers.DecodeLatents',
+        'modules.Image.Preview',
+        'modules.ModularDiffusers.Lora',
+        'modules.ModularDiffusers.Guider',
+      ],
+      vramEstimate:
+        'FP8r storage does not guarantee native FP8 GEMM or fit on other hardware. Use the live resource check; fixed-input examples were tested on the reviewed Linux host.',
+      runtimeEstimate:
+        'Fixed-input output accepted on the tested Linux host; timing depends on model, task and placement.',
+      description: MEADOW_FOX_PROMPT,
+      userGoal:
+        'Inspect the pinned Base Monet replacement and exact public recipe; review the resulting style and preserve the adapter terms.',
+      presetId: 'flux_quality',
+      example: {
+        mediaType: 'image',
+        status: 'unverified',
+        lockedSeed: 481405,
+        modelRevision: '1469d27cfb9bb1bd81d3a93f5a023b39dbf136e4',
+        lockedSettings: {
+          width: 512,
+          height: 512,
+          randomSeed: false,
+          steps: 50,
+          guidanceScale: 3.5,
+          maxSequenceLength: 8192,
+          dtype: 'bfloat16',
+          quantizationMode: 'none',
+          resourceMode: 'expert',
+          autoOffload: false,
+          offloadMode: 'none',
+          weightFormat: 'fp8r',
+        },
+        expectedOutput: {
+          width: 512,
+          height: 512,
+        },
+        runtimeEstimate: 'Reviewed fixed-input example on Linux; timing varies by placement',
+        notes:
+          'A reviewed fixed-input output is registered with its original provenance; this example does not qualify other prompts, placements or hardware. Local model_cpu trials with autoOffload=true are separate from this locked none / autoOffload=false recipe; a painterly baseline alone does not prove adapter benefit. This Base-trained rank16 Monet candidate replaces the public Tarot plan without changing saved Tarot workflows. Diffusion uses FP8r storage, BF16 compute and no added quantization. PUP starts disabled; its explicit FP32/NF4 choices are separate.',
+      },
+      evidencePolicy: 'generated',
+      workflowBlocks: ['lora'],
+      workflowBlockSettings: {
+        lora: {
+          model: {
+            source: 'hub',
+            value: 'pjecuacion/flux3-klein-mnt-oil-monet-lora',
+            revision: '0d94b6a4601892499defd8c5d89c24f78e78043b',
+            sha256: 'a25e926d8e5fd0069ed5ee3db67be8ac191df4d713bc807e2abfe61a8f885047',
+            byteSize: 80381072,
+            license: 'FLUX Kommunity License v1.0',
+          },
+          weightName: 'mnt_oil_klein3.safetensors',
+          adapterName: 'mnt_oil',
+          scale: 0.65,
+        },
+      },
+      executionSelection: IMAGE_TEMPLATE_EXECUTION_SELECTIONS.flux3_klein_base_fp8r512_lora_style,
+      promptGuide: {
+        ...BASE_PROMPT_GUIDE,
+        modelHints: [
+          'The exact public source profile is required; package qualification alone is not a template image proof.',
+          'PUP is advisory and starts disabled. No authored regions: ordinary Enable selects declared raw FP32. Select BF16 + NF4 explicitly if desired; this never changes diffusion FP8r storage selection.',
+          'With authored regions, append wording preserves them. Constrained table generation is a separate explicit Expert choice; do not enable it on a null layout.',
+          "The pinned Monet adapter declares FLUX Kommunity License v1.0. Keep mnt_oil at the start of the prompt and scale 0.65 for this versioned Base recipe. The author warns about invented corner signatures; inspect the actual output. Its training-data provenance is the author's statement, and new outputs still require their own rights review.",
+        ],
+      },
+    },
+    [MEADOW_FOX_PROMPT, ''],
+    -1,
+  ),
+  // Experimental Custom recipes use explicit full-model contracts; their
+  // availability does not publish output, Auto, Gallery or runtime proof.
+  withTemplateRecipeDefaults(
+    {
+      id: 'flux2_dev_text_to_image',
+      label: 'FLUX.2-dev — Text to Image: Morning Light Teapot',
+      modelDisplayName: 'FLUX.2-dev',
+      mode: 'text_to_image',
+      modelType: 'Flux2ModularPipeline',
+      category: 'flux',
+      tags: ['flux2', 'photography', 'product', 'full-model'],
+      difficulty: 'advanced',
+      executionSelection: IMAGE_TEMPLATE_EXECUTION_SELECTIONS.flux2_dev_text_to_image,
+      modelArtifact: {
+        source: 'hub',
+        value: 'black-forest-labs/FLUX.2-dev',
+        revision: '26afe3a78bb242c0a8bb181dcc8937bb16e5c66c',
+      },
+      requiredBackendCapabilities: [
+        'modules.ModularDiffusers.ModelsLoader',
+        'modules.ModularDiffusers.EncodePrompt',
+        'modules.ModularDiffusers.Denoise',
+        'modules.ModularDiffusers.DecodeLatents',
+        'modules.Image.Preview',
+      ],
+      vramEstimate: '113 GB full BF16 weights plus execution memory; no offload qualification claimed',
+      runtimeEstimate: 'Full-model image timing remains pending',
+      description:
+        'Generate a detailed studio product photograph with the full FLUX.2-dev model and visible native stages.',
+      presetId: 'flux_fast',
+      example: {
+        mediaType: 'image',
+        status: 'unverified',
+        lockedSeed: 20260905,
+        thumbnailPath: '/assets/flux2-dev.card-poster.png',
+        modelRevision: '26afe3a78bb242c0a8bb181dcc8937bb16e5c66c',
+        lockedSettings: {
+          width: 1024,
+          height: 1024,
+          randomSeed: false,
+          steps: 50,
+          guidanceScale: 4,
+          maxSequenceLength: 512,
+          dtype: 'bfloat16',
+          quantizationMode: 'none',
+          resourceMode: 'expert',
+          autoOffload: false,
+          offloadMode: 'none',
+        },
+        expectedOutput: { width: 1024, height: 1024 },
+        runtimeEstimate: 'Pending measured full native workflow execution',
+        notes: 'The card is an original editorial workflow illustration; a generated image example remains pending.',
+      },
+    },
+    [
+      'A photorealistic close-up of a handmade blue ceramic teapot on a wooden workbench in a sunlit pottery studio. A single small green plant sits to its left. Warm sunlight enters through a window on the right, casting soft shadows across the table. Fine glaze texture and subtle fingerprints are visible on the teapot. On the front of the teapot, the painted words "MORNING LIGHT" are crisp and readable. Natural colors, calm composition, shallow depth of field, 35 mm photography.',
+      '',
+    ],
+    -1,
+  ),
+  withTemplateRecipeDefaults(
+    {
+      id: 'cosmos3_super_text_to_image',
+      label: 'Cosmos 3 Super — Text to Image: Publisher Caption',
+      modelDisplayName: 'Cosmos 3 Super',
+      mode: 'text_to_image',
+      modelType: 'Cosmos3OmniModularPipeline',
+      category: 'concept',
+      tags: ['cosmos3', 'publisher-recipe', 'full-model', 'safety-checked'],
+      difficulty: 'advanced',
+      executionSelection: IMAGE_TEMPLATE_EXECUTION_SELECTIONS.cosmos3_super_text_to_image,
+      modelArtifact: {
+        source: 'hub',
+        value: 'nvidia/Cosmos3-Super-Text2Image',
+        revision: 'daf3d374804be4c512c2135568a7cb95d4341d79',
+      },
+      requiredBackendCapabilities: [
+        'modules.ModularDiffusers.ModelsLoader',
+        'modules.ModularDiffusers.WorkflowCosmos3OmniTextEncode',
+        'modules.ModularDiffusers.WorkflowCosmos3OmniDenoise',
+        'modules.ModularDiffusers.WorkflowCosmos3OmniDecode',
+        'modules.Image.Preview',
+      ],
+      vramEstimate: '132 GB full BF16 weights plus execution and mandatory safety memory',
+      runtimeEstimate: 'Full-model image timing remains pending',
+      description:
+        'Run the original 50-step Cosmos 3 Super image recipe with the backend-owned publisher caption and mandatory safety checks.',
+      userGoal:
+        'Inspect and edit the publisher caption, denoising and safety-checked decoding stages in one ordinary graph.',
+      presetId: 'flux_fast',
+      example: {
+        mediaType: 'image',
+        status: 'unverified',
+        lockedSeed: 1143,
+        thumbnailPath: '/assets/cosmos3-super.card-poster.png',
+        modelRevision: 'daf3d374804be4c512c2135568a7cb95d4341d79',
+        lockedSettings: {
+          width: 1024,
+          height: 1024,
+          randomSeed: false,
+          steps: 50,
+          guidanceScale: 4,
+          numFrames: 1,
+          dtype: 'bfloat16',
+          quantizationMode: 'none',
+          resourceMode: 'expert',
+          autoOffload: false,
+          offloadMode: 'none',
+        },
+        expectedOutput: { width: 1024, height: 1024, frames: 1 },
+        runtimeEstimate: 'Pending measured full native workflow execution',
+        notes:
+          'The fresh graph inherits the exact resolved backend publisher caption; it remains editable. This is the original full model, not its separately published four-step variant. The card is an original editorial workflow illustration; a generated image example remains pending.',
+      },
+    },
+    ['', ''],
+    -1,
+  ),
   // Keep new authored recipes independent of the legacy positional input/poster
   // indexes. This recipe has no source media and no published example yet.
   withTemplateRecipeDefaults(
     {
       id: 'minimax_music3_chamber_pop',
+      executionSelection: AUDIO_TEMPLATE_EXECUTION_SELECTIONS.minimax_music3_chamber_pop,
       label: 'MiniMax Music 3 (Modular Cluster) — Text to Audio: Leave a Little Light',
       mode: 'text_to_audio',
       modelType: 'MiniMaxMusic3ModularPipeline',
@@ -4019,16 +5386,24 @@ const NORMALIZED_STUDIO_TEMPLATES: StudioTemplate[] = [
   ),
 ];
 
-// Failed qualification contracts stay available to planning/reporting code, but
-// never appear as runnable browser templates. A template returns to the browser
-// only after its app-managed proof and modality review remove the blocked state.
+// Blocked contracts remain available to planning/reporting. Experimental Custom
+// recipes may be available with explicit prerequisites and unverified examples;
+// this source admission does not grant Auto, Gallery or runtime qualification.
 export const PLANNING_STUDIO_TEMPLATES: StudioTemplate[] = NORMALIZED_STUDIO_TEMPLATES.filter(
   (template) => template.example?.status === 'blocked',
 );
 
-export const STUDIO_TEMPLATES: StudioTemplate[] = NORMALIZED_STUDIO_TEMPLATES.filter(
-  (template) => template.example?.status !== 'blocked',
+// Preserve historical template and input identities for saved documents.
+export const RETIRED_STUDIO_TEMPLATES = NORMALIZED_STUDIO_TEMPLATES.filter(
+  (template) => template.id === 'wan_vace_masked_object_replace',
 );
+
+export const STUDIO_TEMPLATES: StudioTemplate[] = [
+  ...NORMALIZED_STUDIO_TEMPLATES.filter(
+    (template) => template.example?.status !== 'blocked' && !RETIRED_STUDIO_TEMPLATES.includes(template),
+  ),
+  ...RETAINED_GALLERY_TEMPLATES,
+];
 
 export function getStudioTemplateLoraBaseModel(templateId: StudioTemplateId | null | undefined) {
   return STUDIO_TEMPLATES.find((template) => template.id === templateId)?.workflowBlockSettings?.lora?.baseModel;

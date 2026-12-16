@@ -2,6 +2,43 @@ import { expect, test } from '@playwright/test';
 
 const frontendPort = Number(process.env.MODIFF_MOCK_FRONTEND_PORT || 5191);
 
+test('checkbox visible labels activate once and preserve protected states', async ({ page }) => {
+  await page.goto(`http://127.0.0.1:${frontendPort}/control-state-matrix.html`);
+  const checkbox = page.locator('#matrix-checkbox');
+  const events = page.getByTestId('checkbox-interactions');
+
+  await page.getByText('Checkbox', { exact: true }).click();
+  await expect(checkbox).toBeChecked();
+  await expect(checkbox).toHaveAccessibleName('Checkbox');
+  await expect(checkbox).toBeFocused();
+  await expect(events).toHaveAttribute('data-events', 'checkbox:true');
+
+  await checkbox.click();
+  await expect(checkbox).not.toBeChecked();
+  await expect(events).toHaveAttribute('data-events', 'checkbox:true,checkbox:false');
+  await checkbox.press('Space');
+  await expect(checkbox).toBeChecked();
+  await expect(events).toHaveAttribute('data-events', 'checkbox:true,checkbox:false,checkbox:true');
+  await page.getByText('Checkbox', { exact: true }).click();
+  await expect(checkbox).not.toBeChecked();
+  const normalEvents = 'checkbox:true,checkbox:false,checkbox:true,checkbox:false';
+  await expect(events).toHaveAttribute('data-events', normalEvents);
+
+  await page.getByText('Indeterminate checkbox', { exact: true }).click();
+  await expect(page.getByTestId('checkbox-indeterminate')).toHaveAccessibleName('Mixed checkbox selection');
+  await expect(page.getByTestId('checkbox-indeterminate')).toHaveAttribute('aria-checked', 'mixed');
+  await expect(events).toHaveAttribute('data-events', `${normalEvents},indeterminate:true`);
+
+  await page.getByText('Disabled checkbox', { exact: true }).click();
+  await expect(page.getByRole('checkbox', { name: 'Disabled checkbox', exact: true })).toBeChecked();
+  await page.getByText('Invalid read-only checkbox', { exact: true }).click();
+  const readOnly = page.getByRole('checkbox', { name: 'Invalid read-only checkbox', exact: true });
+  await expect(readOnly).toBeChecked();
+  await readOnly.press('Space');
+  await expect(readOnly).toBeChecked();
+  await expect(events).toHaveAttribute('data-events', `${normalEvents},indeterminate:true`);
+});
+
 test('shared controls expose consistent states and keyboard behavior', async ({ page }) => {
   await page.goto(`http://127.0.0.1:${frontendPort}/control-state-matrix.html`);
 
@@ -263,6 +300,30 @@ test('compact and normal shared controls match the visual contract', async ({ pa
   });
 });
 
+test('short menus keep long values readable on a narrow card', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto(`http://127.0.0.1:${frontendPort}/control-state-matrix.html?narrow-options`);
+  for (const label of ['Long select', 'Long multiselect', 'Long combobox']) {
+    const field = page.getByLabel(label, { exact: true });
+    if (label === 'Long combobox') {
+      await field.fill('');
+      await field.press('ArrowDown');
+    } else await field.click();
+    const list = page.getByRole('listbox');
+    await expect(list.getByRole('option')).toHaveCount(2);
+    const repo = list.getByRole('option', { name: 'stabilityai/stable-diffusion-xl-base-1.0' });
+    await expect(repo).toBeInViewport({ ratio: 1 });
+    const clipped = await list.evaluate((menu) =>
+      [menu, ...menu.querySelectorAll('[role="option"] span')]
+        .filter((el) => el.scrollWidth > el.clientWidth + 1)
+        .map((el) => el.textContent),
+    );
+    expect(clipped, label).toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(list).toHaveCount(0);
+  }
+});
+
 test('large option lists stay bounded without moving the document scrollbar', async ({ page }) => {
   await page.setViewportSize({ width: 1200, height: 900 });
   await page.goto(`http://127.0.0.1:${frontendPort}/control-state-matrix.html?large-options`);
@@ -274,6 +335,11 @@ test('large option lists stay bounded without moving the document scrollbar', as
     if (label === 'Long combobox') await field.press('ArrowDown');
     const list = page.getByRole('listbox');
     await expect(list).toBeVisible();
+    // Retain the complete collection for navigation and assistive technology
+    // without mounting a thousand Headless UI options on each open.
+    const rows = list.getByRole('option');
+    await expect(rows.first()).toHaveAttribute('aria-setsize', '1000');
+    expect(await rows.count()).toBeLessThan(100);
     const sizes = await list.evaluate((element) => ({
       height: element.getBoundingClientRect().height,
       content: element.scrollHeight,
@@ -288,4 +354,126 @@ test('large option lists stay bounded without moving the document scrollbar', as
     await page.keyboard.press('Escape');
     await expect(list).toHaveCount(0);
   }
+});
+
+test('searchable single and multiple choice menus stay anchored to their triggers', async ({ page }) => {
+  await page.setViewportSize({ width: 1520, height: 950 });
+  await page.goto(`http://127.0.0.1:${frontendPort}/control-state-matrix.html?large-options`);
+  for (const name of ['Long select', 'Long multiselect']) {
+    const button = page.getByRole('button', { name, exact: true });
+    await button.focus();
+    await button.press('ArrowDown');
+    const search = page.getByRole('combobox', { name: 'Search options' });
+    await expect(search).toBeFocused();
+    const panel = page.getByRole('dialog', { name: 'Filter choices' });
+    const anchored = async () => {
+      const origin = await button.boundingBox();
+      const popup = await panel.boundingBox();
+      if (!origin || !popup) return Infinity;
+      return Math.max(Math.abs(popup.x - origin.x), Math.abs(popup.y - (origin.y + origin.height)));
+    };
+    await expect.poll(anchored, { timeout: 5000 }).toBeLessThan(3);
+    await search.fill('Model 938');
+    await expect(page.getByRole('option')).toHaveCount(1);
+    await expect.poll(anchored, { timeout: 5000 }).toBeLessThan(3);
+    const form = page.getByTestId('select-form');
+    const submitted = () =>
+      form.evaluate((element) => {
+        const data = new FormData(element as HTMLFormElement);
+        return [data.getAll('choice'), data.getAll('choices[0]')];
+      });
+    await expect.poll(submitted).toEqual([['recommended'], ['image']]);
+    await search.press('Escape');
+    await expect.poll(submitted).toEqual([['recommended'], ['image']]);
+    await expect(button).toBeFocused();
+  }
+});
+
+test('long single and multiple choice menus filter by typing and preserve selections across Escape', async ({
+  page,
+}) => {
+  await page.goto(`http://127.0.0.1:${frontendPort}/control-state-matrix.html?large-options`);
+  for (const name of ['Long select', 'Long multiselect']) {
+    const button = page.getByRole('button', { name, exact: true });
+    await button.click();
+    const search = page.getByRole('combobox', { name: 'Search options' });
+    await expect(search).toBeFocused();
+    await search.press('ArrowDown');
+    await search.press('End');
+    await expect(page.getByRole('option', { name: 'Model 999', exact: true })).toBeInViewport();
+    await search.fill('Model 991');
+    await expect(page.getByRole('option')).toHaveCount(1);
+    await search.press('ArrowDown');
+    await search.press('Enter');
+    if (name === 'Long multiselect') await search.press('Escape');
+    await expect(button).toHaveText('Model 991');
+    await expect(button).toBeFocused();
+    await button.click();
+    await expect(search).toHaveValue('');
+    await search.fill('Nothing fits');
+    await expect(page.getByRole('status').filter({ hasText: 'No matching options' })).toBeVisible();
+    await search.press('Escape');
+    await expect(button).toHaveText('Model 991');
+  }
+});
+
+for (const [label, key] of [
+  ['Long select', 'Enter'],
+  ['Long select', 'Tab'],
+  ['Long multiselect', 'Enter'],
+  ['Long combobox', 'Enter'],
+] as const) {
+  test(`virtual ${label} ignores ${key} when typing hides the active option`, async ({ page }) => {
+    await page.goto(`http://127.0.0.1:${frontendPort}/control-state-matrix.html?large-options`);
+    const field = page.getByLabel(label, { exact: true });
+    const direct = label === 'Long combobox';
+    await field.click();
+    const search = direct ? field : page.getByRole('combobox', { name: 'Search options' });
+    await search.fill('Model 991');
+    await expect(page.getByRole('option')).toHaveCount(1);
+    await search.press('ArrowDown');
+    await search.fill('Nothing fits');
+    await expect(page.getByRole('option')).toHaveCount(0);
+    await expect(page.getByText(direct ? 'No matching models' : 'No matching options', { exact: true })).toBeVisible();
+    await search.press(key);
+    if (direct) await expect(page.getByLabel('Choice menus')).toHaveAttribute('data-combobox-value', 'model');
+    else await expect(field).toHaveText('Select…');
+  });
+}
+
+test('virtual list skips disabled choices and exposes the current selection as a title', async ({ page }) => {
+  await page.goto(`http://127.0.0.1:${frontendPort}/control-state-matrix.html?large-options`);
+  for (const label of ['Long select', 'Long multiselect']) {
+    const field = page.getByLabel(label, { exact: true });
+    await field.click();
+    const search = page.getByRole('combobox', { name: 'Search options' });
+    await search.press('ArrowDown');
+    await search.press('End');
+    const disabled = page.getByRole('option', { name: 'Model 998', exact: true });
+    await expect(disabled).toHaveAttribute('aria-disabled', 'true');
+    await expect(disabled).toHaveAccessibleDescription('Unsupported on this device');
+    await search.press('ArrowUp');
+    const active = page.getByRole('option', { name: 'Model 997', exact: true });
+    await expect(active).toBeInViewport();
+    await expect(search).toHaveAttribute('aria-activedescendant', (await active.getAttribute('id'))!);
+    await search.press('Enter');
+    if (label === 'Long multiselect') await search.press('Escape');
+    await expect(field).toHaveText('Model 997');
+    expect(await field.getAttribute('title')).toBe('Model 997');
+  }
+});
+
+test('choice status is readable when a narrow placeholder is shortened', async ({ page }) => {
+  await page.goto(`http://127.0.0.1:${frontendPort}/control-state-matrix.html?narrow-options`);
+  for (const label of ['Long select', 'Long multiselect']) {
+    expect(await page.getByLabel(label, { exact: true }).getAttribute('title')).toBe('Select…');
+  }
+});
+
+test('searchable menus keep named groups when filtering choices', async ({ page }) => {
+  await page.goto(`http://127.0.0.1:${frontendPort}/control-state-matrix.html?grouped-options`);
+  await page.getByLabel('Long select', { exact: true }).click();
+  await page.getByRole('combobox', { name: 'Search options' }).fill('Imported');
+  await expect(page.getByRole('option')).toHaveCount(10);
+  expect(await page.getByRole('group', { name: 'Imported' }).getByRole('option').count()).toBe(10);
 });

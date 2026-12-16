@@ -132,14 +132,17 @@ test('Qwen nested connection replacement uses exact leaf identity through collap
   const dismissNotifications = page.getByTitle('Clear finished notifications', { exact: true });
   checkpoint('workspace ready');
   const advanced = page.getByRole('button', { name: /Advanced workflow/u });
-  if (await advanced.isVisible().catch(() => false)) await advanced.click();
+  const launcher = page.getByTestId('task-launcher');
+  await launcher.getByRole('button', { name: 'Empty workflow', exact: true }).click({ timeout: 45_000 });
+  // Restored notifications sit behind the modal even when Playwright considers them visible.
+  await expect(launcher).toHaveCount(0);
   if (await dismissNotifications.isVisible()) await dismissNotifications.click();
-  await page.getByTestId('workflow-tab-new').click();
   if (await advanced.isVisible().catch(() => false)) await advanced.click();
   const search = page.getByLabel('Search nodes');
   if (!(await search.isVisible())) await page.getByTestId('left-tab-nodes').click();
+  await page.getByRole('checkbox', { name: 'Show implementation nodes', exact: true }).check();
   await search.fill('Qwen Image — Text To Image');
-  const group = page.getByTestId('node-group-Diffusers-Cluster-Nodes');
+  const group = page.getByTestId('node-group-Diffusers-Blocks');
   if ((await group.getByRole('button').first().getAttribute('aria-expanded')) !== 'true')
     await group.getByRole('button').first().click();
   await group
@@ -153,6 +156,7 @@ test('Qwen nested connection replacement uses exact leaf identity through collap
   checkpoint('root inserted');
   await root.getByLabel('Expand block', { exact: true }).click();
   await page.getByTestId('arrange-graph').click();
+  await expect(page.getByTestId('arrange-graph')).toBeEnabled();
   const original = (await snapshot(page)).instance;
   await expect
     .poll(async () => (await snapshot(page)).nodes.some((node) => node.semanticId === 'container:denoise'))
@@ -227,6 +231,7 @@ test('Qwen nested connection replacement uses exact leaf identity through collap
   // while the user connects to the ancestor's still-visible boundary socket.
   await page.getByRole('button', { name: 'Expand Qwen Image Auto Decode Step', exact: true }).click();
   await page.getByTestId('arrange-graph').click();
+  await expect(page.getByTestId('arrange-graph')).toBeEnabled();
   await replaceFromPrompt();
   await expectWriter('prompt');
   changed = (await snapshot(page)).instance;
@@ -244,6 +249,7 @@ test('Qwen nested connection replacement uses exact leaf identity through collap
   // Restore the executable route using the ordinary denoiser output socket.
   // The temporary bypass above intentionally tested editing, not model output.
   await page.getByTestId('arrange-graph').click();
+  await expect(page.getByTestId('arrange-graph')).toBeEnabled();
   checkpoint('arranged after refresh');
   await dragWire(
     page,

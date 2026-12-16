@@ -41,3 +41,12 @@ The supported default is a trusted single user with both processes bound to `127
 Read [Privacy and security](docs/privacy-and-security.md) for stored data, network behavior, third-party code trust, cleanup, and safe diagnostic sharing.
 
 Intentional Add/Load/Reload authorizes custom code in one action and binds its source/dependency hash before enabling it. Discovery and source refresh do not authorize code. Python runs with backend permissions, not in a sandbox. Reload cannot undo arbitrary Python side effects; restart when necessary. Workflow imports and memory preferences never grant source trust.
+
+### Custom node review
+
+The server holds pending source in memory for at most 15 minutes. A reviewed
+snapshot is bound to one server, token and code identity. Explicit activation
+can execute Python, including **Enable and test**. Treat tests like normal
+backend code. Disable keeps source and the latest approved backup under
+`custom/`. Protect that directory, test receipts and review responses as
+private. When sharing a workflow, exclude credentials and authorization state.

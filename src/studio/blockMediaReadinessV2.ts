@@ -1,11 +1,28 @@
 import type { Edge } from '@xyflow/react';
 import type { CustomNodeType } from '../stores/useFlowStore';
 import type { NodeData } from '../stores/useNodeStore';
+import { nodeDisplayLabel } from '../workflow/nodePresentation';
 import { blockInputPortBindingsV2, blockProjectionNodeIdV2 } from './blockRuntimeV2';
 import { blockMediaFileBoundaryIsCompatibleV2 } from './blockValueTypeCompatibilityV2';
 import type { RunReadinessIssue } from './types';
 import { parseOperationContracts, type OperationContract } from '../workflow/operationContracts';
 import { connectionTypesAreCompatible } from '../theme/connectionTypeCompatibility';
+
+function mediaInputRole(node: CustomNodeType) {
+  const label = nodeDisplayLabel(node.data);
+  return (
+    (
+      {
+        'Load Image': 'source image',
+        'Source Image': 'source image',
+        'Load Mask': 'mask',
+        Mask: 'mask',
+        'Load Audio': 'audio',
+        'Load Video': 'video',
+      } as Record<string, string>
+    )[label] ?? label
+  );
+}
 
 function emptyPickerValue(value: unknown): boolean {
   if (value === undefined || value === null) return true;
@@ -69,6 +86,8 @@ export function inspectBlockMediaInputsV2(
         issues.push({
           id: `block-media-input-missing:${projectedId}:${binding.fieldOrPortId}`,
           code: 'block_media_input_missing',
+          missingInput: [projectedId, binding.fieldOrPortId],
+          inputAction: 'Choose ' + label,
           category: 'asset',
           severity: 'error',
           blocking: true,
@@ -98,13 +117,15 @@ export function inspectBlockMediaInputsV2(
     issues.push({
       id: `media-file-input-missing:${node.id}:${field}`,
       code: 'media_file_input_missing',
+      missingInput: [node.id, field],
+      inputAction: 'Choose ' + mediaInputRole(node),
       category: 'asset',
       severity: 'error',
       blocking: true,
       action: 'inspect_node',
       nodeId: leafVisible ? node.id : ownerId,
       fieldId: leafVisible ? field : undefined,
-      message: `${node.data.label || node.data.action} needs a file before running.`,
+      message: `${nodeDisplayLabel(node.data)} needs a file before running.`,
       details:
         'Select a file in the loader or connect an enabled source to its file input. Your other settings are unchanged.',
     });
@@ -172,13 +193,14 @@ export function inspectBlockMediaInputsV2(
       issues.push({
         id: `operation-media-input-missing:${node.id}:${port.name}`,
         code: 'operation_media_input_missing',
+        missingInput: [node.id, port.name],
         category: 'asset',
         severity: 'error',
         blocking: true,
         action: 'inspect_node',
         nodeId: leafVisible ? node.id : ownerId,
         fieldId: leafVisible ? port.name : undefined,
-        message: `${node.data.label || node.data.action} needs ${port.name.replace(/_/gu, ' ')} before running.`,
+        message: `${nodeDisplayLabel(node.data)} needs ${port.name.replace(/_/gu, ' ')} before running.`,
         details: `Required media input ${node.id}.${port.name} has no value or enabled compatible source. Expand the Block if needed and connect this input. The saved workflow is unchanged.`,
       });
     }

@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "records": [
+    {
+      "templateId": "wan_22_ti2v_5b_seed_vault",
+      "currentTemplateLockHash": "tpl_6d659f89",
+      "templateLockHash": "tpl_28550081",
+      "executionSelection": null,
+      "inputBindings": [],
+      "workflowBlockSettings": {
+        "soundtrack": {
+          "model": {
+            "source": "hub",
+            "value": "ACE-Step/acestep-v15-xl-turbo-diffusers",
+            "revision": "200ba991ae448051e14b0183157e35c2d27c9fb0"
+          },
+          "pipelineClass": "AceStepPipeline",
+          "prompt": "Instrumental diegetic solo acoustic-guitar soundtrack matching existing subway footage. For the entire twelve seconds, perform forceful uninterrupted 84 BPM eighth-note down-up chord strumming on one warm steel-string acoustic guitar. Start the established strumming pattern immediately and keep its energy, tempo, and full-chord attack constant past ten seconds. Use a clear alternating downstroke-upstroke pick pattern, realistic pick attack, and natural fret noise, with no pauses or melodic detours. Do not cadence, resolve, decay, slow down, thin out, or stop early; the usable soundtrack will be cut from the middle of this continuous performance. Keep subtle station room ambience far beneath the guitar. No fingerpicking, arpeggio, lead melody, vocals, spoken words, drums, percussion, bass, band, synthesizer, applause, crowd cheering, fade-in, fade-out, or early ending.",
+          "negativePrompt": "fingerpicking, fingerpicked riff, arpeggio, arpeggiated guitar, lead guitar, lead melody, guitar solo, single-note melody, sparse picking, gentle picking, vocals, singing, speech, drums, percussion, bass guitar, full band, synthesizer, electronic beat, applause, crowd cheering, silence, pause, breakdown, cadence, final chord, early resolution, early decay, early ending, long intro, fade-in, fade-out, clipping, abrupt cutoff",
+          "durationSeconds": 12,
+          "steps": 8,
+          "guidanceScale": 1,
+          "seed": 1684710282,
+          "bpm": 84,
+          "keyscale": "E minor",
+          "timesignature": "4/4",
+          "audioFit": {
+            "sourceStartSeconds": 1,
+            "sourceDurationSeconds": 5.041666666666667,
+            "targetDurationSeconds": 5.041666666666667,
+            "delaySeconds": 0.16666666666666666,
+            "targetSampleRate": 48000,
+            "fadeInSeconds": 0.008,
+            "fadeOutSeconds": 0.12
+          }
+        }
+      }
+    }
+  ]
+}
