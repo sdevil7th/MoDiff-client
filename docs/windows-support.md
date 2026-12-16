@@ -85,9 +85,17 @@ Windows uses PyTorch's default allocator. MoDiff does not set
 preserved. Ordinary image workflows run eager/native SDPA without Triton.
 Compilation is optional and must pass an executed kernel probe. Workflows that
 require compiled FlexAttention fail before weight allocation when the toolchain
-is unavailable. If you choose compilation, match
-[triton-windows](https://github.com/triton-lang/triton-windows) to your PyTorch
-version and validate an actual compiled GPU operation.
+is unavailable. On Windows x64 with Python 3.12 and PyTorch 2.11.0+cu128, open
+**Setup → Extra feature packages → Optional runtimes → Show other runtimes**.
+Install and activate **Triton for Windows**, then restart the worker. This uses
+the reviewed [triton-windows](https://github.com/triton-lang/triton-windows)
+3.6.0.post26 package. Run **Optimizations → Regional torch.compile → Probe**.
+In Expert mode, turn on **Regional Compile** and clear **Compile Components**
+for automatic discovery, or enter `unet` for SD 1.5. An existing `transformer`
+selection is explicit and can be incompatible with a UNet.
+
+The compiler does not add native FlashAttention to PyTorch. Initial compilation
+can cost more than it saves. Compare several new seeds after warm-up.
 
 ## Backend Setup
 

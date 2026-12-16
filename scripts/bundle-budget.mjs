@@ -500,6 +500,8 @@ const SOURCE_LICENSES = new URL('../public/THIRD_PARTY_LICENSES.txt', import.met
 // in the largest startup chunk, total startup and deferred code. The existing
 // limits cover the measured 588052/770086/381105 bytes.
 const MAX_STARTUP_CHUNK_GZIP_BYTES =
+  // Scoped attention choices and validated runtime receipts, 601652 to 602002 gzip bytes.
+  350 +
   // Inline completion action and independent notice timers, 601241 to 601611 gzip bytes.
   370 +
   // Activity viewport, completion notices and preview strip, 600455 to 601241 gzip bytes.
@@ -896,6 +898,8 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
+  // Same four startup chunks, 784131 to 784482 bytes. No change to deferred limits.
+  351 +
   // Anchored searchable menus retain form values even while closed or portalled.
   // The same four startup chunks total 784105 to 784131 gzip bytes.
   26 +

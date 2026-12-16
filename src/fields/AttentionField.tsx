@@ -9,6 +9,7 @@ import type { StudioOutput } from '../studio/types';
 import { sanitizeImageArtifactUrl } from '../utils/imageArtifacts';
 import { imageUrlLightboxOpener } from '../utils/mediaViewer';
 import { runtimeProgressTarget } from '../studio/userBlocks';
+import { recipeAttentionChoices } from '../studio/runtimeOptions';
 import {
   attentionSummary,
   attentionAdvice,
@@ -496,6 +497,12 @@ export default function AttentionField({
           )}
           {value === '_native_flash' && (
             <p className="text-xs text-modiff-subtle-text">Stops if the denoiser cannot use PyTorch FlashAttention.</p>
+          )}
+          {recipeAttentionChoices.includes(value) && (
+            <p className="text-xs text-modiff-subtle-text">
+              SD 1.5 text to image only · 512 × 512 · FP16 · no offload, adapters or compilation. Verify on the next
+              run.
+            </p>
           )}
           {value === 'inherit' && (
             <p className="text-xs text-modiff-subtle-text">Uses the pipeline’s attention setting.</p>

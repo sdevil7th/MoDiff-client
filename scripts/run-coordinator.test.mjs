@@ -6037,6 +6037,20 @@ test('shared visual controls dispatch each declared native callback and reject u
   assert.equal(calls.length, 2);
 });
 
+test('recipe providers distinguish a selected operation from a native probe or a cached output', async () => {
+  const { attentionAdvice, attentionSummary } = await server.ssrLoadModule('/src/studio/attentionEvidence.ts');
+  for (const [requested, label] of [
+    ['mps_slice_4', 'Metal · 4-head slicing'],
+    ['metal_flash_hub', 'Metal Flash (Hugging Face)'],
+    ['aiter_flash_hub', 'AMD AITER Flash (Hugging Face)'],
+  ]) {
+    const receipt = { status: 'observed', coverage: 'first_forward', requested, providers: [requested] };
+    assert.ok(attentionSummary([receipt]).startsWith(label));
+    assert.match(attentionSummary([{ ...receipt, status: 'cached' }]), /no fresh sampling/);
+    assert.match(attentionAdvice({ cases: [{ requested: 'auto' }] }, requested), /not probed/i);
+  }
+});
+
 test('memory comparisons require valid observed numbers and keep the sign of a regression', async () => {
   const { attentionChange, attentionAdvice } = await server.ssrLoadModule('/src/studio/attentionEvidence.ts');
   const previous = { peakAcceleratorBytes: 4 * 2 ** 30, durationMs: 4500 };

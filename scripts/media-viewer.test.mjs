@@ -591,6 +591,84 @@ test('runtime optimization contracts fail closed and documentation URLs allow on
   );
 });
 
+test('optimization probe feedback uses the matching receipt even when HTTP succeeded', () => {
+  const parse = runtimeOptimizations.parseOptimizationMutationResponse;
+  const capabilityId = 'regional_compile';
+  const receipt = { id: 'probe-' + '1'.repeat(32), kind: 'compatibility_probe', capabilityId, status: 'probe_failed' };
+  const message = 'Compatibility probe failed. The optimization remains unavailable to Auto.';
+  const response = { error: false, message, receipt };
+  assert.deepEqual(parse(response, capabilityId), { message, variant: 'error' });
+  assert.equal(parse({ ...response, message: undefined }, capabilityId).variant, 'error');
+  const passed = {
+    ...response,
+    message: 'Compatibility probe passed.',
+    receipt: { ...receipt, status: 'probe_passed' },
+  };
+  assert.deepEqual(parse(passed, capabilityId), { message: passed.message, variant: 'success' });
+  assert.deepEqual(parse({ error: false, message: 'Opt-in enabled.' }), {
+    message: 'Opt-in enabled.',
+    variant: 'success',
+  });
+  for (const invalid of [
+    undefined,
+    null,
+    { ...receipt, status: 'unverified' },
+    { ...receipt, kind: 'workload' },
+    { ...receipt, capabilityId: 'channels_last' },
+  ]) {
+    assert.throws(() => parse({ ...response, receipt: invalid }, capabilityId), /invalid runtime contract/i);
+  }
+});
+
+test('optimization reviews accept baselines in history and show only Auto-eligible observed workloads', () => {
+  const { parseOptimizationCatalog, parseOptimizationReceipts, reviewableOptimizationReceipts } = runtimeOptimizations;
+  const capability = {
+    id: 'regional_compile',
+    kind: 'runtime',
+    label: 'Regional compile',
+    summary: 'Compile repeated regions.',
+    documentation: 'https://huggingface.co/docs/diffusers/',
+    enabled: true,
+    canInstall: false,
+    canEnable: true,
+    automaticEligible: true,
+  };
+  const hub = { ...capability, id: 'hub_attention_kernels', automaticEligible: false };
+  const catalog = parseOptimizationCatalog({ schemaVersion: 1, capabilities: [capability, hub] });
+  const baseline = {
+    id: 'baseline-' + '0'.repeat(32),
+    kind: 'workload_baseline',
+    status: 'observed',
+    capabilityId: null,
+  };
+  const workload = {
+    id: 'workload-' + '1'.repeat(32),
+    kind: 'workload',
+    status: 'observed',
+    capabilityId: capability.id,
+  };
+  const { receipts } = parseOptimizationReceipts({
+    schemaVersion: 1,
+    receipts: [
+      baseline,
+      workload,
+      { ...workload, capabilityId: hub.id },
+      { ...workload, status: 'qualified' },
+      { ...workload, capabilityId: 'unknown' },
+    ],
+  });
+  assert.deepEqual(reviewableOptimizationReceipts(receipts, catalog), [workload]);
+  assert.deepEqual(reviewableOptimizationReceipts(receipts, null), []);
+  assert.throws(
+    () => parseOptimizationReceipts({ schemaVersion: 1, receipts: [{ ...workload, capabilityId: null }] }),
+    /invalid runtime contract/i,
+  );
+  assert.throws(
+    () => parseOptimizationCatalog({ schemaVersion: 1, capabilities: [{ ...hub, automaticEligible: 'false' }] }),
+    /invalid runtime contract/i,
+  );
+});
+
 test('Gallery collection full-size previews retain recorded URL order and selected item identity', () => {
   const urls = [
     '/file?file=%40data%2Fstudio%2Foutputs%2Flayer0.webp',

@@ -19,17 +19,20 @@ import {
   parseOptimizationCatalog,
   parseOptimizationMutationResponse,
   parseOptimizationReceipts,
+  reviewableOptimizationReceipts,
   safeOptimizationDocumentationUrl,
   type OptimizationCatalog,
   type OptimizationReceipt,
 } from '../studio/runtimeOptimizations';
+
+const probePath = '/runtime/optimizations/probe';
 
 function post<T>(path: string, body: Record<string, unknown>, parse: (value: unknown) => T) {
   return requestJson(`${config.serverAddress}${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    timeoutMs: path === '/runtime/optimizations/probe' ? 130_000 : 30_000,
+    timeoutMs: path === probePath ? 130_000 : 30_000,
     parse,
   });
 }
@@ -193,8 +196,9 @@ export default function RuntimeOptimizationsCard({
 
   const mutate = (busyKey: string, path: string, body: Record<string, unknown>) =>
     runAction(busyKey, async () => {
-      const response = await post(path, body, parseOptimizationMutationResponse);
-      enqueueSnackbar(response.message ?? 'Updated.', { variant: 'success' });
+      const probeId = path === probePath ? String(body.capabilityId) : undefined;
+      const response = await post(path, body, (value) => parseOptimizationMutationResponse(value, probeId));
+      enqueueSnackbar(response.message, { variant: response.variant });
       void refresh().catch(() => undefined);
     });
 
@@ -263,7 +267,7 @@ export default function RuntimeOptimizationsCard({
     });
   };
 
-  const observedReceipts = receipts.filter((receipt) => receipt.kind === 'workload' && receipt.status === 'observed');
+  const observedReceipts = reviewableOptimizationReceipts(receipts, catalog);
   const resetToBase = offerOptionalRuntimeReset(optionalRuntimeCatalog);
   const rollbackAvailable = Boolean(optionalRuntimeCatalog?.previousEnvironmentId || resetToBase);
   const runtimeBusy = runtimeJob !== null && !['ready', 'failed', 'cancelled'].includes(runtimeJob.status);
@@ -535,7 +539,7 @@ export default function RuntimeOptimizationsCard({
                         disabled={busyId !== null}
                         loading={busyId === `probe:${capability.id}`}
                         onClick={() =>
-                          void mutate(`probe:${capability.id}`, '/runtime/optimizations/probe', {
+                          void mutate(`probe:${capability.id}`, probePath, {
                             capabilityId: capability.id,
                           })
                         }

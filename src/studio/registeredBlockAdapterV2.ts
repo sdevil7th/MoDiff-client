@@ -1,5 +1,6 @@
 import type { CustomNodeType } from '../stores/useFlowStore';
 import type { NodeData, NodeParams } from '../stores/useNodeStore';
+import { recipeAttentionChoices } from './runtimeOptions';
 import {
   blockDefinitionContentHashV2,
   blockGraphHashV2,
@@ -281,19 +282,17 @@ function semanticNodeData(node: CustomNodeType, admission: HuggingFaceNodeLibrar
       .sort(([left], [right]) => lexicalCompare(left, right))
       .map(([fieldId, param]) => {
         const semantic = semanticParam(param, `node ${node.id}.${fieldId}`);
-        // These stock modular admissions hash their original provider list.
+        // These stock admissions hash their original provider list.
         // The worker advertises additional choices at render time; adding
         // them to the definition would break saved, already-admitted Blocks.
-        if (
-          node.data.module === 'modules.ModularDiffusers' &&
-          node.data.action === 'ModelsLoader' &&
-          fieldId === 'attention_backend' &&
-          param.runtimeOptions === 'choices' &&
-          Array.isArray(semantic.options)
-        ) {
-          semantic.options = semantic.options.filter(
-            (option) => !['_native_flash', '_native_cudnn'].includes(String(isRecord(option) ? option.value : option)),
-          );
+        if (fieldId === 'attention_backend' && param.runtimeOptions === 'choices' && Array.isArray(semantic.options)) {
+          const extra =
+            node.data.module === 'modules.ModularDiffusers' && node.data.action === 'ModelsLoader'
+              ? ['_native_flash', '_native_cudnn']
+              : node.data.module === 'modules.DiffusersRuntime' && node.data.action === 'DiffusersExecutionRecipe'
+                ? recipeAttentionChoices
+                : [];
+          semantic.options = semantic.options.filter((o) => !extra.includes(String(isRecord(o) ? o.value : o)));
         }
         if (param.onSignal !== undefined)
           semantic.onSignal = jsonValue(

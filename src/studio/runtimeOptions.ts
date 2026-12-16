@@ -262,6 +262,8 @@ export function runtimeOptionValues(options: unknown, { includeDisabled = false 
     .map((entry) => entry.value);
 }
 
+export const recipeAttentionChoices = ['mps_slice_4', 'metal_flash_hub', 'aiter_flash_hub'];
+
 const ATTENTION_BACKEND_LABELS: Readonly<Record<string, string>> = {
   inherit: 'Use pipeline setting',
   auto: 'Automatic',
@@ -270,6 +272,9 @@ const ATTENTION_BACKEND_LABELS: Readonly<Record<string, string>> = {
   _native_flash: 'PyTorch flash SDPA',
   _native_efficient: 'PyTorch memory-efficient SDPA',
   _native_cudnn: 'PyTorch cuDNN SDPA',
+  mps_slice_4: 'Metal · 4-head slicing',
+  metal_flash_hub: 'Metal Flash (Hugging Face)',
+  aiter_flash_hub: 'AMD AITER Flash (Hugging Face)',
   flex: 'PyTorch FlexAttention',
   flash: 'FlashAttention 2',
   flash_hub: 'FlashAttention 2 (Hub)',
