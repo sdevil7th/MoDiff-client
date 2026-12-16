@@ -4923,6 +4923,14 @@ test('attention options distinguish built-in, separately installed and Hub imple
   assert.equal(label('future_backend', 'future_backend'), 'future_backend');
 });
 
+test('attention guidance lists only the reviewed sizes for each provider', async () => {
+  const { recipeAttentionSizes: sizes } = await server.ssrLoadModule('/src/fields/recipeAttentionSizes.ts');
+  assert.equal(sizes('mps_slice_4'), '512 × 512 or 384 × 512');
+  assert.equal(sizes('metal_flash_hub'), '512 × 512, 384 × 512 or 512 × 384');
+  assert.equal(sizes('aiter_flash_hub'), '512 × 512');
+  assert.equal(sizes('auto'), '');
+});
+
 test('every declared template backend capability has an explicit registry contract', () => {
   const templates = [...templatesModule.STUDIO_TEMPLATES, ...templatesModule.PLANNING_STUDIO_TEMPLATES];
   for (const template of templates) {

@@ -898,6 +898,8 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
+  // Only version references changed in the same four startup chunks, 784612 to 784626 gzip bytes.
+  14 +
   // Shared dialog cutout and build references, four startup chunks, 784489 to 784612 gzip bytes.
   123 +
   // Retained media output migration, same four startup chunks, 784482 to 784489 gzip bytes.
@@ -1357,6 +1359,9 @@ const MAX_DEFERRED_CHUNK_GZIP_BYTES = 64 * 1024;
 // 357,530 to 361,671 bytes, including the shared workflow-file picker.
 // The template feature, panel layouts and conditional controls are loaded with their existing surfaces. 361671 to 367446 gzip bytes.
 const MAX_DEFERRED_GZIP_BYTES =
+  // Provider-specific image dimensions in the lazy Attention field, 525893 to 526130 gzip bytes.
+  // Preserve the previous 128-byte margin and the 64 KiB limit for each deferred chunk.
+  237 +
   // Bilingual illustrated node tour, canvas locator and comparisons, 515397 to 525893 gzip bytes.
   // The guide remains lazy at 54290 bytes. Keep the 64 KiB per-chunk bound and 128 bytes of aggregate margin.
   10496 +
