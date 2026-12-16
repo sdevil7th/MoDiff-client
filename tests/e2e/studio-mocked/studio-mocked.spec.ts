@@ -32835,8 +32835,9 @@ async function sharedProtectedBlockReplacement(page: Page, workspace: 'auto' | '
     status: 'complete',
   });
 
+  const replacementNotice = page.getByText('The internal node was replaced in this workflow Block.');
   await replaceWithSelectedNode(fixture.previewReplacementId, await projectedNode(fixture.previewSemanticId));
-  await expect(page.getByText('The internal node was replaced in this workflow Block.')).toBeVisible();
+  await expect(replacementNotice).toBeVisible();
   let replaced = await inspect();
   expect(replaced.actions[fixture.previewSemanticId]).toBe(fixture.previewReplacementAction);
   expect(replaced.semanticIds).toContain(fixture.previewSemanticId);
@@ -32864,8 +32865,10 @@ async function sharedProtectedBlockReplacement(page: Page, workspace: 'auto' | '
   expect(afterInvalid.actions).toEqual(beforeInvalid.actions);
   expect(afterInvalid.topLevelIds).toContain(fixture.badPreviewReplacementId);
 
+  // Equal notices coalesce while visible. Require a fresh success for the second replacement.
+  await expect(replacementNotice).toBeHidden();
   await replaceWithSelectedNode(fixture.sealedReplacementId, await projectedNode(fixture.sealedSemanticId));
-  await expect(page.getByText('The internal node was replaced in this workflow Block.')).toBeVisible();
+  await expect(replacementNotice).toBeVisible();
   replaced = await inspect();
   expect(replaced.actions[fixture.sealedSemanticId]).toBe(fixture.sealedReplacementAction);
   expect(replaced.semanticIds).toContain(fixture.sealedSemanticId);
