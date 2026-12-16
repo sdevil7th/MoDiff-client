@@ -15,7 +15,7 @@ import { operationAuthoring } from './operationAuthoringHint';
 export { operationAuthoring } from './operationAuthoringHint';
 import { operationPortCompatibility } from './operationCatalog';
 import { compatibleOperationControlTransfer } from './operationControlTransfer';
-import { preservedMediaFanout } from './operationMediaMigration';
+import { preservedMediaFanout, renamedMediaOutput } from './operationMediaMigration';
 import { createNodeFromRegistry } from './nodeFactory';
 import { acceptsOperationValue as acceptsValue } from './operationFieldValue';
 import { operationScope } from './operationScope';
@@ -1258,6 +1258,17 @@ export function planOperationChange(
           targetTaken.add(`${replacement.proposed.target}:${replacement.proposed.targetHandle}`);
           addPreserved(
             `${endpointLabel(source, edge.sourceHandle)} → ${endpointLabel(replacement.candidate, replacement.name)} connection`,
+          );
+          continue;
+        }
+      }
+      const retainedSource = replacements.get(edge.source);
+      if (retainedSource && source && edge.sourceHandle && !affected.has(edge.target)) {
+        const sourceHandle = renamedMediaOutput(source, edge.sourceHandle, retainedSource);
+        if (sourceHandle && compatibleEdge({ ...adapted, sourceHandle }, nodes)) {
+          edges.push({ ...adapted, sourceHandle });
+          addPreserved(
+            `${endpointLabel(retainedSource, sourceHandle)} → ${endpointLabel(target, edge.targetHandle)} connection`,
           );
           continue;
         }

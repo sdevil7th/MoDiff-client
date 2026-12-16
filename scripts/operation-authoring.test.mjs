@@ -3882,7 +3882,7 @@ test('implementation changes reconnect uniquely declared media aliases and retai
     }
 });
 
-test('pristine route replacement reconnects preview across decomposition and refuses authored graphs', () => {
+function graphWithImagePreview() {
   const old = starter();
   const output = { type: 'image', display: 'output' };
   old.nodes[1].node.params.images = output;
@@ -3896,14 +3896,6 @@ test('pristine route replacement reconnects preview across decomposition and ref
     hidden: false,
     semantics: { kind: 'media', scope: null, state: null, owner: 'none', members: [] },
   });
-  const next = structuredClone(old);
-  next.pipelineClass = 'WholePipeline';
-  for (const n of next.nodes) n.operation.pipelineClass = 'WholePipeline';
-  next.nodes[1].operation.operationId = 'diffusion.generate_image';
-  next.nodes[1].operation.decomposition = 'pipeline';
-  next.nodes[1].operation.nodeType = 'pipeline';
-  next.nodes[1].operation.blockName = null;
-  next.edges[0].target = 'diffusion.generate_image';
   const graph = authoring.createOperationStarter(old, { x: 80, y: 120 });
   const preview = {
     id: 'preview',
@@ -3923,6 +3915,72 @@ test('pristine route replacement reconnects preview across decomposition and ref
     target: 'preview',
     targetHandle: 'image',
   });
+  return { old, graph, preview };
+}
+
+test('a retained operation keeps an external preview only for a unique equivalent media output', () => {
+  const { graph, old } = graphWithImagePreview();
+  const before = structuredClone(graph);
+  function change(outputs) {
+    const next = structuredClone(old);
+    next.pipelineClass = 'OtherPipeline';
+    for (const n of next.nodes) n.operation.pipelineClass = next.pipelineClass;
+    const { operation, node } = next.nodes[1];
+    const image = operation.ports.pop();
+    delete node.params.images;
+    delete node.params.image;
+    operation.ports = operation.ports.filter((port) => port.name !== 'image');
+    for (const [name, semanticName, type = 'image', hidden = false] of outputs) {
+      node.params[name] = { type, display: 'output', hidden };
+      operation.ports.push({ ...image, name, semanticName, types: [type], hidden });
+    }
+    const plan = authoring.planOperationChange(graph, graph.nodes[0].id, next, { replaceModel: true });
+    assert.deepEqual(graph, before, 'review and cancellation must leave the original graph intact');
+    return { plan, wire: plan.graph.edges.find((edge) => edge.target === 'preview') };
+  }
+  const { plan, wire } = change([
+    ['image', 'image'],
+    ['video', 'video', 'video'],
+  ]);
+  assert.deepEqual(wire, {
+    ...graph.edges.at(-1),
+    source: plan.replacements[graph.nodes[1].id],
+    sourceHandle: 'image',
+  });
+  assert.equal(plan.diagnostics.length, 0);
+  assert.equal(
+    change([
+      ['images', 'images'],
+      ['image', 'image'],
+    ]).wire.sourceHandle,
+    'images',
+  );
+  for (const outputs of [
+    [],
+    [['mask', 'mask']],
+    [['image', 'image', 'image', true]],
+    [['image', 'image', 'video']],
+    [
+      ['first', 'image'],
+      ['second', 'images'],
+    ],
+  ]) {
+    const rejected = change(outputs);
+    assert.equal(rejected.wire, undefined);
+    assert.match(rejected.plan.diagnostics.join(' '), /disconnected/);
+  }
+});
+
+test('pristine route replacement reconnects preview across decomposition and refuses authored graphs', () => {
+  const { old, graph, preview } = graphWithImagePreview();
+  const next = structuredClone(old);
+  next.pipelineClass = 'WholePipeline';
+  for (const n of next.nodes) n.operation.pipelineClass = 'WholePipeline';
+  next.nodes[1].operation.operationId = 'diffusion.generate_image';
+  next.nodes[1].operation.decomposition = 'pipeline';
+  next.nodes[1].operation.nodeType = 'pipeline';
+  next.nodes[1].operation.blockName = null;
+  next.edges[0].target = 'diffusion.generate_image';
   const before = structuredClone(graph);
   const plan = authoring.planPristineOperationChange(graph, graph.nodes[0].id, old, next);
   assert.ok(plan);

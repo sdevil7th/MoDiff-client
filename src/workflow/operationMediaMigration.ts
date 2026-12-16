@@ -6,11 +6,11 @@ import { operationAuthoring } from './operationAuthoringHint';
 import type { OperationPort } from './operationContracts';
 import { connectionTypesAreCompatible } from '../theme/connectionTypeCompatibility';
 
-function mediaRole(port: OperationPort | undefined): string | null {
+function mediaRole(port: OperationPort | undefined, direction: 'input' | 'output' = 'input'): string | null {
   const semantics = port?.semantics;
   if (
     !port ||
-    port.direction !== 'input' ||
+    port.direction !== direction ||
     port.hidden ||
     !port.semanticName ||
     port.roles.includes('component') ||
@@ -21,8 +21,30 @@ function mediaRole(port: OperationPort | undefined): string | null {
     semantics.state !== null
   )
     return null;
+  if (direction === 'output') {
+    const [kind] = port.types;
+    return port.types.length === 1 &&
+      (kind === 'image' || kind === 'audio' || kind === 'video') &&
+      (port.semanticName === kind || port.semanticName === kind + 's')
+      ? kind
+      : null;
+  }
   const kinds = port.types.filter((type) => type === 'image' || type === 'audio').sort();
   return kinds.length === 1 ? JSON.stringify([port.semanticName, kinds[0]]) : null;
+}
+
+/** A retained decoder can call its primary output image or images. Never
+ * substitute a mask, guide, or one of several same-role media outputs. */
+export function renamedMediaOutput(previous: CustomNodeType, name: string, next: CustomNodeType) {
+  const outputs = (node: CustomNodeType) => operationAuthoring(node)?.operation.ports ?? [];
+  const role = mediaRole(
+    outputs(previous).find((port) => port.name === name),
+    'output',
+  );
+  if (!role) return;
+  const matching = (node: CustomNodeType) => outputs(node).filter((port) => mediaRole(port, 'output') === role);
+  const candidates = matching(next);
+  if (candidates.length === 1 && matching(previous).length === 1) return candidates[0]!.name;
 }
 
 /** Reuse an existing material source for a newly declared input of the same role.

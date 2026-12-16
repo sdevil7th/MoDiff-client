@@ -898,6 +898,8 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
+  // Retained media output migration, same four startup chunks, 784482 to 784489 gzip bytes.
+  7 +
   // Same four startup chunks, 784131 to 784482 bytes. No change to deferred limits.
   351 +
   // Anchored searchable menus retain form values even while closed or portalled.
@@ -1353,6 +1355,9 @@ const MAX_DEFERRED_CHUNK_GZIP_BYTES = 64 * 1024;
 // 357,530 to 361,671 bytes, including the shared workflow-file picker.
 // The template feature, panel layouts and conditional controls are loaded with their existing surfaces. 361671 to 367446 gzip bytes.
 const MAX_DEFERRED_GZIP_BYTES =
+  // Retain external preview wires across equivalent decoder outputs, 515067 to 515397 gzip bytes.
+  // Preserve the previous 128-byte headroom and the individual 64 KiB limit.
+  330 +
   // Interactive guide, examples and bilingual tutorials, 498447 to 514757 bytes.
   // Keep the existing lazy module count and individual 64 KiB limit.
   16310 +
