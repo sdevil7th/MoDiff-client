@@ -68,21 +68,19 @@ export function SearchableSelect({
   return (
     <Popover as="div" className={cx('relative min-w-0', className)}>
       {({ open, close }) => (
-        <Combobox<string, boolean>
-          immediate
-          virtual={virtual?.config}
-          multiple={multiple}
-          value={multiple ? values : values[0]}
-          disabled={disabled}
-          invalid={invalid}
-          form={form}
-          name={name}
-          onChange={(next: string | string[] | null) => {
-            if (next === null || !selectableChange(visible, values, next)) return;
-            onChange(Array.isArray(next) ? next : [next]);
-            if (!multiple) close();
-          }}
-        >
+        <>
+          {/* Keep named values inside their form while the searchable panel is closed or portalled. */}
+          {name != null &&
+            values.map((value, index) => (
+              <input
+                key={index}
+                type="hidden"
+                disabled={disabled}
+                form={form}
+                name={multiple ? `${name}[${index}]` : name}
+                value={value}
+              />
+            ))}
           <PopoverButton
             {...buttonProps}
             type="button"
@@ -119,49 +117,64 @@ export function SearchableSelect({
                 }
               }}
             >
-              <div className="flex shrink-0 items-center gap-2 border-b border-modiff-border px-2 py-1.5">
-                <Search size={15} aria-hidden="true" className="shrink-0 text-modiff-subtle-text" />
-                <ComboboxInput
-                  autoFocus
-                  aria-label="Search options"
-                  autoComplete="off"
-                  placeholder="Search options"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  className="nodrag min-w-0 flex-1 bg-transparent py-1 text-modiff-text outline-none placeholder:text-modiff-subtle-text"
-                />
-              </div>
-              <ComboboxOptions
-                static
-                modal={false}
-                className="nowheel min-h-0 overflow-y-auto overscroll-contain py-1 outline-none"
+              {/* Give the input its own floating context so it cannot replace the popover trigger. */}
+              <Combobox<string, boolean>
+                immediate
+                virtual={virtual?.config}
+                multiple={multiple}
+                value={multiple ? values : values[0]}
+                disabled={disabled}
+                invalid={invalid}
+                onChange={(next: string | string[] | null) => {
+                  if (next === null || !selectableChange(visible, values, next)) return;
+                  onChange(Array.isArray(next) ? next : [next]);
+                  if (!multiple) close();
+                }}
               >
-                {virtual
-                  ? ({ option }: { option: string }) => renderOption(virtual.row(option))
-                  : groupedChoices(visible).map(({ group, options }, index) =>
-                      group ? (
-                        <div key={index} role="group" aria-label={group}>
-                          <div
-                            aria-hidden="true"
-                            className="px-2 py-1 text-modiff-label font-semibold text-modiff-subtle-text"
-                          >
-                            {group}
+                <div className="flex shrink-0 items-center gap-2 border-b border-modiff-border px-2 py-1.5">
+                  <Search size={15} aria-hidden="true" className="shrink-0 text-modiff-subtle-text" />
+                  <ComboboxInput
+                    autoFocus
+                    aria-label="Search options"
+                    autoComplete="off"
+                    placeholder="Search options"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    className="nodrag min-w-0 flex-1 bg-transparent py-1 text-modiff-text outline-none placeholder:text-modiff-subtle-text"
+                  />
+                </div>
+                <ComboboxOptions
+                  static
+                  modal={false}
+                  className="nowheel min-h-0 overflow-y-auto overscroll-contain py-1 outline-none"
+                >
+                  {virtual
+                    ? ({ option }: { option: string }) => renderOption(virtual.row(option))
+                    : groupedChoices(visible).map(({ group, options }, index) =>
+                        group ? (
+                          <div key={index} role="group" aria-label={group}>
+                            <div
+                              aria-hidden="true"
+                              className="px-2 py-1 text-modiff-label font-semibold text-modiff-subtle-text"
+                            >
+                              {group}
+                            </div>
+                            {options.map(renderOption)}
                           </div>
-                          {options.map(renderOption)}
-                        </div>
-                      ) : (
-                        options.map(renderOption)
-                      ),
-                    )}
-              </ComboboxOptions>
-              {!visible.length && (
-                <p role="status" className="px-2 py-2 text-modiff-subtle-text">
-                  No matching options
-                </p>
-              )}
+                        ) : (
+                          options.map(renderOption)
+                        ),
+                      )}
+                </ComboboxOptions>
+                {!visible.length && (
+                  <p role="status" className="px-2 py-2 text-modiff-subtle-text">
+                    No matching options
+                  </p>
+                )}
+              </Combobox>
             </PopoverPanel>
           )}
-        </Combobox>
+        </>
       )}
     </Popover>
   );

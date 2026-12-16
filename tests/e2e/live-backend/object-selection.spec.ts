@@ -118,6 +118,45 @@ test('Find by name brings the video outline and its actions into view on a short
   await btn('Cancel').click();
 });
 
+test('Editing models arrive in an open selection panel and preserve the chosen checkpoint', async ({ page }, info) => {
+  test.skip(packaged, 'Requires Vite source modules and a real backend registry');
+  test.skip(process.env.MODIFF_NODE_UX_ISOLATED !== '1', 'Isolated image tests');
+  const file = info.outputPath('selection.png');
+  fixture(file, 'color=c=black:size=320x180');
+  const { dialog, btn } = await open(page, file, 'Edit image and guides');
+  // When a run is restored the editor can open before capability discovery finishes.
+  await page.evaluate(async () => {
+    const { useNodesStore } = await import('/src/stores/useNodeStore.ts');
+    useNodesStore.setState({ pipelineSupport: [], operationContracts: [] });
+  });
+  await btn('Select a region').click();
+  await btn('Edit with a model').click();
+  await btn('Editing model').click();
+  const menu = page.getByRole('listbox');
+  await expect(menu).toBeVisible();
+  await expect(menu.getByRole('option')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  const refresh = () =>
+    page.evaluate(async () => {
+      const { useNodesStore } = await import('/src/stores/useNodeStore.ts');
+      await useNodesStore.getState().fetchStudioModelCapabilities();
+    });
+  await refresh();
+  await btn('Editing model').click();
+  await menu.getByRole('option', { name: /^FLUX 3 Image Klein( · Downloaded)?$/ }).click({ timeout: 15000 });
+  await dialog.getByRole('textbox', { name: 'Edit instruction' }).fill('Make the selection blue');
+  await refresh();
+  await expect(btn('Editing model')).toContainText('FLUX 3 Image Klein');
+  await expect(btn('Open edit workflow')).toBeEnabled();
+  await btn('Editing mode').click();
+  await page.getByRole('option', { name: 'Use as guidance' }).click();
+  await expect(btn('Open edit workflow')).toBeDisabled();
+  await btn('Editing mode').click();
+  await page.getByRole('option', { name: /Automatic ·/ }).click();
+  await expect(btn('Editing model')).toContainText('FLUX 3 Image Klein');
+  await btn('Cancel').click();
+});
+
 test('Reopen a masked edit as an editable FLUX workflow with no generation', async ({ page }, info) => {
   test.skip(process.env.MODIFF_NODE_UX_ISOLATED !== '1', 'Isolated image tests');
   const file = info.outputPath('shape.png');

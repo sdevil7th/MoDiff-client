@@ -96,7 +96,7 @@ application source pair is:
 | MoDiff        | `1239d1cecd12a7318eb263ca17c34d4fc0445d14` |
 | MoDiff-client | `c561a01395044fd71c1918e95fb9e9709d8e7601` |
 
-CI backend contract: `cbc2d5c7ccc217f55dec7eaf327ca9800c1f2d1d`.
+CI backend contract: `04a71f1c7046a3464cc4fa7a467a0e0a4f930f2d`.
 
 Both CI jobs use this immutable backend revision. It includes the weight-loading
 controls for saved recipes, starter model selection and the model readiness and

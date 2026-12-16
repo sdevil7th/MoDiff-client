@@ -143,7 +143,14 @@ export function ControlStateMatrix() {
           aria-label="Choice menus"
           data-combobox-value={comboboxValue}
         >
-          <ModiffSelect aria-label="Long select" value={select} onValueChange={setSelect} options={options} />
+          <ModiffSelect
+            aria-label="Long select"
+            form="select-form"
+            name="choice"
+            value={select}
+            onValueChange={setSelect}
+            options={options}
+          />
           <ModiffCombobox
             aria-label="Long combobox"
             emptyMessage="No matching models"
@@ -155,6 +162,8 @@ export function ControlStateMatrix() {
           />
           <ModiffMultiSelect
             aria-label="Long multiselect"
+            name="choices"
+            form="select-form"
             value={multiSelect}
             onValueChange={setMultiSelect}
             options={options}
@@ -332,6 +341,7 @@ export function ControlStateMatrix() {
             <ModiffFileInput id={fileId} aria-label="Choose media" accept="image/*,video/*,audio/*" />
           </ModiffFieldShell>
           <form
+            id="select-form"
             data-testid="select-form"
             className="grid gap-2"
             onSubmit={(event) => {

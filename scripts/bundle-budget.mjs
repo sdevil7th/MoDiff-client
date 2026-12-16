@@ -896,6 +896,9 @@ const MAX_STARTUP_CHUNK_GZIP_BYTES =
 // The same build measures 757,520 total startup bytes, up from 753,545.
 // The four startup chunks include shared selectors, stage geometry and editing controls. 757520 to 764464 gzip bytes.
 const MAX_STARTUP_GZIP_BYTES =
+  // Anchored searchable menus retain form values even while closed or portalled.
+  // The same four startup chunks total 784105 to 784131 gzip bytes.
+  26 +
   // Same four startup chunks, 783722 to 784093 gzip bytes. Deferred caps are unchanged.
   371 +
   // Same four startup chunks, 782936 to 783722 gzip bytes. The deferred

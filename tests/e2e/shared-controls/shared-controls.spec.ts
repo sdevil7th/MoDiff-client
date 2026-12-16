@@ -356,6 +356,39 @@ test('large option lists stay bounded without moving the document scrollbar', as
   }
 });
 
+test('searchable single and multiple choice menus stay anchored to their triggers', async ({ page }) => {
+  await page.setViewportSize({ width: 1520, height: 950 });
+  await page.goto(`http://127.0.0.1:${frontendPort}/control-state-matrix.html?large-options`);
+  for (const name of ['Long select', 'Long multiselect']) {
+    const button = page.getByRole('button', { name, exact: true });
+    await button.focus();
+    await button.press('ArrowDown');
+    const search = page.getByRole('combobox', { name: 'Search options' });
+    await expect(search).toBeFocused();
+    const panel = page.getByRole('dialog', { name: 'Filter choices' });
+    const anchored = async () => {
+      const origin = await button.boundingBox();
+      const popup = await panel.boundingBox();
+      if (!origin || !popup) return Infinity;
+      return Math.max(Math.abs(popup.x - origin.x), Math.abs(popup.y - (origin.y + origin.height)));
+    };
+    await expect.poll(anchored, { timeout: 5000 }).toBeLessThan(3);
+    await search.fill('Model 938');
+    await expect(page.getByRole('option')).toHaveCount(1);
+    await expect.poll(anchored, { timeout: 5000 }).toBeLessThan(3);
+    const form = page.getByTestId('select-form');
+    const submitted = () =>
+      form.evaluate((element) => {
+        const data = new FormData(element as HTMLFormElement);
+        return [data.getAll('choice'), data.getAll('choices[0]')];
+      });
+    await expect.poll(submitted).toEqual([['recommended'], ['image']]);
+    await search.press('Escape');
+    await expect.poll(submitted).toEqual([['recommended'], ['image']]);
+    await expect(button).toBeFocused();
+  }
+});
+
 test('long single and multiple choice menus filter by typing and preserve selections across Escape', async ({
   page,
 }) => {

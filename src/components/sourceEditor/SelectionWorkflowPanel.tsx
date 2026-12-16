@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import config from '../../../app.config';
 import { useNodesStore } from '../../stores/useNodeStore';
 import { useSettingsStore } from '../../stores/useSettingsStore';
@@ -17,17 +18,6 @@ import { directions, nativeMask, parseInput, routes, selectionGraph, type Intent
 import type { Recipe } from './types';
 import { useSourceImport } from './sourceImport';
 
-function choices() {
-  const s = useNodesStore.getState();
-  return workflowChoices(
-    s.pipelineSupport,
-    s.studioModelCapabilities,
-    s.hfCache,
-    s.localModels,
-    s.modelCacheDiagnostics,
-    s.workflowModelDescriptors,
-  );
-}
 export function SelectionWorkflowPanel({
   source,
   recipe,
@@ -39,17 +29,29 @@ export function SelectionWorkflowPanel({
   regional: boolean;
   close?: () => void;
 }) {
-  const [catalog] = useState(choices);
-  const [restoration] = useState(
+  const inputs = useNodesStore(
+    useShallow(
+      (s) =>
+        [
+          s.pipelineSupport,
+          s.studioModelCapabilities,
+          s.hfCache,
+          s.localModels,
+          s.modelCacheDiagnostics,
+          s.workflowModelDescriptors,
+        ] as const,
+    ),
+  );
+  const catalog = useMemo(() => workflowChoices(...inputs), [inputs]);
+  const contracts = useNodesStore((s) => s.operationContracts);
+  const restoration = useMemo(
     () =>
       new Set(
-        useNodesStore
-          .getState()
-          .operationContracts.filter((op) =>
-            op.ports.some((p) => p.name === 'restoration_mask' && p.direction === 'input'),
-          )
+        contracts
+          .filter((op) => op.ports.some((p) => p.name === 'restoration_mask' && p.direction === 'input'))
           .map((op) => op.pipelineClass + '/' + op.task),
       ),
+    [contracts],
   );
   const [intent, setIntent] = useState<Intent>(!regional && recipe.protectSelection ? 'protect' : 'auto');
   const [repo, setRepo] = useState(''),
