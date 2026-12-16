@@ -729,6 +729,69 @@ test('restored finished session activity keeps canvas fields and ports reachable
   expect(submissions).toBe(0);
 });
 
+test('panel dividers resize on the first drag without selecting text or taking over later gestures', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await ensureFrontend();
+  await installMockRoutes(page);
+  await page.goto(FRONTEND_URL, { waitUntil: 'domcontentloaded' });
+  await dismissTaskLauncher(page);
+  const text = page.getByText('No task or model selected', { exact: true });
+  await expect(text).toBeVisible();
+  const selection = () => page.evaluate(() => window.getSelection()?.toString() ?? '');
+
+  for (const [name, direction] of [
+    ['Workspace width', -1],
+    ['Library width', 1],
+  ] as const) {
+    if (direction === 1) await page.getByTestId('left-tab-nodes').click();
+    const divider = page.getByRole('separator', { name });
+    await expect(divider).toBeVisible();
+    const width = async () => Number(await divider.getAttribute('aria-valuenow'));
+    const initial = await width();
+    const box = (await divider.boundingBox())!;
+    const x = box.x + 2;
+    const y = box.y + 205;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + direction * 2, y);
+    await page.mouse.move(x + direction * 30, y);
+    expect(await selection()).toBe('');
+    await page.mouse.move(x + direction * 100, y - 60);
+    await page.mouse.up();
+    const resized = await width();
+    expect(resized).toBeGreaterThan(initial + 90);
+    expect(await selection()).toBe('');
+    await page.mouse.move(x, y);
+    expect(await width()).toBe(resized);
+    await divider.press(direction === 1 ? 'ArrowLeft' : 'ArrowRight');
+    await expect(divider).toHaveAttribute('aria-valuenow', String(resized - 24));
+
+    // A stationary click must release capture. Losing focus must also end a drag.
+    await divider.click();
+    const edge = (await divider.boundingBox())!;
+    await page.mouse.move(edge.x + 3, y);
+    await page.mouse.down();
+    await page.mouse.move(edge.x + 3 + direction * 320, y);
+    await expect(divider).toHaveAttribute('aria-valuenow', '512');
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+    await page.mouse.move(x, y);
+    await page.mouse.up();
+    expect(await width()).toBe(512);
+    await divider.press(direction === 1 ? 'ArrowLeft' : 'ArrowRight');
+    await expect(divider).toHaveAttribute('aria-valuenow', '488');
+  }
+
+  // A drag starting on ordinary content must still allow copying.
+  const box = (await text.boundingBox())!;
+  await page.mouse.move(box.x + 1, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 95, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.up();
+  expect(await selection()).toContain('No task');
+});
+
 test('collapsed canvas activity retains active work, failures and explicit download navigation', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await ensureFrontend();

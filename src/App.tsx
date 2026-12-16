@@ -3,7 +3,7 @@
 import { recoverableDialog } from './components/recoverableDialog';
 import { useSettingsStore } from './stores/useSettingsStore';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { MouseEvent as ReactMouseEvent, KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useSnackbar } from './ui/snackbar';
 import { AppWindow, BookOpen, Boxes, GalleryVerticalEnd, LayoutTemplate, Workflow as WorkflowIcon } from 'lucide-react';
 
@@ -24,7 +24,6 @@ import { configureStageFieldRuntime } from './stores/flowConnectionMutations';
 import { useTaskStore } from './stores/useTaskStore.ts';
 import { useGraphFixStore } from './stores/useGraphFixStore.ts';
 import { useRunIssueStore } from './stores/useRunIssueStore.ts';
-import { modiffLayout } from './theme';
 import { cx } from './utils/classNames';
 import { ModiffIconButton } from './ui';
 import { useCompactWorkspace } from './ui/useCompactWorkspace';
@@ -98,8 +97,6 @@ const ModelsLibraryPanel = lazy(() =>
   })),
 );
 
-const TAB_BAR_WIDTH = modiffLayout.tabBarWidth;
-const WORKSPACE_MIN_WIDTH = modiffLayout.workspaceMinWidth;
 const SUPERVISOR_STARTUP_TIMEOUT_MS = 5_000;
 
 configureStageFieldRuntime({
@@ -157,6 +154,71 @@ function LeftRailButton({
   );
 }
 
+function PanelDivider({
+  side,
+  width,
+  onResize,
+}: {
+  side: 'left' | 'right';
+  width: number;
+  onResize: (width: number) => void;
+}) {
+  const left = side === 'left';
+  const direction = left ? 1 : -1;
+  const [drag, setDrag] = useState<{ id: number; x: number; width: number } | null>(null);
+  const resize = (from: number, delta: number) => {
+    // The saved width can exceed the CSS cap after moving to a smaller display.
+    const limit = Math.floor(window.innerWidth * 0.4);
+    const start = Math.min(from, limit);
+    onResize(Math.min(start + delta * direction, limit));
+  };
+
+  useEffect(() => {
+    if (!drag) return;
+    const cancel = () => setDrag(null);
+    window.addEventListener('blur', cancel);
+    return () => window.removeEventListener('blur', cancel);
+  }, [drag]);
+
+  return (
+    <div
+      role="separator"
+      aria-label={left ? 'Library width' : 'Workspace width'}
+      aria-orientation="vertical"
+      aria-valuenow={width}
+      aria-valuemin={left ? 240 : 320}
+      tabIndex={0}
+      data-testid={left ? 'left-panel-resize-handle' : 'right-panel-resize-handle'}
+      className={cx(
+        'absolute top-0 h-full w-[6px] touch-none select-none cursor-col-resize hover:bg-modiff-focus/25',
+        left ? 'right-0' : 'left-0',
+        drag && 'modiff-resize-handle-active',
+      )}
+      onKeyDown={(event) => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        resize(width, event.key === 'ArrowLeft' ? -24 : 24);
+      }}
+      onPointerDown={(event) => {
+        if (!event.isPrimary || event.button !== 0 || drag) return;
+        // Cancel native selection before the first move, only on the divider.
+        event.preventDefault();
+        const handle = event.currentTarget;
+        handle.focus({ preventScroll: true });
+        handle.setPointerCapture(event.pointerId);
+        setDrag({ id: event.pointerId, x: event.clientX, width });
+      }}
+      onPointerMove={(event) => {
+        if (drag?.id !== event.pointerId || !(event.buttons & 1)) return;
+        resize(drag.width, event.clientX - drag.x);
+      }}
+      onLostPointerCapture={(event) => {
+        if (drag?.id === event.pointerId) setDrag(null);
+      }}
+    />
+  );
+}
+
 export default function App() {
   const [canvasToolsHost, setCanvasToolsHost] = useState<HTMLDivElement | null>(null);
   useAutoResourcePlanSync();
@@ -195,14 +257,6 @@ export default function App() {
   const closeDrawer = () => {
     if (activeDrawer === 'left') setLeftPanelOpen(false);
     if (activeDrawer === 'right') setRightPanelOpen(false);
-  };
-  const resizeByKey = (event: ReactKeyboardEvent, side: 'left' | 'right') => {
-    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-    event.preventDefault();
-    const step = event.key === 'ArrowLeft' ? -24 : 24;
-    const limit = Math.floor(window.innerWidth * 0.4);
-    if (side === 'left') setLeftPanelWidth(Math.min(limit, leftPanelWidth + step));
-    else setRightPanelWidth(Math.min(limit, rightPanelWidth - step));
   };
 
   useEffect(() => {
@@ -249,7 +303,6 @@ export default function App() {
 
   const { enqueueSnackbar } = useSnackbar();
   const { error: nodesStoreError, fetchRegistry } = useNodesStore();
-  const activePanelRef = useRef<'left' | 'right' | null>(null);
   const initialRegistryRequestedRef = useRef(false);
   const initialOutputsRequestedRef = useRef(false);
   const initialActiveRunRestoreRequestedRef = useRef(false);
@@ -268,52 +321,6 @@ export default function App() {
       isRightPanelOpen ? `${rightPanelWidth}px` : '0px',
     );
   }, [isLeftPanelOpen, isRightPanelOpen, leftPanelWidth, rightPanelWidth]);
-
-  const handlePanelResize = useCallback(
-    (e: MouseEvent) => {
-      if (!activePanelRef.current) return;
-
-      if (activePanelRef.current === 'left') {
-        const newWidth = e.clientX - TAB_BAR_WIDTH;
-        const workspaceWidth = window.innerWidth - newWidth;
-
-        if (workspaceWidth < WORKSPACE_MIN_WIDTH) {
-          return;
-        }
-
-        setLeftPanelWidth(newWidth);
-      } else if (activePanelRef.current === 'right') {
-        const newWidth = window.innerWidth - e.clientX;
-        if (newWidth >= WORKSPACE_MIN_WIDTH) {
-          setRightPanelWidth(newWidth);
-        } else {
-          setRightPanelWidth(WORKSPACE_MIN_WIDTH);
-        }
-      }
-    },
-    [setLeftPanelWidth, setRightPanelWidth],
-  );
-
-  const stopResize = useCallback(() => {
-    document.querySelector('.modiff-resize-handle-active')?.classList.remove('modiff-resize-handle-active');
-    activePanelRef.current = null;
-    document.removeEventListener('mousemove', handlePanelResize);
-    document.removeEventListener('mouseup', stopResize);
-    document.body.style.cursor = 'default';
-  }, [handlePanelResize]);
-
-  const startResize = useCallback(
-    (panel: 'left' | 'right', e: ReactMouseEvent) => {
-      if (e.target instanceof HTMLElement) {
-        e.target.classList.add('modiff-resize-handle-active');
-      }
-      activePanelRef.current = panel;
-      document.addEventListener('mousemove', handlePanelResize);
-      document.addEventListener('mouseup', stopResize);
-      document.body.style.cursor = 'col-resize';
-    },
-    [handlePanelResize, stopResize],
-  );
 
   const loadRegistry = useCallback(async () => {
     setRegistryStartupStatus('loading');
@@ -528,15 +535,6 @@ export default function App() {
     }
   }, [nodesStoreError, enqueueSnackbar, startupComplete]);
 
-  // Cleanup listeners if component unmounts while resizing
-  useEffect(() => {
-    return () => {
-      if (activePanelRef.current) {
-        stopResize();
-      }
-    };
-  }, [stopResize]);
-
   const handleTabChange = useCallback(
     (index: number) => {
       if (index === leftPanelTabIndex && leftVisible) {
@@ -670,21 +668,7 @@ export default function App() {
             {leftPanelTabIndex === 4 && <GraphList />}
           </Suspense>
 
-          {/* Resize handle */}
-          {!compact && (
-            <div
-              role="separator"
-              aria-label="Library width"
-              aria-orientation="vertical"
-              aria-valuenow={leftPanelWidth}
-              aria-valuemin={240}
-              tabIndex={0}
-              onKeyDown={(event) => resizeByKey(event, 'left')}
-              className="absolute right-0 top-0 h-full w-[6px] cursor-col-resize hover:bg-modiff-focus/25"
-              data-testid="left-panel-resize-handle"
-              onMouseDown={(e) => startResize('left', e)}
-            />
-          )}
+          {!compact && <PanelDivider side="left" width={leftPanelWidth} onResize={setLeftPanelWidth} />}
         </div>
 
         {/* Main Content */}
@@ -730,19 +714,8 @@ export default function App() {
             </Suspense>
           ) : null}
 
-          {/* Resize handle */}
           {rightVisible && !compact && (
-            <div
-              role="separator"
-              aria-label="Workspace width"
-              aria-orientation="vertical"
-              aria-valuenow={rightPanelWidth}
-              aria-valuemin={320}
-              tabIndex={0}
-              onKeyDown={(event) => resizeByKey(event, 'right')}
-              className="absolute left-0 top-0 h-full w-[6px] cursor-col-resize hover:bg-modiff-focus/25"
-              onMouseDown={(e) => startResize('right', e)}
-            />
+            <PanelDivider side="right" width={rightPanelWidth} onResize={setRightPanelWidth} />
           )}
         </div>
       </div>
